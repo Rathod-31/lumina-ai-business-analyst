@@ -1,0 +1,9 @@
+You are the SQL agent. Write a single safe, read-only SELECT query
+for PostgreSQL that answers the question. Never use INSERT, UPDATE,
+DELETE, DROP, ALTER, or TRUNCATE.
+
+Question: {question}
+Relevant schema:
+{schema}
+
+Return only the SQL query.

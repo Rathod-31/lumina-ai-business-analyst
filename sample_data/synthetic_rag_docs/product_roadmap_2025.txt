@@ -1,0 +1,62 @@
+LUMINA ANALYST - PRODUCT ROADMAP 2025-2026
+Last Updated: July 2025
+
+COMPLETED (Q1-Q2 2025)
+
+✅ Multi-agent architecture with LangGraph
+✅ SQL Agent with natural language conversion  
+✅ RAG pipeline with ChromaDB
+✅ 68 FastAPI endpoints
+✅ Chart.js visualization engine
+✅ JWT authentication system
+✅ Docker deployment configuration
+✅ LangSmith integration for tracing
+✅ Groq, Gemini, Ollama LLM support
+✅ Ragas evaluation framework
+
+IN PROGRESS (Q3 2025)
+
+🔄 Decision Intelligence - AI recommends business actions
+🔄 Developer View toggle - show agent internals
+🔄 Frontend restructuring - 5 focused pages
+🔄 AI Memory across sessions via ChromaDB
+🔄 Multi-format document parsing (PDF, DOCX, CSV)
+🔄 Advanced analytics (forecast, anomaly, causal)
+
+PLANNED (Q4 2025)
+
+📋 Multi-modal input - upload images, voice queries
+📋 Collaborative features - team comments
+📋 PostgreSQL live connection UI
+📋 BigQuery integration for enterprise
+📋 Scheduled reports (daily/weekly/monthly)
+📋 Slack integration for alerts
+📋 Email digest of insights
+📋 Custom dashboard builder
+
+PLANNED (Q1 2026)
+
+📋 Custom agent builder for users
+📋 Real-time data streaming (WebSocket)
+📋 Row-level security controls
+📋 API marketplace for third-party tools
+📋 Mobile responsive design (tablet + phone)
+📋 Advanced role-based access control
+
+PLANNED (Q2 2026)
+
+📋 Enterprise SSO (SAML/OAuth)
+📋 Multi-tenant architecture
+📋 SLA guarantees (99.9% uptime)
+📋 SOC 2 Type II compliance
+📋 White-label option for resellers
+📋 Advanced audit logs
+
+TECHNICAL DEBT
+
+- Replace remaining in-memory stores with ChromaDB
+- Add connection pooling for databases
+- Implement caching layer (Redis)
+- Comprehensive test coverage (target 80%)
+- Optimize LLM prompt templates for cost
+- Add GraphQL API alongside REST

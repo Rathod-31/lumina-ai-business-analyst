@@ -1,0 +1,151 @@
+transaction_id,date,product,category,region,segment,company,quantity,unit_price,revenue,discount_pct,sales_rep
+TXN-00001,2025-08-14,Hardware Spring 3,Hardware,North,SMB,Apex Solutions,10,2585.71,25857.1,5,Bob Chen
+TXN-00002,2024-09-26,Electronics Save 14,Electronics,North,SMB,GlobalVentures Ltd,7,4527.09,31689.63,0,Bob Chen
+TXN-00003,2024-12-18,Software Fall 7,Software,North,SMB,GlobalVentures Ltd,20,2810.89,56217.8,5,Carol Davis
+TXN-00004,2026-04-11,Hardware Spring 3,Hardware,North,SMB,TechCorp Inc,7,2920.02,20440.14,5,Alice Stone
+TXN-00005,2025-06-13,Software Fall 7,Software,North,Mid-Market,Apex Solutions,9,4045.66,36410.94,5,Dan Park
+TXN-00006,2024-01-24,Electronics Save 14,Electronics,Central,SMB,GlobalVentures Ltd,15,535.54,8033.1,0,Dan Park
+TXN-00007,2024-03-21,Hardware Spring 3,Hardware,South,SMB,GlobalVentures Ltd,7,1022.48,7157.36,0,Bob Chen
+TXN-00008,2026-03-07,Electronics Save 14,Electronics,East,SMB,TechCorp Inc,14,4114.82,57607.48,0,Carol Davis
+TXN-00009,2025-09-24,Services Summer 9,Services,East,SMB,TechCorp Inc,12,4136.74,49640.88,10,Alice Stone
+TXN-00010,2025-08-06,Software Fall 7,Software,North,Mid-Market,GlobalVentures Ltd,20,3304.48,66089.6,5,Bob Chen
+TXN-00011,2024-10-18,Services Summer 9,Services,West,SMB,GlobalVentures Ltd,4,1333.79,5335.16,0,Dan Park
+TXN-00012,2024-08-09,Electronics Save 14,Electronics,North,SMB,NovaSystems,18,734.01,13212.18,15,Carol Davis
+TXN-00013,2025-10-03,Services Summer 9,Services,Central,SMB,Apex Solutions,17,611.39,10393.63,15,Alice Stone
+TXN-00014,2025-01-26,Electronics Save 14,Electronics,North,SMB,Rodriguez Figueroa and Sanchez,20,4983.69,99673.8,15,Carol Davis
+TXN-00015,2025-12-02,Services Summer 9,Services,West,Mid-Market,GlobalVentures Ltd,19,1608.19,30555.61,10,Bob Chen
+TXN-00016,2024-03-16,Services Summer 9,Services,Central,Mid-Market,Apex Solutions,4,1110.16,4440.64,0,Dan Park
+TXN-00017,2025-03-10,Hardware Spring 3,Hardware,West,Enterprise,Apex Solutions,9,4587.06,41283.54,0,Bob Chen
+TXN-00018,2024-12-03,Electronics Save 14,Electronics,West,SMB,TechCorp Inc,4,3934.16,15736.64,0,Bob Chen
+TXN-00019,2025-04-17,Software Fall 7,Software,North,SMB,TechCorp Inc,11,1342.23,14764.53,15,Alice Stone
+TXN-00020,2025-01-09,Hardware Spring 3,Hardware,South,Enterprise,GlobalVentures Ltd,2,3065.83,6131.66,0,Carol Davis
+TXN-00021,2025-10-13,Hardware Spring 3,Hardware,West,SMB,NovaSystems,7,1112.34,7786.38,15,Bob Chen
+TXN-00022,2024-02-26,Software Fall 7,Software,South,Enterprise,TechCorp Inc,16,685.91,10974.56,0,Carol Davis
+TXN-00023,2025-03-06,Services Summer 9,Services,Central,Mid-Market,Rodriguez Figueroa and Sanchez,15,949.17,14237.55,15,Carol Davis
+TXN-00024,2025-07-19,Software Fall 7,Software,East,Mid-Market,GlobalVentures Ltd,17,3748.68,63727.56,15,Bob Chen
+TXN-00025,2026-04-21,Electronics Save 14,Electronics,South,SMB,Apex Solutions,9,4750.17,42751.53,5,Dan Park
+TXN-00026,2026-01-27,Software Fall 7,Software,North,SMB,NovaSystems,7,2189.12,15323.84,5,Carol Davis
+TXN-00027,2024-08-10,Services Summer 9,Services,East,Enterprise,Rodriguez Figueroa and Sanchez,2,4391.08,8782.16,15,Carol Davis
+TXN-00028,2024-05-06,Hardware Spring 3,Hardware,South,SMB,TechCorp Inc,3,925.26,2775.78,0,Alice Stone
+TXN-00029,2024-11-29,Software Fall 7,Software,East,Mid-Market,Rodriguez Figueroa and Sanchez,17,4976.24,84596.08,15,Dan Park
+TXN-00030,2026-03-22,Services Summer 9,Services,Central,Enterprise,Rodriguez Figueroa and Sanchez,15,3243.19,48647.85,0,Alice Stone
+TXN-00031,2024-07-28,Electronics Save 14,Electronics,South,Mid-Market,Apex Solutions,19,3760.78,71454.82,15,Alice Stone
+TXN-00032,2025-09-29,Software Fall 7,Software,West,Enterprise,NovaSystems,2,1403.18,2806.36,0,Carol Davis
+TXN-00033,2026-06-24,Software Fall 7,Software,East,Mid-Market,Apex Solutions,16,4320.96,69135.36,0,Bob Chen
+TXN-00034,2024-06-18,Software Fall 7,Software,Central,SMB,NovaSystems,12,3088.99,37067.88,0,Bob Chen
+TXN-00035,2025-02-16,Software Fall 7,Software,North,Enterprise,GlobalVentures Ltd,9,2151.37,19362.33,5,Bob Chen
+TXN-00036,2024-12-28,Services Summer 9,Services,Central,Mid-Market,Apex Solutions,8,2491.83,19934.64,0,Carol Davis
+TXN-00037,2024-07-14,Services Summer 9,Services,West,SMB,NovaSystems,8,1517.5,12140.0,10,Bob Chen
+TXN-00038,2024-01-08,Services Summer 9,Services,South,Mid-Market,GlobalVentures Ltd,3,1066.33,3198.99,0,Dan Park
+TXN-00039,2026-02-06,Services Summer 9,Services,South,Enterprise,TechCorp Inc,6,2376.74,14260.44,5,Alice Stone
+TXN-00040,2025-05-25,Services Summer 9,Services,East,SMB,Rodriguez Figueroa and Sanchez,7,3306.94,23148.58,15,Alice Stone
+TXN-00041,2025-07-15,Services Summer 9,Services,North,SMB,TechCorp Inc,10,4515.14,45151.4,5,Alice Stone
+TXN-00042,2025-02-17,Electronics Save 14,Electronics,East,Enterprise,Apex Solutions,6,1400.64,8403.84,5,Alice Stone
+TXN-00043,2024-09-02,Services Summer 9,Services,South,SMB,Rodriguez Figueroa and Sanchez,3,992.68,2978.04,0,Alice Stone
+TXN-00044,2024-01-29,Software Fall 7,Software,West,Mid-Market,NovaSystems,19,665.1,12636.9,15,Alice Stone
+TXN-00045,2025-11-23,Hardware Spring 3,Hardware,North,Mid-Market,TechCorp Inc,13,3668.04,47684.52,0,Alice Stone
+TXN-00046,2024-03-01,Software Fall 7,Software,West,Mid-Market,Apex Solutions,5,3670.85,18354.25,0,Bob Chen
+TXN-00047,2025-07-14,Hardware Spring 3,Hardware,North,Mid-Market,Apex Solutions,20,1859.23,37184.6,0,Carol Davis
+TXN-00048,2024-12-10,Electronics Save 14,Electronics,North,SMB,Apex Solutions,6,4229.91,25379.46,0,Dan Park
+TXN-00049,2024-04-17,Software Fall 7,Software,North,SMB,NovaSystems,1,1608.78,1608.78,0,Bob Chen
+TXN-00050,2026-06-28,Software Fall 7,Software,West,Mid-Market,Rodriguez Figueroa and Sanchez,15,2366.37,35495.55,0,Bob Chen
+TXN-00051,2024-12-06,Services Summer 9,Services,West,Mid-Market,Apex Solutions,4,4917.44,19669.76,0,Dan Park
+TXN-00052,2025-01-14,Services Summer 9,Services,East,Mid-Market,NovaSystems,6,4731.83,28390.98,15,Alice Stone
+TXN-00053,2026-04-01,Software Fall 7,Software,East,Mid-Market,Apex Solutions,18,4971.44,89485.92,10,Alice Stone
+TXN-00054,2025-03-28,Services Summer 9,Services,West,Enterprise,GlobalVentures Ltd,19,4524.58,85967.02,0,Carol Davis
+TXN-00055,2025-10-04,Hardware Spring 3,Hardware,Central,SMB,TechCorp Inc,19,1496.8,28439.2,0,Bob Chen
+TXN-00056,2025-05-28,Software Fall 7,Software,West,Mid-Market,Apex Solutions,10,4280.9,42809.0,5,Carol Davis
+TXN-00057,2024-08-01,Software Fall 7,Software,North,SMB,NovaSystems,14,2128.11,29793.54,0,Bob Chen
+TXN-00058,2025-05-15,Electronics Save 14,Electronics,West,Enterprise,GlobalVentures Ltd,2,3881.68,7763.36,0,Carol Davis
+TXN-00059,2026-03-26,Software Fall 7,Software,East,Enterprise,Apex Solutions,19,2307.2,43836.8,10,Carol Davis
+TXN-00060,2025-12-10,Services Summer 9,Services,West,SMB,NovaSystems,15,2188.15,32822.25,10,Alice Stone
+TXN-00061,2026-06-17,Services Summer 9,Services,Central,SMB,TechCorp Inc,17,2376.57,40401.69,10,Bob Chen
+TXN-00062,2025-08-18,Electronics Save 14,Electronics,West,Mid-Market,GlobalVentures Ltd,2,3850.72,7701.44,10,Alice Stone
+TXN-00063,2024-05-16,Electronics Save 14,Electronics,West,Mid-Market,TechCorp Inc,12,3661.97,43943.64,0,Bob Chen
+TXN-00064,2024-09-12,Hardware Spring 3,Hardware,South,Enterprise,Rodriguez Figueroa and Sanchez,6,3963.43,23780.58,15,Bob Chen
+TXN-00065,2024-11-09,Electronics Save 14,Electronics,South,Enterprise,NovaSystems,18,1146.27,20632.86,15,Dan Park
+TXN-00066,2024-11-20,Services Summer 9,Services,East,SMB,Apex Solutions,8,1536.89,12295.12,10,Alice Stone
+TXN-00067,2024-02-18,Services Summer 9,Services,South,Mid-Market,GlobalVentures Ltd,4,3750.69,15002.76,0,Carol Davis
+TXN-00068,2024-09-14,Software Fall 7,Software,West,Enterprise,TechCorp Inc,13,4246.23,55200.99,0,Alice Stone
+TXN-00069,2025-05-13,Services Summer 9,Services,East,Mid-Market,GlobalVentures Ltd,13,4067.89,52882.57,10,Dan Park
+TXN-00070,2026-03-25,Electronics Save 14,Electronics,North,Mid-Market,TechCorp Inc,13,4644.09,60373.17,10,Dan Park
+TXN-00071,2024-01-15,Software Fall 7,Software,East,SMB,Rodriguez Figueroa and Sanchez,13,947.38,12315.94,0,Dan Park
+TXN-00072,2026-04-20,Services Summer 9,Services,Central,SMB,Rodriguez Figueroa and Sanchez,7,3879.76,27158.32,0,Carol Davis
+TXN-00073,2026-06-14,Electronics Save 14,Electronics,South,Enterprise,Apex Solutions,19,826.9,15711.1,5,Carol Davis
+TXN-00074,2024-05-27,Software Fall 7,Software,North,Enterprise,GlobalVentures Ltd,9,1039.04,9351.36,15,Carol Davis
+TXN-00075,2024-11-05,Software Fall 7,Software,South,Mid-Market,GlobalVentures Ltd,15,2663.8,39957.0,0,Alice Stone
+TXN-00076,2025-08-04,Hardware Spring 3,Hardware,South,SMB,TechCorp Inc,9,2181.97,19637.73,0,Carol Davis
+TXN-00077,2026-06-25,Services Summer 9,Services,Central,Mid-Market,Rodriguez Figueroa and Sanchez,19,4953.18,94110.42,5,Alice Stone
+TXN-00078,2024-03-24,Hardware Spring 3,Hardware,Central,SMB,Rodriguez Figueroa and Sanchez,13,4877.56,63408.28,5,Alice Stone
+TXN-00079,2025-02-24,Hardware Spring 3,Hardware,East,SMB,Apex Solutions,4,2367.85,9471.4,10,Bob Chen
+TXN-00080,2025-08-22,Software Fall 7,Software,North,Enterprise,TechCorp Inc,3,4493.36,13480.08,5,Carol Davis
+TXN-00081,2025-12-27,Software Fall 7,Software,Central,SMB,Rodriguez Figueroa and Sanchez,3,3158.11,9474.33,5,Dan Park
+TXN-00082,2026-05-06,Services Summer 9,Services,East,Enterprise,Apex Solutions,18,1590.34,28626.12,0,Alice Stone
+TXN-00083,2024-07-12,Electronics Save 14,Electronics,North,Mid-Market,NovaSystems,17,3769.93,64088.81,5,Carol Davis
+TXN-00084,2024-02-29,Hardware Spring 3,Hardware,West,Mid-Market,Apex Solutions,10,1491.96,14919.6,0,Carol Davis
+TXN-00085,2025-12-13,Hardware Spring 3,Hardware,Central,Enterprise,TechCorp Inc,20,2587.77,51755.4,15,Carol Davis
+TXN-00086,2024-11-09,Hardware Spring 3,Hardware,Central,Mid-Market,Apex Solutions,14,3974.01,55636.14,15,Bob Chen
+TXN-00087,2024-01-31,Software Fall 7,Software,East,SMB,NovaSystems,9,852.9,7676.1,0,Alice Stone
+TXN-00088,2025-03-21,Hardware Spring 3,Hardware,South,Enterprise,Rodriguez Figueroa and Sanchez,2,2233.64,4467.28,0,Alice Stone
+TXN-00089,2024-09-13,Hardware Spring 3,Hardware,East,Enterprise,TechCorp Inc,8,4976.24,39809.92,0,Carol Davis
+TXN-00090,2024-08-29,Services Summer 9,Services,Central,Enterprise,Rodriguez Figueroa and Sanchez,13,3451.03,44863.39,15,Alice Stone
+TXN-00091,2024-07-08,Hardware Spring 3,Hardware,North,SMB,Rodriguez Figueroa and Sanchez,12,4706.28,56475.36,0,Dan Park
+TXN-00092,2025-09-09,Software Fall 7,Software,West,Mid-Market,Rodriguez Figueroa and Sanchez,19,2161.78,41073.82,15,Alice Stone
+TXN-00093,2025-03-01,Software Fall 7,Software,Central,Mid-Market,Apex Solutions,15,1704.7,25570.5,15,Dan Park
+TXN-00094,2025-07-22,Hardware Spring 3,Hardware,Central,Enterprise,Apex Solutions,8,3677.58,29420.64,10,Alice Stone
+TXN-00095,2025-07-14,Services Summer 9,Services,South,Enterprise,GlobalVentures Ltd,16,4585.3,73364.8,0,Alice Stone
+TXN-00096,2025-09-06,Hardware Spring 3,Hardware,East,SMB,NovaSystems,3,4007.98,12023.94,0,Dan Park
+TXN-00097,2025-06-08,Electronics Save 14,Electronics,North,SMB,Apex Solutions,15,3925.24,58878.6,0,Alice Stone
+TXN-00098,2026-03-31,Services Summer 9,Services,South,Enterprise,GlobalVentures Ltd,4,3264.51,13058.04,10,Alice Stone
+TXN-00099,2024-08-13,Services Summer 9,Services,South,SMB,Apex Solutions,6,4130.51,24783.06,0,Alice Stone
+TXN-00100,2025-11-20,Services Summer 9,Services,West,Enterprise,Apex Solutions,1,2885.33,2885.33,5,Carol Davis
+TXN-00101,2025-10-31,Hardware Spring 3,Hardware,Central,Mid-Market,Apex Solutions,9,3460.89,31148.01,5,Dan Park
+TXN-00102,2025-01-05,Services Summer 9,Services,East,SMB,NovaSystems,8,504.31,4034.48,10,Bob Chen
+TXN-00103,2024-05-12,Services Summer 9,Services,West,SMB,Apex Solutions,20,4514.36,90287.2,5,Bob Chen
+TXN-00104,2026-04-18,Hardware Spring 3,Hardware,West,Mid-Market,Rodriguez Figueroa and Sanchez,16,750.79,12012.64,0,Dan Park
+TXN-00105,2024-05-17,Electronics Save 14,Electronics,South,Mid-Market,TechCorp Inc,6,3547.46,21284.76,15,Dan Park
+TXN-00106,2025-04-29,Electronics Save 14,Electronics,North,SMB,NovaSystems,14,2716.39,38029.46,0,Bob Chen
+TXN-00107,2025-10-24,Electronics Save 14,Electronics,North,Mid-Market,Rodriguez Figueroa and Sanchez,15,1256.78,18851.7,0,Bob Chen
+TXN-00108,2024-02-17,Software Fall 7,Software,East,Enterprise,Apex Solutions,8,1199.48,9595.84,0,Alice Stone
+TXN-00109,2025-10-05,Electronics Save 14,Electronics,Central,SMB,Apex Solutions,16,1386.08,22177.28,15,Carol Davis
+TXN-00110,2024-05-25,Software Fall 7,Software,East,Mid-Market,Apex Solutions,14,4455.8,62381.2,15,Dan Park
+TXN-00111,2024-04-17,Electronics Save 14,Electronics,West,Enterprise,TechCorp Inc,1,4496.82,4496.82,10,Alice Stone
+TXN-00112,2026-06-17,Hardware Spring 3,Hardware,Central,Enterprise,GlobalVentures Ltd,14,1047.09,14659.26,0,Dan Park
+TXN-00113,2024-02-23,Services Summer 9,Services,West,Mid-Market,Rodriguez Figueroa and Sanchez,8,3561.74,28493.92,15,Dan Park
+TXN-00114,2024-05-24,Electronics Save 14,Electronics,West,SMB,Rodriguez Figueroa and Sanchez,9,3427.49,30847.41,10,Alice Stone
+TXN-00115,2025-09-29,Hardware Spring 3,Hardware,South,Mid-Market,TechCorp Inc,19,4978.73,94595.87,5,Alice Stone
+TXN-00116,2024-04-19,Services Summer 9,Services,East,Enterprise,Rodriguez Figueroa and Sanchez,15,1568.68,23530.2,15,Dan Park
+TXN-00117,2024-01-18,Hardware Spring 3,Hardware,East,Enterprise,GlobalVentures Ltd,10,1364.24,13642.4,0,Bob Chen
+TXN-00118,2024-03-18,Software Fall 7,Software,South,Enterprise,Apex Solutions,9,3771.95,33947.55,0,Dan Park
+TXN-00119,2026-02-26,Hardware Spring 3,Hardware,North,Mid-Market,NovaSystems,18,4677.48,84194.64,15,Bob Chen
+TXN-00120,2024-10-20,Hardware Spring 3,Hardware,South,Enterprise,NovaSystems,6,2229.96,13379.76,0,Dan Park
+TXN-00121,2025-09-13,Electronics Save 14,Electronics,East,Mid-Market,Apex Solutions,19,4417.16,83926.04,15,Carol Davis
+TXN-00122,2026-01-22,Services Summer 9,Services,West,Enterprise,TechCorp Inc,10,1187.1,11871.0,5,Alice Stone
+TXN-00123,2026-04-22,Hardware Spring 3,Hardware,North,SMB,Apex Solutions,16,953.46,15255.36,0,Alice Stone
+TXN-00124,2024-07-03,Services Summer 9,Services,East,SMB,TechCorp Inc,20,4967.04,99340.8,5,Carol Davis
+TXN-00125,2026-01-03,Services Summer 9,Services,Central,Enterprise,Rodriguez Figueroa and Sanchez,14,2452.75,34338.5,15,Bob Chen
+TXN-00126,2025-02-18,Services Summer 9,Services,North,Enterprise,GlobalVentures Ltd,7,1558.14,10906.98,0,Alice Stone
+TXN-00127,2025-02-23,Services Summer 9,Services,Central,Mid-Market,TechCorp Inc,20,1614.34,32286.8,0,Bob Chen
+TXN-00128,2026-02-15,Software Fall 7,Software,North,Enterprise,Rodriguez Figueroa and Sanchez,12,604.33,7251.96,15,Dan Park
+TXN-00129,2025-07-19,Hardware Spring 3,Hardware,West,Enterprise,GlobalVentures Ltd,4,1490.45,5961.8,5,Carol Davis
+TXN-00130,2024-03-07,Hardware Spring 3,Hardware,South,Mid-Market,NovaSystems,9,592.54,5332.86,10,Carol Davis
+TXN-00131,2025-10-31,Software Fall 7,Software,East,Enterprise,NovaSystems,11,1246.2,13708.2,5,Carol Davis
+TXN-00132,2024-04-15,Software Fall 7,Software,South,SMB,GlobalVentures Ltd,12,682.3,8187.6,5,Alice Stone
+TXN-00133,2026-06-10,Services Summer 9,Services,West,Mid-Market,Apex Solutions,9,4396.28,39566.52,5,Bob Chen
+TXN-00134,2025-08-28,Software Fall 7,Software,North,Enterprise,Apex Solutions,6,1791.31,10747.86,0,Alice Stone
+TXN-00135,2025-07-30,Hardware Spring 3,Hardware,South,Mid-Market,GlobalVentures Ltd,6,2230.87,13385.22,0,Carol Davis
+TXN-00136,2025-03-21,Software Fall 7,Software,North,Enterprise,Rodriguez Figueroa and Sanchez,17,1741.28,29601.76,10,Carol Davis
+TXN-00137,2025-09-15,Electronics Save 14,Electronics,West,Mid-Market,TechCorp Inc,6,850.19,5101.14,15,Dan Park
+TXN-00138,2024-09-30,Hardware Spring 3,Hardware,Central,Enterprise,TechCorp Inc,6,1716.91,10301.46,0,Bob Chen
+TXN-00139,2024-10-02,Services Summer 9,Services,Central,SMB,TechCorp Inc,20,2918.18,58363.6,0,Dan Park
+TXN-00140,2024-07-30,Services Summer 9,Services,East,Mid-Market,GlobalVentures Ltd,8,3451.56,27612.48,5,Carol Davis
+TXN-00141,2024-06-16,Software Fall 7,Software,Central,Enterprise,NovaSystems,3,4411.93,13235.79,0,Bob Chen
+TXN-00142,2026-01-31,Services Summer 9,Services,West,SMB,GlobalVentures Ltd,8,659.71,5277.68,0,Dan Park
+TXN-00143,2025-01-26,Hardware Spring 3,Hardware,East,Mid-Market,TechCorp Inc,18,3059.23,55066.14,5,Carol Davis
+TXN-00144,2024-06-06,Hardware Spring 3,Hardware,North,Enterprise,Apex Solutions,6,1156.9,6941.4,15,Alice Stone
+TXN-00145,2024-10-13,Software Fall 7,Software,East,SMB,GlobalVentures Ltd,18,2946.25,53032.5,0,Alice Stone
+TXN-00146,2025-11-14,Electronics Save 14,Electronics,Central,Enterprise,TechCorp Inc,18,4728.79,85118.22,5,Bob Chen
+TXN-00147,2024-10-21,Software Fall 7,Software,East,SMB,NovaSystems,5,1413.69,7068.45,5,Alice Stone
+TXN-00148,2024-12-07,Services Summer 9,Services,East,Enterprise,GlobalVentures Ltd,10,3383.28,33832.8,0,Bob Chen
+TXN-00149,2024-05-22,Electronics Save 14,Electronics,West,SMB,NovaSystems,13,1719.86,22358.18,15,Bob Chen
+TXN-00150,2025-11-12,Hardware Spring 3,Hardware,West,Enterprise,GlobalVentures Ltd,16,1257.45,20119.2,10,Bob Chen

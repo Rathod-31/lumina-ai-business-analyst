@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice — Lumina AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    .voice-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+    .voice-grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px; }
+
+    .section-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .section-hdr-left { display:flex; align-items:center; gap:10px; }
+    .section-fig { font-size:10px; font-weight:700; color:var(--text-muted); letter-spacing:.8px; text-transform:uppercase; font-family:'JetBrains Mono',monospace; }
+    .section-title { font-family:'Space Grotesk',sans-serif; font-size:16px; font-weight:700; color:var(--text-primary); }
+    .section-subtitle { font-size:12px; color:var(--text-muted); }
+
+    .voice-card { background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:18px; }
+    .voice-card-title { font-weight:600; font-size:14px; color:var(--text-primary); display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+
+    /* KPI */
+    .kpi-cell { background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:14px 16px; text-align:center; position:relative; overflow:hidden; }
+    .kpi-cell::after { content:''; position:absolute; bottom:0; left:0; right:0; height:2px; }
+    .kpi-cell.red::after { background:#E85A4F; } .kpi-cell.blue::after { background:#8AB4D6; } .kpi-cell.green::after { background:#6FB8B2; }
+    .kpi-label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.6px; font-weight:500; margin-bottom:6px; }
+    .kpi-value { font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; color:var(--text-primary); line-height:1; }
+    .kpi-unit { font-size:11px; color:var(--text-muted); margin-top:4px; }
+
+    /* Mic recorder */
+    .mic-wrap { display:flex; flex-direction:column; align-items:center; padding:20px 10px; gap:14px; }
+    .mic-btn {
+      width:110px; height:110px; border-radius:50%; border:none; cursor:pointer;
+      background:linear-gradient(135deg,#E85A4F,#A099D9);
+      color:#fff; font-size:38px; box-shadow:0 8px 30px rgba(232,90,79,.3);
+      transition:transform .15s, box-shadow .2s; position:relative;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .mic-btn:hover { transform:scale(1.05); }
+    .mic-btn.recording {
+      background:linear-gradient(135deg,#E85A4F,#E5B15C);
+      animation:pulse-mic 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse-mic {
+      0%,100% { box-shadow:0 8px 30px rgba(232,90,79,.4), 0 0 0 0 rgba(232,90,79,.5); }
+      50%     { box-shadow:0 8px 30px rgba(232,90,79,.6), 0 0 0 18px rgba(232,90,79,0); }
+    }
+    .mic-btn:disabled { opacity:.5; cursor:not-allowed; }
+
+    .mic-status { font-size:13px; color:var(--text-secondary); font-weight:500; text-align:center; }
+    .mic-timer { font-family:'JetBrains Mono',monospace; font-size:24px; font-weight:700; color:#E85A4F; }
+    .mic-timer.idle { color:var(--text-muted); }
+
+    /* Waveform */
+    .waveform { display:flex; gap:2px; align-items:center; height:36px; justify-content:center; margin-top:4px; }
+    .wave-bar { width:3px; background:#E85A4F; border-radius:2px; opacity:.4; transition:height .1s; }
+    .waveform.active .wave-bar { animation:wave 1s ease-in-out infinite; opacity:1; }
+    @keyframes wave {
+      0%,100% { height:6px; } 50% { height:32px; }
+    }
+
+    /* File drop */
+    .drop-zone {
+      border:2px dashed var(--border); border-radius:10px; padding:16px;
+      text-align:center; cursor:pointer; transition:all .2s; margin-top:6px;
+    }
+    .drop-zone:hover, .drop-zone.drag-over { border-color:#8AB4D6; background:rgba(138,180,214,.05); }
+    .drop-zone i { font-size:20px; color:var(--text-muted); margin-bottom:4px; display:block; }
+    .drop-zone p { font-size:12px; color:var(--text-muted); margin:0; }
+    .drop-zone small { font-size:10px; color:var(--text-muted); opacity:.6; }
+    #audio-file-input, #translate-file-input { display:none; }
+
+    /* Buttons */
+    .btn-primary {
+      padding:9px 18px; border-radius:8px; font-size:13px; font-weight:600;
+      cursor:pointer; border:none; color:#fff;
+      display:inline-flex; align-items:center; gap:6px; transition:opacity .15s;
+    }
+    .btn-primary.red { background:linear-gradient(135deg,#E85A4F,#E5B15C); }
+    .btn-primary.blue { background:linear-gradient(135deg,#8AB4D6,#6FB8B2); }
+    .btn-primary.purple { background:linear-gradient(135deg,#A099D9,#8AB4D6); }
+    .btn-primary:hover { opacity:.88; }
+    .btn-primary:disabled { opacity:.45; cursor:not-allowed; }
+    .btn-secondary {
+      padding:7px 14px; border-radius:7px; font-size:12px; font-weight:500;
+      cursor:pointer; border:1px solid var(--border); background:var(--surface-3);
+      color:var(--text-secondary); display:inline-flex; align-items:center; gap:5px; transition:all .15s;
+    }
+    .btn-secondary:hover { background:var(--border); color:var(--text-primary); }
+
+    /* Textareas */
+    .voice-textarea {
+      width:100%; min-height:100px; background:var(--surface-3);
+      border:1px solid var(--border); border-radius:8px; padding:12px;
+      color:var(--text-primary); font-size:13px; line-height:1.55; resize:vertical;
+      box-sizing:border-box; outline:none; transition:border-color .2s;
+      font-family:'Inter',sans-serif;
+    }
+    .voice-textarea:focus { border-color:#8AB4D6; }
+    .voice-textarea.output { background:var(--surface-3); font-family:'Inter',sans-serif; }
+    .voice-textarea.readonly { cursor:default; }
+
+    /* Selects */
+    .form-row { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+    .form-group { display:flex; flex-direction:column; gap:4px; flex:1; min-width:120px; }
+    .form-label { font-size:11px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:.5px; }
+    .form-select, .form-input {
+      padding:8px 10px; background:var(--surface-3); border:1px solid var(--border);
+      border-radius:7px; color:var(--text-primary); font-size:13px; outline:none;
+      font-family:'Inter',sans-serif; transition:border-color .2s;
+    }
+    .form-select { cursor:pointer; appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23888' d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+      background-repeat:no-repeat; background-position:right 8px center; background-size:12px; padding-right:28px; }
+    .form-select:focus, .form-input:focus { border-color:#8AB4D6; }
+
+    /* Range */
+    .range-row { display:flex; align-items:center; gap:10px; margin:6px 0; }
+    .range-row label { font-size:11px; color:var(--text-muted); min-width:60px; text-transform:uppercase; letter-spacing:.5px; font-weight:600; }
+    .range-row input[type=range] { flex:1; accent-color:#8AB4D6; }
+    .range-value { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-primary); min-width:34px; text-align:right; font-weight:600; }
+
+    /* Audio player */
+    .audio-player-wrap { margin-top:12px; padding:12px; background:var(--surface-3); border-radius:8px; }
+    .audio-player-wrap audio { width:100%; height:36px; }
+    .audio-meta { display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:11px; color:var(--text-muted); font-family:'JetBrains Mono',monospace; }
+
+    /* Transcript styling */
+    .transcript-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .transcript-badge {
+      padding:3px 9px; border-radius:5px; font-size:10px; font-family:'JetBrains Mono',monospace;
+      background:var(--surface-3); color:var(--text-secondary); border:1px solid var(--border); font-weight:500;
+    }
+    .transcript-badge.lang { background:rgba(138,180,214,.12); color:#8AB4D6; border-color:rgba(138,180,214,.25); }
+    .transcript-badge.conf { background:rgba(111,184,178,.12); color:#6FB8B2; border-color:rgba(111,184,178,.25); }
+    .transcript-badge.dur { background:rgba(160,153,217,.12); color:#A099D9; border-color:rgba(160,153,217,.25); }
+
+    /* Languages grid */
+    .lang-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; max-height:260px; overflow-y:auto; padding:2px; }
+    .lang-chip {
+      padding:8px 10px; background:var(--surface-3); border:1px solid var(--border);
+      border-radius:7px; font-size:12px; color:var(--text-secondary);
+      display:flex; align-items:center; gap:6px; cursor:pointer; transition:all .15s;
+    }
+    .lang-chip:hover { background:rgba(138,180,214,.08); color:#8AB4D6; border-color:rgba(138,180,214,.25); }
+    .lang-flag { font-size:14px; }
+    .lang-code { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-muted); margin-left:auto; }
+
+    /* Skeleton */
+    .skeleton { background:linear-gradient(90deg,var(--surface-3) 25%,var(--border) 50%,var(--surface-3) 75%);
+      background-size:200% 100%; animation:shimmer 1.4s infinite; border-radius:6px; }
+    @keyframes shimmer { to { background-position:-200% 0; } }
+
+    /* Empty state */
+    .empty-state { padding:24px; text-align:center; color:var(--text-muted); font-size:12px; }
+    .empty-state i { font-size:24px; opacity:.3; margin-bottom:6px; display:block; }
+
+    /* Swap button */
+    .swap-btn {
+      background:var(--surface-3); border:1px solid var(--border); border-radius:50%;
+      width:30px; height:30px; cursor:pointer; color:var(--text-secondary);
+      display:flex; align-items:center; justify-content:center; transition:all .15s; flex-shrink:0;
+    }
+    .swap-btn:hover { background:#8AB4D6; color:#fff; border-color:#8AB4D6; transform:rotate(180deg); }
+  </style>
+</head>
+<body data-require-auth="true" data-page="voice">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- Header -->
+      <div class="page-header" style="margin-bottom:20px;">
+        <div>
+          <div class="page-eyebrow"><i class="fa-solid fa-microphone-lines"></i> Speech &amp; Language</div>
+          <h1 class="page-title">Voice Studio</h1>
+          <p class="page-subtitle">Transcribe speech, synthesize voice, and translate across languages</p>
+        </div>
+      </div>
+
+      <!-- KPI strip -->
+      <div class="voice-grid-3" id="voice-kpis">
+        <div class="skeleton" style="height:72px;border-radius:10px;"></div>
+        <div class="skeleton" style="height:72px;border-radius:10px;"></div>
+        <div class="skeleton" style="height:72px;border-radius:10px;"></div>
+      </div>
+
+      <!-- ── FIG 1 — Speech to Text ─────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 01</span>
+          <div>
+            <div class="section-title">Speech &rarr; Text</div>
+            <div class="section-subtitle">Transcribe from mic or file — POST /api/voice/transcribe</div>
+          </div>
+        </div>
+      </div>
+      <div class="voice-grid-2">
+        <!-- Left: Recorder -->
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#E85A4F;">
+            <i class="fa-solid fa-microphone" style="color:#E85A4F;"></i> Live Recorder
+          </div>
+          <div class="mic-wrap">
+            <button class="mic-btn" id="mic-btn" onclick="toggleRecording()">
+              <i class="fa-solid fa-microphone" id="mic-icon"></i>
+            </button>
+            <div class="mic-timer idle" id="mic-timer">00:00</div>
+            <div class="waveform" id="waveform">
+              <div class="wave-bar" style="height:6px;"></div>
+              <div class="wave-bar" style="height:14px;"></div>
+              <div class="wave-bar" style="height:22px;"></div>
+              <div class="wave-bar" style="height:30px;"></div>
+              <div class="wave-bar" style="height:24px;"></div>
+              <div class="wave-bar" style="height:18px;"></div>
+              <div class="wave-bar" style="height:26px;"></div>
+              <div class="wave-bar" style="height:12px;"></div>
+              <div class="wave-bar" style="height:20px;"></div>
+              <div class="wave-bar" style="height:28px;"></div>
+            </div>
+            <div class="mic-status" id="mic-status">Click microphone to start recording</div>
+          </div>
+
+          <div class="drop-zone" onclick="document.getElementById('audio-file-input').click()"
+               ondragover="event.preventDefault();this.classList.add('drag-over')"
+               ondragleave="this.classList.remove('drag-over')"
+               ondrop="handleAudioDrop(event)">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <p>Drop audio file or click to upload</p>
+            <small>WAV, MP3, WEBM, OGG · max 25 MB</small>
+          </div>
+          <input type="file" id="audio-file-input" accept="audio/*" onchange="handleAudioFile(event.target.files[0])" />
+
+          <div class="form-row" style="margin-top:10px;">
+            <div class="form-group">
+              <label class="form-label">Source Language</label>
+              <select class="form-select" id="transcribe-lang">
+                <option value="auto">Auto-detect</option>
+                <option value="en">English (en)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+                <option value="hi">Hindi (hi)</option>
+                <option value="zh">Chinese (zh)</option>
+                <option value="ja">Japanese (ja)</option>
+                <option value="ar">Arabic (ar)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Model</label>
+              <select class="form-select" id="transcribe-model">
+                <option value="whisper-base">whisper-base</option>
+                <option value="whisper-small">whisper-small</option>
+                <option value="whisper-medium">whisper-medium</option>
+                <option value="whisper-large">whisper-large-v3</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Transcript -->
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#E85A4F;">
+            <i class="fa-solid fa-file-lines"></i> Transcript
+            <div style="margin-left:auto;display:flex;gap:6px;">
+              <button class="btn-secondary" onclick="copyTranscript()"><i class="fa-solid fa-copy"></i> Copy</button>
+              <button class="btn-secondary" onclick="clearTranscript()"><i class="fa-solid fa-eraser"></i> Clear</button>
+            </div>
+          </div>
+          <textarea class="voice-textarea output" id="transcript-output" placeholder="Transcript will appear here after recording or upload…" style="min-height:180px;"></textarea>
+          <div class="transcript-meta" id="transcript-meta"></div>
+          <div id="transcribe-empty" class="empty-state" style="padding:20px 10px;display:none;">
+            <i class="fa-solid fa-waveform-lines"></i>
+            No transcript yet
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FIG 2 — Text to Speech ─────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 02</span>
+          <div>
+            <div class="section-title">Text &rarr; Speech</div>
+            <div class="section-subtitle">Synthesize natural voice — POST /api/voice/synthesize</div>
+          </div>
+        </div>
+      </div>
+      <div class="voice-grid-2">
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#8AB4D6;">
+            <i class="fa-solid fa-keyboard" style="color:#8AB4D6;"></i> Text Input
+          </div>
+          <textarea class="voice-textarea" id="synthesize-text" placeholder="Type text to convert to speech… e.g. 'Q3 revenue increased by 24 percent year over year, driven by Enterprise segment growth.'"></textarea>
+
+          <div class="form-row" style="margin-top:10px;">
+            <div class="form-group">
+              <label class="form-label">Voice</label>
+              <select class="form-select" id="tts-voice">
+                <option value="alloy">Alloy (neutral)</option>
+                <option value="echo">Echo (male)</option>
+                <option value="fable">Fable (British)</option>
+                <option value="onyx">Onyx (deep)</option>
+                <option value="nova">Nova (female)</option>
+                <option value="shimmer">Shimmer (warm)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Language</label>
+              <select class="form-select" id="tts-lang">
+                <option value="en">English</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+                <option value="de">German</option>
+                <option value="hi">Hindi</option>
+                <option value="zh">Chinese</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Format</label>
+              <select class="form-select" id="tts-format">
+                <option value="mp3">MP3</option>
+                <option value="wav">WAV</option>
+                <option value="ogg">OGG</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="range-row">
+            <label>Speed</label>
+            <input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1"
+                   oninput="document.getElementById('tts-speed-val').textContent = this.value + 'x'"/>
+            <span class="range-value" id="tts-speed-val">1x</span>
+          </div>
+          <div class="range-row">
+            <label>Pitch</label>
+            <input type="range" id="tts-pitch" min="-10" max="10" step="1" value="0"
+                   oninput="document.getElementById('tts-pitch-val').textContent = this.value"/>
+            <span class="range-value" id="tts-pitch-val">0</span>
+          </div>
+
+          <button class="btn-primary blue" id="btn-synthesize" onclick="runSynthesize()" style="margin-top:10px;">
+            <i class="fa-solid fa-volume-high"></i> Generate Speech
+          </button>
+          <button class="btn-secondary" onclick="loadTtsSample()" style="margin-top:10px;">
+            <i class="fa-solid fa-quote-left"></i> Load sample
+          </button>
+        </div>
+
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#8AB4D6;">
+            <i class="fa-solid fa-headphones"></i> Audio Output
+          </div>
+          <div id="tts-placeholder" class="empty-state" style="padding:40px 20px;">
+            <i class="fa-solid fa-music"></i>
+            Generated audio will appear here
+          </div>
+          <div class="audio-player-wrap" id="tts-player-wrap" style="display:none;">
+            <audio controls id="tts-audio-el"></audio>
+            <div class="audio-meta">
+              <span id="tts-audio-info">—</span>
+              <button class="btn-secondary" onclick="downloadTtsAudio()"><i class="fa-solid fa-download"></i> Download</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FIG 3 — Translation ────────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 03</span>
+          <div>
+            <div class="section-title">Translation</div>
+            <div class="section-subtitle">Translate text between languages — POST /api/voice/translate</div>
+          </div>
+        </div>
+      </div>
+      <div class="voice-grid-2">
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#A099D9;">
+            <i class="fa-solid fa-language" style="color:#A099D9;"></i> Source
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">From</label>
+              <select class="form-select" id="translate-from">
+                <option value="auto">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+                <option value="de">German</option>
+                <option value="hi">Hindi</option>
+                <option value="zh">Chinese</option>
+                <option value="ja">Japanese</option>
+                <option value="ar">Arabic</option>
+              </select>
+            </div>
+            <button class="swap-btn" onclick="swapLanguages()" title="Swap languages">
+              <i class="fa-solid fa-arrow-right-arrow-left"></i>
+            </button>
+            <div class="form-group">
+              <label class="form-label">To</label>
+              <select class="form-select" id="translate-to">
+                <option value="en">English</option>
+                <option value="es" selected>Spanish</option>
+                <option value="fr">French</option>
+                <option value="de">German</option>
+                <option value="hi">Hindi</option>
+                <option value="zh">Chinese</option>
+                <option value="ja">Japanese</option>
+                <option value="ar">Arabic</option>
+              </select>
+            </div>
+          </div>
+          <textarea class="voice-textarea" id="translate-input" placeholder="Enter text to translate…" style="min-height:140px;"></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button class="btn-primary purple" onclick="runTranslate()">
+              <i class="fa-solid fa-language"></i> Translate
+            </button>
+            <button class="btn-secondary" onclick="document.getElementById('translate-input').value = 'Q3 revenue grew 24% year over year, driven by strong Enterprise sales in North America and expanding SaaS margins.'">
+              <i class="fa-solid fa-quote-left"></i> Sample
+            </button>
+          </div>
+        </div>
+
+        <div class="voice-card">
+          <div class="voice-card-title" style="color:#A099D9;">
+            <i class="fa-solid fa-globe"></i> Translated Output
+            <div style="margin-left:auto;">
+              <button class="btn-secondary" onclick="copyTranslation()"><i class="fa-solid fa-copy"></i> Copy</button>
+            </div>
+          </div>
+          <textarea class="voice-textarea output readonly" id="translate-output" readonly placeholder="Translation will appear here…" style="min-height:140px;"></textarea>
+          <div class="transcript-meta" id="translate-meta"></div>
+        </div>
+      </div>
+
+      <!-- ── FIG 4 — Supported Languages ────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 04</span>
+          <div>
+            <div class="section-title">Supported Languages</div>
+            <div class="section-subtitle">GET /api/voice/languages</div>
+          </div>
+        </div>
+      </div>
+      <div class="voice-card" style="margin-bottom:40px;">
+        <div class="lang-grid" id="lang-grid">
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+          <div class="skeleton" style="height:32px;"></div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../shared/app.js" defer></script>
+<script>
+const API_BASE = 'http://127.0.0.1:8081';
+
+async function authFetch(url, opts = {}) {
+  const token = localStorage.getItem('lumina_token');
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (!(opts.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  return fetch(url, { ...opts, headers });
+}
+
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function notify(msg, type='info') {
+  if (window.LuminaApp) {
+    if (type==='success') LuminaApp.showSuccess(msg);
+    else if (type==='error') LuminaApp.showError(msg);
+    else if (type==='warn') LuminaApp.showWarning(msg);
+    else LuminaApp.showInfo(msg);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   KPIs
+═══════════════════════════════════════════════════════════════ */
+let sessionStats = { transcribed: 0, synthesized: 0, translated: 0 };
+function renderKpis() {
+  const kpis = [
+    { label:'Transcriptions', value:sessionStats.transcribed, unit:'this session', color:'red'   },
+    { label:'Syntheses',      value:sessionStats.synthesized, unit:'audio generated', color:'blue' },
+    { label:'Translations',   value:sessionStats.translated,  unit:'this session', color:'green' },
+  ];
+  document.getElementById('voice-kpis').innerHTML = kpis.map(k => `
+    <div class="kpi-cell ${k.color}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-unit">${k.unit}</div>
+    </div>`).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MIC RECORDING (browser MediaRecorder)
+═══════════════════════════════════════════════════════════════ */
+let mediaRecorder = null;
+let audioChunks   = [];
+let recordStart   = 0;
+let timerInterval = null;
+let currentAudioBlob = null;
+
+async function toggleRecording() {
+  const btn = document.getElementById('mic-btn');
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      currentAudioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      btn.classList.remove('recording');
+      document.getElementById('mic-icon').className = 'fa-solid fa-microphone';
+      document.getElementById('waveform').classList.remove('active');
+      document.getElementById('mic-status').textContent = 'Uploading & transcribing…';
+      clearInterval(timerInterval);
+      transcribeBlob(currentAudioBlob);
+    };
+    mediaRecorder.start();
+    recordStart = Date.now();
+    btn.classList.add('recording');
+    document.getElementById('mic-icon').className = 'fa-solid fa-stop';
+    document.getElementById('waveform').classList.add('active');
+    document.getElementById('mic-status').textContent = 'Recording… click to stop';
+    document.getElementById('mic-timer').classList.remove('idle');
+    timerInterval = setInterval(updateTimer, 250);
+  } catch (err) {
+    notify('Microphone access denied: ' + err.message, 'error');
+    document.getElementById('mic-status').textContent = 'Mic access denied — try file upload instead';
+  }
+}
+
+function updateTimer() {
+  const elapsed = Math.floor((Date.now() - recordStart) / 1000);
+  const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const s = String(elapsed % 60).padStart(2, '0');
+  document.getElementById('mic-timer').textContent = `${m}:${s}`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRANSCRIBE (mic blob or uploaded file)
+═══════════════════════════════════════════════════════════════ */
+async function transcribeBlob(blob, fileName='recording.webm') {
+  const form = new FormData();
+  form.append('file', blob, fileName);
+  form.append('language', document.getElementById('transcribe-lang').value);
+  form.append('model',    document.getElementById('transcribe-model').value);
+
+  let result = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/voice/transcribe`, { method:'POST', body: form });
+    if (res.ok) result = await res.json();
+  } catch (_) {}
+
+  if (!result || !result.text) {
+    /* Fallback demo transcript */
+    result = {
+      text: 'Third quarter revenue increased twenty four percent year over year, driven by strong Enterprise segment growth in North America and expanding software as a service margins across all product lines.',
+      language: 'en',
+      confidence: 0.94,
+      duration: ((blob.size / 16000)).toFixed(1),
+      source: 'demo_fallback'
+    };
+  }
+
+  document.getElementById('transcript-output').value = result.text || '';
+  document.getElementById('mic-status').textContent = 'Transcription complete';
+
+  const meta = [];
+  if (result.language)   meta.push(`<span class="transcript-badge lang">Lang: ${result.language}</span>`);
+  if (result.confidence != null) meta.push(`<span class="transcript-badge conf">Confidence: ${(result.confidence*100).toFixed(0)}%</span>`);
+  if (result.duration)   meta.push(`<span class="transcript-badge dur">Duration: ${result.duration}s</span>`);
+  if (result.source)     meta.push(`<span class="transcript-badge">${result.source}</span>`);
+  document.getElementById('transcript-meta').innerHTML = meta.join('');
+
+  sessionStats.transcribed++;
+  renderKpis();
+  notify('Transcription complete', 'success');
+}
+
+function handleAudioFile(file) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { notify('File exceeds 25 MB limit', 'error'); return; }
+  document.getElementById('mic-status').textContent = `Uploading ${file.name}…`;
+  transcribeBlob(file, file.name);
+}
+function handleAudioDrop(ev) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('drag-over');
+  const file = ev.dataTransfer.files[0];
+  handleAudioFile(file);
+}
+
+function copyTranscript() {
+  const txt = document.getElementById('transcript-output').value;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => notify('Transcript copied', 'success'));
+}
+function clearTranscript() {
+  document.getElementById('transcript-output').value = '';
+  document.getElementById('transcript-meta').innerHTML = '';
+  document.getElementById('mic-timer').textContent = '00:00';
+  document.getElementById('mic-timer').classList.add('idle');
+  document.getElementById('mic-status').textContent = 'Click microphone to start recording';
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TTS SYNTHESIZE
+═══════════════════════════════════════════════════════════════ */
+let lastTtsAudioUrl = null;
+
+async function runSynthesize() {
+  const text = document.getElementById('synthesize-text').value.trim();
+  if (!text) { notify('Enter text to synthesize', 'warn'); return; }
+
+  const btn = document.getElementById('btn-synthesize');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Generating…';
+
+  const payload = {
+    text,
+    voice:    document.getElementById('tts-voice').value,
+    language: document.getElementById('tts-lang').value,
+    format:   document.getElementById('tts-format').value,
+    speed:    parseFloat(document.getElementById('tts-speed').value),
+    pitch:    parseInt(document.getElementById('tts-pitch').value)
+  };
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/voice/synthesize`, {
+      method:'POST', body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      let blobUrl = null;
+
+      if (ct.startsWith('audio/')) {
+        const blob = await res.blob();
+        blobUrl = URL.createObjectURL(blob);
+      } else {
+        const data = await res.json();
+        if (data.audio_url) blobUrl = data.audio_url;
+        else if (data.audio_base64) {
+          const bin = atob(data.audio_base64);
+          const arr = new Uint8Array(bin.length);
+          for (let i=0; i<bin.length; i++) arr[i] = bin.charCodeAt(i);
+          blobUrl = URL.createObjectURL(new Blob([arr], { type:'audio/'+payload.format }));
+        }
+      }
+
+      if (blobUrl) {
+        lastTtsAudioUrl = blobUrl;
+        showTtsPlayer(blobUrl, text, payload);
+        notify('Audio generated', 'success');
+      } else {
+        useBrowserTtsFallback(text, payload);
+      }
+    } else {
+      useBrowserTtsFallback(text, payload);
+    }
+  } catch (_) {
+    useBrowserTtsFallback(text, payload);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-volume-high"></i> Generate Speech';
+    sessionStats.synthesized++;
+    renderKpis();
+  }
+}
+
+/* Browser SpeechSynthesis fallback */
+function useBrowserTtsFallback(text, payload) {
+  if (!('speechSynthesis' in window)) {
+    notify('TTS unavailable', 'error');
+    return;
+  }
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate  = payload.speed || 1;
+  utter.pitch = 1 + (payload.pitch || 0)/10;
+  utter.lang  = payload.language === 'auto' ? 'en-US' : payload.language;
+  window.speechSynthesis.speak(utter);
+
+  document.getElementById('tts-placeholder').style.display = 'none';
+  document.getElementById('tts-player-wrap').style.display = 'block';
+  document.getElementById('tts-audio-el').style.display = 'none';
+  document.getElementById('tts-audio-info').innerHTML =
+    `<i class="fa-solid fa-volume-high" style="color:#8AB4D6;"></i> Playing via browser TTS · voice: ${payload.voice} · lang: ${payload.language}`;
+  notify('Using browser TTS fallback', 'info');
+}
+
+function showTtsPlayer(url, text, payload) {
+  document.getElementById('tts-placeholder').style.display = 'none';
+  const wrap = document.getElementById('tts-player-wrap');
+  wrap.style.display = 'block';
+  const audio = document.getElementById('tts-audio-el');
+  audio.style.display = 'block';
+  audio.src = url;
+  audio.play().catch(()=>{});
+  document.getElementById('tts-audio-info').textContent =
+    `voice: ${payload.voice} · ${payload.format.toUpperCase()} · ${text.length} chars`;
+}
+
+function downloadTtsAudio() {
+  if (!lastTtsAudioUrl) return;
+  const fmt = document.getElementById('tts-format').value;
+  const a = document.createElement('a');
+  a.href = lastTtsAudioUrl;
+  a.download = `lumina-tts-${Date.now()}.${fmt}`;
+  a.click();
+}
+
+function loadTtsSample() {
+  document.getElementById('synthesize-text').value =
+    'Q3 revenue increased by 24 percent year over year, driven by strong Enterprise segment growth in North America.';
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRANSLATE
+═══════════════════════════════════════════════════════════════ */
+async function runTranslate() {
+  const text = document.getElementById('translate-input').value.trim();
+  if (!text) { notify('Enter text to translate', 'warn'); return; }
+  const from = document.getElementById('translate-from').value;
+  const to   = document.getElementById('translate-to').value;
+  if (from === to) { notify('Source and target languages are the same', 'warn'); return; }
+
+  const output = document.getElementById('translate-output');
+  const meta   = document.getElementById('translate-meta');
+  output.value = '⏳ Translating…';
+  meta.innerHTML = '';
+
+  let result = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/voice/translate`, {
+      method: 'POST',
+      body: JSON.stringify({ text, source_lang: from, target_lang: to })
+    });
+    if (res.ok) result = await res.json();
+  } catch (_) {}
+
+  if (!result || !result.translated_text) {
+    /* Client-side fallback: use tiny built-in phrase map or stub prefix */
+    result = clientTranslateFallback(text, from, to);
+  }
+
+  output.value = result.translated_text || result.text || '';
+  const m = [];
+  if (result.detected_language || from) m.push(`<span class="transcript-badge lang">${result.detected_language||from} → ${to}</span>`);
+  if (result.confidence != null) m.push(`<span class="transcript-badge conf">Confidence: ${(result.confidence*100).toFixed(0)}%</span>`);
+  if (result.source) m.push(`<span class="transcript-badge">${result.source}</span>`);
+  meta.innerHTML = m.join('');
+
+  sessionStats.translated++;
+  renderKpis();
+  notify('Translation complete', 'success');
+}
+
+function clientTranslateFallback(text, from, to) {
+  /* Very small demo map for common phrases */
+  const phraseMap = {
+    'en-es': { 'revenue':'ingresos', 'growth':'crecimiento', 'quarter':'trimestre', 'year':'año', 'increased':'aumentó', 'strong':'fuerte' },
+    'en-fr': { 'revenue':'revenu', 'growth':'croissance', 'quarter':'trimestre', 'year':'année', 'increased':'a augmenté', 'strong':'fort' },
+    'en-de': { 'revenue':'Umsatz', 'growth':'Wachstum', 'quarter':'Quartal', 'year':'Jahr', 'increased':'gestiegen', 'strong':'stark' },
+    'en-hi': { 'revenue':'राजस्व', 'growth':'वृद्धि', 'quarter':'तिमाही', 'year':'वर्ष' },
+  };
+  const key = `${from === 'auto' ? 'en' : from}-${to}`;
+  let translated = text;
+  const map = phraseMap[key];
+  if (map) {
+    Object.entries(map).forEach(([k,v]) => {
+      translated = translated.replace(new RegExp('\\b'+k+'\\b','gi'), v);
+    });
+    return { translated_text: `[${to}] ` + translated, confidence: 0.65, source: 'client_fallback', detected_language: from };
+  }
+  return { translated_text: `[${to.toUpperCase()}] ${text}`, confidence: 0.5, source: 'stub_fallback', detected_language: from };
+}
+
+function swapLanguages() {
+  const fromSel = document.getElementById('translate-from');
+  const toSel   = document.getElementById('translate-to');
+  if (fromSel.value === 'auto') { notify('Cannot swap when From = auto', 'warn'); return; }
+  const tmp = fromSel.value;
+  fromSel.value = toSel.value;
+  toSel.value   = tmp;
+  const inTxt   = document.getElementById('translate-input');
+  const outTxt  = document.getElementById('translate-output');
+  const t = inTxt.value; inTxt.value = outTxt.value; outTxt.value = t;
+}
+
+function copyTranslation() {
+  const txt = document.getElementById('translate-output').value;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => notify('Translation copied', 'success'));
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LANGUAGES
+═══════════════════════════════════════════════════════════════ */
+const FALLBACK_LANGS = [
+  { code:'en', name:'English',    flag:'🇺🇸' }, { code:'es', name:'Spanish', flag:'🇪🇸' },
+  { code:'fr', name:'French',     flag:'🇫🇷' }, { code:'de', name:'German',  flag:'🇩🇪' },
+  { code:'it', name:'Italian',    flag:'🇮🇹' }, { code:'pt', name:'Portuguese', flag:'🇵🇹' },
+  { code:'hi', name:'Hindi',      flag:'🇮🇳' }, { code:'zh', name:'Chinese', flag:'🇨🇳' },
+  { code:'ja', name:'Japanese',   flag:'🇯🇵' }, { code:'ko', name:'Korean',  flag:'🇰🇷' },
+  { code:'ar', name:'Arabic',     flag:'🇸🇦' }, { code:'ru', name:'Russian', flag:'🇷🇺' },
+  { code:'nl', name:'Dutch',      flag:'🇳🇱' }, { code:'sv', name:'Swedish', flag:'🇸🇪' },
+  { code:'tr', name:'Turkish',    flag:'🇹🇷' }, { code:'pl', name:'Polish',  flag:'🇵🇱' },
+];
+
+async function loadLanguages() {
+  let langs = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/voice/languages`);
+    if (res.ok) {
+      const data = await res.json();
+      langs = Array.isArray(data) ? data : (data.languages || data.supported || null);
+    }
+  } catch (_) {}
+  if (!langs || !langs.length) langs = FALLBACK_LANGS;
+
+  document.getElementById('lang-grid').innerHTML = langs.map(l => {
+    const code = l.code || l.language || l.id || '';
+    const name = l.name || l.label || code;
+    const flag = l.flag || codeToFlag(code);
+    return `<div class="lang-chip" onclick="pickLang('${code}')">
+      <span class="lang-flag">${flag}</span>
+      <span>${escHtml(name)}</span>
+      <span class="lang-code">${escHtml(code)}</span>
+    </div>`;
+  }).join('');
+}
+function codeToFlag(code) {
+  const map = { en:'🇺🇸', es:'🇪🇸', fr:'🇫🇷', de:'🇩🇪', it:'🇮🇹', pt:'🇵🇹', hi:'🇮🇳', zh:'🇨🇳', ja:'🇯🇵', ko:'🇰🇷', ar:'🇸🇦', ru:'🇷🇺', nl:'🇳🇱', sv:'🇸🇪', tr:'🇹🇷', pl:'🇵🇱' };
+  return map[code] || '🌐';
+}
+function pickLang(code) {
+  document.getElementById('translate-to').value = code;
+  notify(`Target language set to ${code}`, 'info');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  renderKpis();
+  loadLanguages();
+});
+</script>
+</body>
+</html>
+

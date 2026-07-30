@@ -1,0 +1,115 @@
+LUMINA ANALYST - TECHNICAL ARCHITECTURE SPECIFICATION
+Version 2.0 - Production Grade
+Last Updated: July 2025
+
+1. EXECUTIVE SUMMARY
+
+Lumina Analyst is an AI-powered business intelligence platform 
+that transforms natural language questions into actionable data 
+insights. The system uses a multi-agent architecture powered by 
+LangGraph orchestration to coordinate six specialized AI agents.
+
+2. AGENT ARCHITECTURE
+
+The Lumina platform coordinates SIX autonomous agents:
+
+a) PlannerAgent
+   - Purpose: Analyzes user questions and routes to appropriate 
+     agent pipeline
+   - Uses: 35 RAG keywords, 30 SQL keywords, 20 analytics keywords
+   - Output: Route decision (sql_only, rag_only, both, 
+     analytics_focus)
+
+b) SQLAgent  
+   - Purpose: Converts natural language to SQL queries
+   - Supports: SQLite, PostgreSQL, MySQL, BigQuery, Snowflake
+   - Safety: SQLSafetyValidator prevents injection attacks
+   - Max query timeout: 10.0 seconds
+   - Max rows returned: 1000
+
+c) RAGAgent
+   - Purpose: Retrieves relevant information from uploaded documents
+   - Vector Store: ChromaDB (persistent)
+   - Embeddings: sentence-transformers all-MiniLM-L6-v2 (384 dims)
+   - Chunking: SmartChunker with 800 char max, 150 char overlap
+   - Retrieval: Hybrid (semantic + BM25 keyword)
+   - Re-ranking: Cross-encoder ms-marco-MiniLM-L-6-v2
+
+d) AnalyticsAgent
+   - Purpose: Computes statistics and generates business narratives
+   - Capabilities: Mean, median, std dev, anomaly detection,
+     forecasting (LSTM, ARIMA, Prophet, XGBoost, Ensemble)
+   - Output: Insights and recommendations
+
+e) VisualizationAgent
+   - Purpose: Determines optimal chart type
+   - Supports: Bar, line, pie, doughnut, radar, scatter, bubble
+   - Output: Chart.js compatible configurations
+
+f) ReportAgent
+   - Purpose: Compiles final reports
+   - Formats: PDF, HTML, JSON, Markdown
+
+3. LLM CONFIGURATION
+
+Lumina uses a three-tier LLM fallback chain:
+
+Primary: Groq (mixtral-8x7b-32768)
+  - Fastest inference: 500+ tokens/sec
+  - 32K context window
+  - Cost: $0.27 per million input tokens
+
+Fallback 1: Google Gemini Pro
+  - Better complex reasoning
+  - Multimodal support
+  - Cost: $0.50 per million tokens
+
+Fallback 2: Ollama (local)
+  - Offline capability
+  - Data privacy
+  - Zero API costs
+
+4. DATABASE SUPPORT
+
+Currently supports:
+- SQLite (demo/development)
+- PostgreSQL (production standard)
+- MySQL (enterprise)
+- BigQuery (data warehouse)
+- Snowflake (cloud DW)
+
+5. SECURITY & GOVERNANCE
+
+- JWT authentication (24-hour tokens)
+- Bcrypt password hashing (12 rounds)
+- SQL injection prevention
+- PII detection and masking
+- Rate limiting: 100 requests/minute per user
+- CORS configuration
+- Audit logging for all queries
+
+6. DEPLOYMENT
+
+- Docker Compose for one-command deployment
+- Nginx reverse proxy
+- FastAPI backend (68 endpoints)
+- Prometheus metrics
+- LangSmith LLM tracing
+- ChromaDB persistent vector store
+
+7. PERFORMANCE TARGETS
+
+- Query response time: < 2 seconds average
+- SQL generation: < 500ms
+- RAG retrieval: < 800ms
+- Chart rendering: < 200ms
+- Concurrent users: 1000+
+- Uptime SLA: 99.9%
+
+8. TECHNICAL DEBT ROADMAP
+
+Q4 2025 priorities:
+- Migrate from InMemoryVectorStore to ChromaDB (COMPLETED)
+- Add WebSocket support for real-time updates
+- Implement Redis caching layer
+- Add comprehensive test suite (80% coverage target)

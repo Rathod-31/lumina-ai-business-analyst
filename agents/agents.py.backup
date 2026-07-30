@@ -1,0 +1,195 @@
+"""Agents (Phase 5.4-5.10).
+
+BaseAgent gives each agent its own LLM (the LLMManager already has a fallback
+chain). Six agents cooperate over the shared BusinessAnalystState:
+Planner, SQL, RAG, Analytics (+forecast/narrative), Visualization, Report.
+
+LLM/DB/RAG deps are injected so the whole pipeline runs offline in tests.
+"""
+from __future__ import annotations
+
+import re
+import statistics
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional
+
+from graph.state import BusinessAnalystState
+
+
+class BaseAgent:
+    name = "agent"
+
+    def __init__(self, llm: Any = None) -> None:
+        self.llm = llm  # LLMManager or callable(question)->text
+
+    def _ask(self, prompt: str) -> str:
+        if self.llm is None:
+            return ""
+        if hasattr(self.llm, "generate"):
+            return self.llm.generate(prompt).text
+        return self.llm(prompt)
+
+    def run(self, state: BusinessAnalystState) -> BusinessAnalystState:  # pragma: no cover
+        raise NotImplementedError
+
+
+class PlannerAgent(BaseAgent):
+    name = "planner"
+
+    def run(self, state):
+        q = state["question"].lower()
+        needs_sql = any(w in q for w in ["revenue", "sales", "how many", "count", "average",
+                                         "total", "region", "product", "customer", "trend", "top"])
+        needs_rag = any(w in q for w in ["why", "report", "explain", "document", "commentary",
+                                         "reason", "cause", "outlook"])
+        route = "both" if needs_sql and needs_rag else "sql_only" if needs_sql else \
+                "rag_only" if needs_rag else "sql_only"
+        state["route"] = route
+        state["plan"] = [f"route={route}", "gather data", "analyze", "visualize", "report"]
+        return state
+
+
+class SQLAgent(BaseAgent):
+    name = "sql"
+
+    def __init__(self, connector, safety, semantic_layer=None, registry=None,
+                 llm=None, max_retries: int = 3) -> None:
+        super().__init__(llm)
+        self.connector, self.safety = connector, safety
+        self.semantic, self.registry, self.max_retries = semantic_layer, registry, max_retries
+
+    def _generate_sql(self, question: str) -> str:
+        # Prefer the semantic layer for known metric/dimension phrasings.
+        if self.semantic:
+            m = re.search(r"(revenue|sales|turnover|orders|units|average|avg)", question, re.I)
+            d = re.search(r"by (region|product|customer)", question, re.I)
+            if m:
+                try:
+                    return self.semantic.build_sql(m.group(1), d.group(0) if d else None)
+                except KeyError:
+                    pass
+        if self.llm is not None:
+            return self._ask(f"Write a read-only SELECT for: {question}")
+        return "SELECT region_id, SUM(revenue) AS revenue FROM sales GROUP BY region_id ORDER BY revenue DESC"
+
+    def run(self, state):
+        question = state["question"]
+        for attempt in range(self.max_retries):
+            sql = self._generate_sql(question)
+            res = self.safety.validate(sql)
+            if not res.ok:
+                state.setdefault("errors", []).append(f"sql_unsafe:{res.reason}")
+                continue
+            try:
+                rows = self.connector.execute(res.sanitized_sql)
+                state["sql"] = res.sanitized_sql
+                state["sql_valid"] = True
+                state["results"] = rows
+                return state
+            except Exception as e:  # self-correction loop
+                state.setdefault("errors", []).append(f"sql_error:{e}")
+                state["retries"] = attempt + 1
+        state["sql_valid"] = False
+        return state
+
+
+class RAGAgent(BaseAgent):
+    name = "rag"
+
+    def __init__(self, pipeline, llm=None) -> None:
+        super().__init__(llm)
+        self.pipeline = pipeline
+
+    def run(self, state):
+        r = self.pipeline.run(state["question"])
+        state["docs"] = [{"answer": r.answer}]
+        state["citations"] = r.citations
+        if not state.get("analysis"):
+            state["analysis"] = r.answer
+        return state
+
+
+class AnalyticsAgent(BaseAgent):
+    """Trends, anomalies, comparisons, stats + simple forecast + narrative (5.8)."""
+    name = "analytics"
+
+    def _numeric_series(self, rows: List[dict]) -> List[float]:
+        vals = []
+        for r in rows:
+            for v in r.values():
+                if isinstance(v, (int, float)):
+                    vals.append(float(v)); break
+        return vals
+
+    @staticmethod
+    def forecast_next(series: List[float]) -> Optional[float]:
+        if len(series) < 2:
+            return None
+        # linear least-squares extrapolation one step ahead
+        n = len(series); xs = list(range(n))
+        mx = sum(xs)/n; my = sum(series)/n
+        denom = sum((x-mx)**2 for x in xs) or 1e-9
+        slope = sum((xs[i]-mx)*(series[i]-my) for i in range(n))/denom
+        intercept = my - slope*mx
+        return slope*n + intercept
+
+    def run(self, state):
+        rows = state.get("results", [])
+        series = self._numeric_series(rows)
+        stats = {}
+        if series:
+            stats = {"count": len(series), "sum": round(sum(series), 2),
+                     "mean": round(statistics.mean(series), 2),
+                     "min": min(series), "max": max(series)}
+            if len(series) > 1:
+                stats["stdev"] = round(statistics.pstdev(series), 2)
+                # anomaly: any point > 2 stdev from mean
+                m, sd = stats["mean"], stats["stdev"] or 1e-9
+                stats["anomalies"] = [round(v, 2) for v in series if abs(v-m) > 2*sd]
+            stats["forecast_next"] = round(self.forecast_next(series) or 0, 2)
+        # narrative storytelling
+        narrative = state.get("analysis", "")
+        if stats:
+            narrative = (f"Analyzed {stats['count']} data points. Total {stats['sum']}, "
+                         f"mean {stats['mean']}. " +
+                         (f"Anomalies detected: {stats['anomalies']}. " if stats.get("anomalies") else "") +
+                         (narrative or ""))
+        state["analysis"] = narrative.strip()
+        state.setdefault("memory", {})["stats"] = stats
+        return state
+
+
+class VisualizationAgent(BaseAgent):
+    """Decide chart type -> Chart.js/Plotly-style config (5.9)."""
+    name = "visualization"
+
+    def run(self, state):
+        rows = state.get("results", [])
+        if not rows:
+            state["charts"] = []
+            return state
+        keys = list(rows[0].keys())
+        label_key = keys[0]
+        value_key = next((k for k in keys if isinstance(rows[0][k], (int, float))), keys[-1])
+        chart_type = "bar" if len(rows) <= 12 else "line"
+        state["charts"] = [{
+            "type": chart_type,
+            "labels": [str(r[label_key]) for r in rows],
+            "datasets": [{"label": value_key, "data": [r[value_key] for r in rows]}],
+        }]
+        return state
+
+
+class ReportAgent(BaseAgent):
+    name = "report"
+
+    def run(self, state):
+        state["report"] = {
+            "title": f"Analysis: {state['question']}",
+            "analysis": state.get("analysis", ""),
+            "sql": state.get("sql", ""),
+            "row_count": len(state.get("results", [])),
+            "charts": state.get("charts", []),
+            "citations": state.get("citations", []),
+        }
+        return state

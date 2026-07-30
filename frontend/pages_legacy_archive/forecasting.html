@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forecasting — Lumina AI</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    .page { max-width: 100%; overflow-x: hidden; }
+
+    .forecast-config {
+      display: flex; flex-wrap: wrap; gap: 20px 32px;
+      align-items: flex-end;
+      padding: 20px 24px;
+      background: #162C4A;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .forecast-config .fc-group { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
+    .forecast-config .fc-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+      color: rgba(138,155,176,0.85);
+    }
+    .forecast-config .fc-hint { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: rgba(138,155,176,0.6); }
+    .forecast-config select, .forecast-config input[type="number"] {
+      background: #0E2038; color: #F0F2E9;
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 8px 10px; border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; outline: none;
+    }
+    .forecast-config select:focus, .forecast-config input:focus { border-color: #E85A4F; }
+
+    .model-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .model-tab {
+      padding: 8px 16px;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
+      background: #162C4A; color: rgba(138,155,176,0.85);
+      cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+      transition: all .18s ease;
+    }
+    .model-tab:hover { border-color: #E85A4F; color: #F0F2E9; }
+    .model-tab.active { background: rgba(232,90,79,.15); border-color: #E85A4F; color: #E85A4F; box-shadow: 0 0 12px rgba(232,90,79,.2); }
+    .model-tab .tab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: rgba(138,155,176,0.5); margin-right: 8px; vertical-align: middle; }
+    .model-tab.active .tab-dot { background: #E85A4F; box-shadow: 0 0 6px #E85A4F; }
+
+    .horizon-row { display: flex; align-items: center; gap: 12px; }
+    .horizon-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 160px; height: 4px; border-radius: 2px; outline: none;
+      background: linear-gradient(to right, #E85A4F 0%, #E85A4F 8%, rgba(255,255,255,0.1) 8%);
+      cursor: pointer;
+    }
+    .horizon-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #E85A4F; box-shadow: 0 0 8px rgba(232,90,79,.5); cursor: pointer;
+    }
+    .horizon-value { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #E85A4F; min-width: 48px; font-weight: 600; }
+
+    .quick-seg { display: flex; gap: 4px; background: #0E2038; padding: 4px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); }
+    .quick-seg button {
+      background: transparent; border: none; color: rgba(138,155,176,0.85);
+      padding: 6px 12px; border-radius: 4px; cursor: pointer;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; transition: all .15s;
+    }
+    .quick-seg button:hover { color: #F0F2E9; }
+    .quick-seg button.active { background: rgba(232,90,79,.2); color: #E85A4F; }
+
+    .forecast-main { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 32px; }
+    @media (max-width: 1200px) { .forecast-main { grid-template-columns: 1fr; } }
+
+    .fc-card { background: #162C4A; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 20px; position: relative; }
+    .fc-card + .fc-card { margin-top: 20px; }
+
+    .fc-section-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #E85A4F; margin-bottom: 12px; font-weight: 600; }
+    .fc-subtitle { font-size: 12px; color: rgba(138,155,176,0.85); }
+
+    .fc-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 320px; padding: 32px; text-align: center; gap: 8px;
+    }
+    .fc-empty i { font-size: 32px; color: rgba(138,155,176,0.4); margin-bottom: 12px; }
+    .fc-empty-title { font-size: 15px; color: #F0F2E9; font-weight: 600; }
+    .fc-empty-desc { font-size: 13px; color: rgba(138,155,176,0.7); max-width: 320px; }
+
+    .fc-chart-wrap { position: relative; height: 380px; }
+    .fc-chart-wrap-sm { position: relative; height: 260px; }
+
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-pill { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; background: #0E2038; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; gap: 4px; }
+    .mp-label { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: rgba(138,155,176,0.7); text-transform: uppercase; letter-spacing: .06em; }
+    .mp-value { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 600; color: #F0F2E9; }
+
+    .info-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed rgba(255,255,255,0.05); }
+    .info-row:last-child { border-bottom: none; }
+    .info-row .k { font-size: 11px; color: rgba(138,155,176,0.85); font-family: 'JetBrains Mono', monospace; }
+    .info-row .v { font-size: 11px; color: #F0F2E9; font-family: 'JetBrains Mono', monospace; }
+
+    .insight-strip { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .insight-chip { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0E2038; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; font-size: 12px; color: rgba(138,155,176,0.9); }
+    .insight-chip i { color: #E5B15C; }
+    .insight-chip strong { color: #F0F2E9; }
+
+    .compare-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+    @media (max-width: 1200px) { .compare-grid { grid-template-columns: 1fr; } }
+
+    .comparison-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid transparent; transition: all .18s; }
+    .comparison-row:hover { border-color: rgba(255,255,255,0.08); background: rgba(14,32,56,0.4); }
+    .model-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .model-name { font-size: 13px; color: #F0F2E9; flex: 1; }
+    .model-status { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: rgba(138,155,176,0.7); }
+
+    .history-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 99px; font-size: 10px; font-family: 'JetBrains Mono', monospace; text-transform: uppercase; }
+    .history-badge.arima   { background: rgba(232,90,79,.15);  color: #E85A4F; }
+    .history-badge.prophet { background: rgba(138,180,214,.15);color: #8AB4D6; }
+    .history-badge.xgboost { background: rgba(111,184,178,.15);color: #6FB8B2; }
+    .history-badge.lstm    { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .history-badge.ensemble{ background: rgba(160,153,217,.15);color: #A099D9; }
+
+    .page-hdr { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 20px; flex-wrap: wrap; }
+    .page-hdr h1 { font-family: 'Space Grotesk', sans-serif; font-size: 32px; margin: 0; color: #F0F2E9; }
+    .page-hdr h1 .subtitle { color: rgba(138,155,176,0.7); font-size: 18px; font-weight: 400; }
+
+    .hdr-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .btn { padding: 8px 16px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid transparent; font-family: inherit; font-weight: 500; transition: all .18s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #E85A4F; color: white; }
+    .btn-primary:hover { background: #d14a3f; }
+    .btn-secondary { background: #162C4A; color: #F0F2E9; border-color: rgba(255,255,255,0.1); }
+    .btn-secondary:hover { border-color: #8AB4D6; }
+    .btn-ghost { background: transparent; color: rgba(138,155,176,0.85); border-color: rgba(255,255,255,0.1); }
+    .btn-ghost:hover { color: #F0F2E9; border-color: rgba(255,255,255,0.25); }
+    .btn-sm { padding: 6px 12px; font-size: 11px; }
+
+    .fc-table { width: 100%; border-collapse: collapse; }
+    .fc-table th { text-align: left; padding: 10px 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; color: rgba(138,155,176,0.7); letter-spacing: .06em; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .fc-table td { padding: 12px; font-size: 12px; color: #F0F2E9; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .fc-table td.num { text-align: right; font-family: 'JetBrains Mono', monospace; }
+
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: rgba(127,176,138,0.15); color: #7FB08A; font-size: 11px; font-family: 'JetBrains Mono', monospace; }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: #7FB08A; }
+
+    .conf-band-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: rgba(138,155,176,0.85); }
+    .conf-swatch { width: 24px; height: 8px; border-radius: 2px; background: rgba(138,180,214,.2); border: 1px solid rgba(138,180,214,.4); }
+  </style>
+</head>
+<body data-require-auth="true" data-page="forecasting">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <div class="page-hdr">
+        <div>
+          <div class="fc-section-label">PREDICTIVE INTELLIGENCE</div>
+          <h1>Forecasting <span class="subtitle">— Revenue &amp; Trend Prediction</span></h1>
+        </div>
+        <div class="hdr-controls">
+          <span class="conf-band-legend"><span class="conf-swatch"></span> Confidence band</span>
+          <span class="status-pill"><span class="dot"></span>5 models ready</span>
+          <button class="btn btn-secondary btn-sm" onclick="runComparison()">
+            <i class="fa fa-layer-group"></i> Compare All
+          </button>
+          <button class="btn btn-primary btn-sm" id="run-btn" onclick="runForecast()">
+            <i class="fa fa-bolt"></i> Run Forecast
+          </button>
+        </div>
+      </div>
+
+      <div class="forecast-config">
+        <div class="fc-group">
+          <label class="fc-label">Model</label>
+          <select id="model-select" onchange="onModelChange()">
+            <option value="arima">ARIMA — Statistical</option>
+            <option value="prophet" selected>Prophet — Facebook</option>
+            <option value="xgboost">XGBoost — Gradient Boost</option>
+            <option value="lstm">LSTM — Deep Learning</option>
+            <option value="ensemble">Ensemble — All Models</option>
+          </select>
+        </div>
+
+        <div class="fc-group">
+          <label class="fc-label">Forecast Horizon</label>
+          <div class="horizon-row">
+            <input type="range" class="horizon-slider" id="horizon-slider" min="7" max="365" value="30" oninput="updateHorizon(this.value)" />
+            <span class="horizon-value" id="horizon-display">30d</span>
+          </div>
+          <div class="fc-hint" id="horizon-hint">~4 weeks ahead</div>
+        </div>
+
+        <div class="fc-group">
+          <label class="fc-label">Quick Select</label>
+          <div class="quick-seg" id="quick-seg">
+            <button onclick="setHorizon(7, this)">7D</button>
+            <button class="active" onclick="setHorizon(30, this)">30D</button>
+            <button onclick="setHorizon(90, this)">90D</button>
+            <button onclick="setHorizon(365, this)">1YR</button>
+          </div>
+        </div>
+
+        <div class="fc-group">
+          <label class="fc-label">Confidence</label>
+          <select id="confidence-select" style="width:100px;">
+            <option value="0.80">80%</option>
+            <option value="0.90" selected>90%</option>
+            <option value="0.95">95%</option>
+            <option value="0.99">99%</option>
+          </select>
+        </div>
+
+        <div class="fc-group" id="arima-order-group" style="display:none;">
+          <label class="fc-label">ARIMA (p,d,q)</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="arima-p" value="1" min="0" max="5" style="width:52px;" />
+            <input type="number" id="arima-d" value="1" min="0" max="2" style="width:52px;" />
+            <input type="number" id="arima-q" value="1" min="0" max="5" style="width:52px;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="model-tabs" id="model-tabs"></div>
+
+      <div class="forecast-main">
+        <div>
+          <div class="fc-card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+              <div>
+                <div class="fc-section-label">FORECAST OUTPUT</div>
+                <div class="fc-subtitle" id="chart-subtitle">Select a model and click Run Forecast</div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-ghost btn-sm" id="export-btn" onclick="exportForecastChart()" style="display:none;">
+                  <i class="fa fa-download"></i> PNG
+                </button>
+                <button class="btn btn-ghost btn-sm" id="export-csv-btn" onclick="exportForecastCSV()" style="display:none;">
+                  <i class="fa fa-file-csv"></i> CSV
+                </button>
+              </div>
+            </div>
+
+            <div id="chart-empty" class="fc-empty">
+              <i class="fa fa-chart-line"></i>
+              <div class="fc-empty-title">No forecast yet</div>
+              <div class="fc-empty-desc">Select a model, configure the horizon, then click <strong>Run Forecast</strong></div>
+              <button class="btn btn-primary" onclick="runForecast()" style="margin-top:12px;">
+                <i class="fa fa-bolt"></i> Run Forecast
+              </button>
+            </div>
+
+            <div id="forecast-chart-wrap" class="fc-chart-wrap" style="display:none;">
+              <canvas id="forecast-chart"></canvas>
+            </div>
+
+            <div class="insight-strip" id="insight-strip" style="display:none;"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="fc-card">
+            <div class="fc-section-label">MODEL INFO</div>
+            <div id="model-info-empty" style="font-size:12px; color:rgba(138,155,176,0.7); text-align:center; padding:16px 0;">
+              Run a forecast to see model details
+            </div>
+            <div id="model-info-content" style="display:none;">
+              <div class="info-row"><span class="k">Model</span><span class="v" id="mi-model">—</span></div>
+              <div class="info-row"><span class="k">Horizon</span><span class="v" id="mi-horizon">—</span></div>
+              <div class="info-row"><span class="k">Confidence</span><span class="v" id="mi-confidence">—</span></div>
+              <div class="info-row"><span class="k">Data Points</span><span class="v" id="mi-points">—</span></div>
+              <div class="info-row"><span class="k">Run Time</span><span class="v" id="mi-time">—</span></div>
+              <div style="margin-top:12px; font-size:11px; color:rgba(138,155,176,0.7); line-height:1.5;" id="mi-desc">—</div>
+            </div>
+          </div>
+
+          <div class="fc-card">
+            <div class="fc-section-label">ACCURACY METRICS</div>
+            <div id="metrics-content" class="metrics-grid">
+              <div class="metric-pill"><span class="mp-label">MAPE</span><span class="mp-value" id="m-mape">—</span></div>
+              <div class="metric-pill"><span class="mp-label">RMSE</span><span class="mp-value" id="m-rmse">—</span></div>
+              <div class="metric-pill"><span class="mp-label">MAE</span><span class="mp-value" id="m-mae">—</span></div>
+              <div class="metric-pill"><span class="mp-label">R²</span><span class="mp-value" id="m-r2">—</span></div>
+            </div>
+          </div>
+
+          <div class="fc-card">
+            <div class="fc-section-label">TREND SUMMARY</div>
+            <div id="trend-empty" style="font-size:12px; color:rgba(138,155,176,0.7); text-align:center; padding:16px 0;">
+              Run a forecast to see trend
+            </div>
+            <div id="trend-content" style="display:none;">
+              <div style="margin-bottom:12px;">
+                <div style="font-size:10px; color:rgba(138,155,176,0.7); text-transform:uppercase; letter-spacing:.06em; margin-bottom:4px;">Predicted End Value</div>
+                <div style="font-family:'Space Grotesk',sans-serif; font-size:24px; font-weight:700; color:#7FB08A;" id="trend-end">—</div>
+              </div>
+              <div style="margin-bottom:12px;">
+                <div style="font-size:10px; color:rgba(138,155,176,0.7); text-transform:uppercase; letter-spacing:.06em; margin-bottom:4px;">vs. Last Actual</div>
+                <div style="font-family:'JetBrains Mono',monospace; font-size:16px;" id="trend-delta">—</div>
+              </div>
+              <div style="margin-bottom:12px;">
+                <div style="font-size:10px; color:rgba(138,155,176,0.7); text-transform:uppercase; letter-spacing:.06em; margin-bottom:4px;">Direction</div>
+                <div id="trend-direction" style="display:flex; align-items:center; gap:6px;">—</div>
+              </div>
+              <div>
+                <div style="font-size:10px; color:rgba(138,155,176,0.7); text-transform:uppercase; letter-spacing:.06em; margin-bottom:4px;">Peak Forecast Date</div>
+                <div style="font-family:'JetBrains Mono',monospace; font-size:13px; color:#F0F2E9;" id="trend-peak">—</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:32px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <div>
+            <div class="fc-section-label">MODEL COMPARISON</div>
+            <div class="fc-subtitle">Run all 5 models and compare predictions side-by-side</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="runComparison()" id="compare-btn">
+            <i class="fa fa-layer-group"></i> Run All Models
+          </button>
+        </div>
+
+        <div class="compare-grid">
+          <div class="fc-card">
+            <div class="fc-section-label">OVERLAID PREDICTIONS</div>
+            <div id="compare-empty" class="fc-empty" style="min-height:260px;">
+              <i class="fa fa-chart-area"></i>
+              <div class="fc-empty-title">No comparison yet</div>
+              <div class="fc-empty-desc">Click "Run All Models" to compare forecasts from all 5 algorithms</div>
+            </div>
+            <div id="compare-chart-wrap" class="fc-chart-wrap-sm" style="display:none;">
+              <canvas id="compare-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="fc-card">
+            <div class="fc-section-label">MODEL STATUS</div>
+            <div id="model-status-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <div>
+            <div class="fc-section-label">FORECAST HISTORY</div>
+            <div class="fc-subtitle">Previous runs stored locally this session</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="clearForecastHistory()">
+            <i class="fa fa-trash-alt"></i> Clear
+          </button>
+        </div>
+        <div class="fc-card">
+          <div id="history-empty" class="fc-empty" style="min-height:120px;">
+            <i class="fa fa-history"></i>
+            <div class="fc-empty-title">No history yet</div>
+            <div class="fc-empty-desc">Forecasts you run appear here</div>
+          </div>
+          <div id="history-table-wrap" style="display:none;">
+            <table class="fc-table" id="history-table"></table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../shared/app.js"></script>
+<script>
+const MODEL_META = {
+  arima:    { label:'ARIMA',    color:'#E85A4F', desc:'Classical ARIMA time-series model. Best for stationary data with clear trends.' },
+  prophet:  { label:'Prophet',  color:'#8AB4D6', desc:'Facebook Prophet handles seasonality and holidays automatically.' },
+  xgboost:  { label:'XGBoost',  color:'#6FB8B2', desc:'Gradient boosting on lagged features. Excellent for complex non-linear patterns.' },
+  lstm:     { label:'LSTM',     color:'#E5B15C', desc:'Long Short-Term Memory neural network for temporal dependencies.' },
+  ensemble: { label:'Ensemble', color:'#A099D9', desc:'Weighted average of all 5 models. Most robust prediction.' },
+};
+
+let forecastHistory = [];
+let forecastChartInstance = null;
+let compareChartInstance = null;
+let forecastCSVData = [];
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await LuminaApp.buildSidebar('forecasting');
+  LuminaApp.buildTopbar({ title: 'Forecasting', breadcrumb: ['Intelligence', 'Forecasting'] });
+  renderModelTabs();
+  renderModelStatusList();
+  updateHorizon(30);
+  loadHistoryFromStorage();
+});
+
+function renderModelTabs() {
+  document.getElementById('model-tabs').innerHTML = Object.entries(MODEL_META).map(([key, meta]) => `
+    <button class="model-tab ${key === 'prophet' ? 'active' : ''}" id="tab-${key}" onclick="selectModelTab('${key}')">
+      <span class="tab-dot"></span>${meta.label}
+    </button>
+  `).join('');
+}
+
+function selectModelTab(key) {
+  document.querySelectorAll('.model-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + key).classList.add('active');
+  document.getElementById('model-select').value = key;
+  onModelChange();
+}
+
+function onModelChange() {
+  const model = document.getElementById('model-select').value;
+  document.querySelectorAll('.model-tab').forEach(t => t.classList.remove('active'));
+  const tab = document.getElementById('tab-' + model);
+  if (tab) tab.classList.add('active');
+  document.getElementById('arima-order-group').style.display = model === 'arima' ? '' : 'none';
+}
+
+function updateHorizon(val) {
+  const v = parseInt(val);
+  document.getElementById('horizon-display').textContent = v + 'd';
+  const hints = { 7:'~1 week ahead', 14:'~2 weeks ahead', 30:'~4 weeks ahead', 60:'~2 months ahead', 90:'~3 months ahead', 180:'~6 months ahead', 365:'~1 year ahead' };
+  let hint = '~' + v + ' days ahead';
+  for (const k of Object.keys(hints)) { if (v <= parseInt(k)) { hint = hints[k]; break; } }
+  document.getElementById('horizon-hint').textContent = hint;
+  const pct = ((v - 7) / (365 - 7)) * 100;
+  document.getElementById('horizon-slider').style.background = `linear-gradient(to right, #E85A4F 0%, #E85A4F ${pct}%, rgba(255,255,255,0.1) ${pct}%)`;
+}
+
+function setHorizon(val, btn) {
+  document.getElementById('horizon-slider').value = val;
+  updateHorizon(val);
+  document.querySelectorAll('#quick-seg button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+// ══════════ NORMALIZER — handles Lumina backend shape ══════════
+function normalizeForecast(raw) {
+  if (!raw || typeof raw !== 'object') return { historical: [], forecast: [] };
+
+  let historical = [];
+  let forecast   = [];
+
+  // Lumina backend uses parallel arrays: historical_dates + historical_values
+  if (Array.isArray(raw.historical_dates) && Array.isArray(raw.historical_values)) {
+    historical = raw.historical_dates.map((d, i) => ({
+      date: d,
+      value: Number(raw.historical_values[i] || 0)
+    }));
+  } else {
+    const h = raw.historical || raw.history || raw.actual || raw.actuals;
+    if (Array.isArray(h)) {
+      historical = h.map(d => {
+        if (Array.isArray(d)) return { date: d[0], value: Number(d[1]) };
+        return {
+          date:  d.ds || d.date || d.timestamp || d.time || d.x,
+          value: Number(d.y ?? d.value ?? d.actual ?? d.revenue ?? d.count ?? 0)
+        };
+      }).filter(d => d.date != null && !isNaN(d.value));
+    } else if (h && typeof h === 'object' && Array.isArray(h.dates)) {
+      historical = h.dates.map((d, i) => ({ date: d, value: Number((h.values || h.value || h.y || [])[i] || 0) }));
+    }
+  }
+
+  const f = raw.forecast || raw.predictions || raw.prediction || raw.yhat || raw.future;
+  if (Array.isArray(f)) {
+    forecast = f.map(d => {
+      if (Array.isArray(d)) return { date: d[0], value: Number(d[1]), lower: null, upper: null };
+      if (typeof d === 'number') return { date: null, value: Number(d), lower: null, upper: null };
+      return {
+        date:  d.ds || d.date || d.timestamp || d.time || d.x || d.period,
+        value: Number(d.yhat ?? d.value ?? d.predicted ?? d.forecast ?? d.y ?? d.mean ?? 0),
+        lower: d.yhat_lower ?? d.lower ?? d.lower_bound ?? d.ci_lower ?? d.lo ?? null,
+        upper: d.yhat_upper ?? d.upper ?? d.upper_bound ?? d.ci_upper ?? d.hi ?? null,
+      };
+    }).filter(d => !isNaN(d.value));
+  } else if (f && typeof f === 'object') {
+    const dates = f.dates || f.date || [];
+    const vals  = f.values || f.value || f.yhat || f.predictions || [];
+    const los   = f.lower || f.yhat_lower || [];
+    const his   = f.upper || f.yhat_upper || [];
+    forecast = (dates.length ? dates : vals).map((_, i) => ({
+      date: dates[i] || null,
+      value: Number(vals[i] || 0),
+      lower: los[i] != null ? Number(los[i]) : null,
+      upper: his[i] != null ? Number(his[i]) : null,
+    }));
+  }
+
+  // Fill missing forecast dates
+  if (forecast.length && forecast.every(d => !d.date) && historical.length) {
+    const lastDate = new Date(historical[historical.length - 1].date);
+    if (!isNaN(lastDate)) {
+      forecast.forEach((d, i) => {
+        const nd = new Date(lastDate);
+        nd.setDate(nd.getDate() + i + 1);
+        d.date = nd.toISOString().slice(0, 10);
+      });
+    } else {
+      forecast.forEach((d, i) => { d.date = 't+' + (i + 1); });
+    }
+  }
+
+  const metrics = raw.metrics || {};
+  const mape = raw.mape ?? metrics.mape ?? raw.MAPE;
+  const rmse = raw.rmse ?? metrics.rmse ?? raw.RMSE;
+  const mae  = raw.mae  ?? metrics.mae  ?? raw.MAE;
+  const r2   = raw.r2   ?? metrics.r2   ?? raw.R2 ?? raw.r_squared;
+
+  return { historical, forecast, mape, rmse, mae, r2, raw };
+}
+
+async function runForecast() {
+  const model    = document.getElementById('model-select').value;
+  const periods  = parseInt(document.getElementById('horizon-slider').value);
+  const conf     = parseFloat(document.getElementById('confidence-select').value);
+  const btn      = document.getElementById('run-btn');
+
+  LuminaApp.setButtonLoading(btn, 'Running…');
+
+  const payload = { periods, confidence: conf };
+  if (model === 'arima') {
+    payload.order = [
+      parseInt(document.getElementById('arima-p').value),
+      parseInt(document.getElementById('arima-d').value),
+      parseInt(document.getElementById('arima-q').value),
+    ];
+  }
+
+  const t0 = performance.now();
+  try {
+    const raw = await LuminaApp.apiPost(`/api/forecast/${model}`, payload);
+    const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+    const data = normalizeForecast(raw);
+
+    if (!data.forecast.length) throw new Error('Backend returned empty forecast');
+
+    renderForecastChart(data, model);
+    renderMetrics(data, model, periods, conf, elapsed);
+    saveForecastToHistory(model, periods, conf, data, elapsed);
+    LuminaApp.showSuccess(`${MODEL_META[model].label} forecast complete — ${periods}d horizon`);
+  } catch(err) {
+    console.error(err);
+    LuminaApp.showError('Forecast failed: ' + (err.message || err));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa fa-bolt"></i> Run Forecast');
+  }
+}
+
+function renderForecastChart(data, model) {
+  document.getElementById('chart-empty').style.display          = 'none';
+  document.getElementById('forecast-chart-wrap').style.display  = '';
+  document.getElementById('insight-strip').style.display        = 'flex';
+  document.getElementById('export-btn').style.display           = '';
+  document.getElementById('export-csv-btn').style.display       = '';
+
+  const meta = MODEL_META[model] || MODEL_META.prophet;
+  const { historical, forecast } = data;
+
+  const histLabels = historical.map(d => d.date);
+  const histVals   = historical.map(d => d.value);
+  const fcLabels   = forecast.map(d => d.date);
+  const fcVals     = forecast.map(d => d.value);
+  const fcLo       = forecast.map(d => d.lower);
+  const fcHi       = forecast.map(d => d.upper);
+  const hasBands   = fcLo.some(v => v != null) && fcHi.some(v => v != null);
+
+  const allLabels = [...histLabels, ...fcLabels];
+  const histPadded = [...histVals, ...Array(fcVals.length).fill(null)];
+  const bridgeIdx = Math.max(0, histVals.length - 1);
+  const fcPadded  = [
+    ...Array(bridgeIdx).fill(null),
+    histVals[bridgeIdx] ?? null,
+    ...fcVals
+  ];
+  fcPadded.length = allLabels.length;
+
+  const loData = hasBands ? [...Array(histVals.length).fill(null), ...fcLo] : [];
+  const hiData = hasBands ? [...Array(histVals.length).fill(null), ...fcHi] : [];
+
+  forecastCSVData = allLabels.map((l, i) => ({
+    date: l,
+    historical: histPadded[i] ?? '',
+    forecast:   fcPadded[i]   ?? '',
+    lower: hasBands ? (loData[i] ?? '') : '',
+    upper: hasBands ? (hiData[i] ?? '') : ''
+  }));
+
+  document.getElementById('chart-subtitle').textContent =
+    `${meta.label} · ${fcVals.length} periods · ${(parseFloat(document.getElementById('confidence-select').value)*100).toFixed(0)}% confidence`;
+
+  if (forecastChartInstance) { forecastChartInstance.destroy(); forecastChartInstance = null; }
+
+  const datasets = [
+    { label: 'Historical', data: histPadded, borderColor: 'rgba(240,242,233,0.65)', backgroundColor: 'transparent', borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 4, tension: 0.3, order: 3 },
+    { label: `${meta.label} Forecast`, data: fcPadded, borderColor: meta.color, backgroundColor: 'transparent', borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, tension: 0.3, order: 2 }
+  ];
+
+  if (hasBands) {
+    datasets.push(
+      { label: 'Upper Bound', data: hiData, borderColor: 'transparent', backgroundColor: meta.color + '22', fill: '+1', pointRadius: 0, tension: 0.3, order: 4 },
+      { label: 'Lower Bound', data: loData, borderColor: 'transparent', backgroundColor: meta.color + '22', fill: false, pointRadius: 0, tension: 0.3, order: 4 }
+    );
+  }
+
+  const ctx = document.getElementById('forecast-chart').getContext('2d');
+  forecastChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels: allLabels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: 'rgba(240,242,233,0.7)', font: { family:'JetBrains Mono', size:11 }, boxWidth: 12 } },
+        tooltip: {
+          backgroundColor: '#1A3252', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+          titleFont: { family:'JetBrains Mono', size:11 }, bodyFont: { family:'JetBrains Mono', size:11 },
+          callbacks: { label: c => ` ${c.dataset.label}: ${LuminaApp.formatCurrency(c.raw)}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10}, maxTicksLimit:12, maxRotation:0 }, grid:{color:'rgba(255,255,255,0.04)'} },
+        y: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10}, callback: v => LuminaApp.formatCurrency(v) }, grid:{color:'rgba(255,255,255,0.04)'} }
+      }
+    }
+  });
+
+  renderInsights(histVals, fcVals, meta);
+}
+
+function renderInsights(hist, fc, meta) {
+  const lastActual = hist[hist.length - 1] || 0;
+  const lastFc     = fc[fc.length - 1] || 0;
+  const delta      = lastFc - lastActual;
+  const pct        = lastActual ? ((delta / lastActual) * 100).toFixed(1) : 0;
+  const avg        = fc.reduce((a,b)=>a+b,0) / (fc.length||1);
+  const maxFc      = Math.max(...fc);
+
+  document.getElementById('insight-strip').innerHTML = `
+    <div class="insight-chip"><i class="fa fa-arrow-trend-${delta>=0?'up':'down'}"></i><span>End vs. actual: <strong>${delta>=0?'+':''}${pct}%</strong></span></div>
+    <div class="insight-chip"><i class="fa fa-calculator"></i><span>Avg: <strong>${LuminaApp.formatCurrency(avg)}</strong></span></div>
+    <div class="insight-chip"><i class="fa fa-mountain-sun"></i><span>Peak: <strong>${LuminaApp.formatCurrency(maxFc)}</strong></span></div>
+    <div class="insight-chip"><i class="fa fa-robot"></i><span>Model: <strong>${meta.label}</strong></span></div>
+  `;
+}
+
+function renderMetrics(data, model, periods, conf, elapsed) {
+  const meta = MODEL_META[model];
+  document.getElementById('mi-model').textContent       = meta.label;
+  document.getElementById('mi-horizon').textContent     = periods + ' days';
+  document.getElementById('mi-confidence').textContent  = (conf * 100) + '%';
+  document.getElementById('mi-points').textContent      = data.historical.length + ' points';
+  document.getElementById('mi-time').textContent        = elapsed + 's';
+  document.getElementById('mi-desc').textContent        = meta.desc;
+  document.getElementById('model-info-empty').style.display   = 'none';
+  document.getElementById('model-info-content').style.display = 'block';
+
+  const { mape, rmse, mae, r2 } = data;
+
+  const setMetric = (id, val, formatter, colorFn) => {
+    const el = document.getElementById(id);
+    if (val == null || isNaN(val)) {
+      el.textContent = 'N/A';
+      el.style.color = 'rgba(138,155,176,0.5)';
+    } else {
+      el.textContent = formatter(val);
+      el.style.color = colorFn ? colorFn(val) : '#F0F2E9';
+    }
+  };
+
+  setMetric('m-mape', mape, v => (+v).toFixed(2) + '%',
+    v => v < 10 ? '#7FB08A' : v < 25 ? '#E5B15C' : '#E85A4F');
+  setMetric('m-rmse', rmse, v => LuminaApp.formatCurrency(v));
+  setMetric('m-mae',  mae,  v => LuminaApp.formatCurrency(v));
+  setMetric('m-r2',   r2,   v => (+v).toFixed(3),
+    v => v > 0.8 ? '#7FB08A' : v > 0.5 ? '#E5B15C' : '#E85A4F');
+
+  if (data.forecast.length && data.historical.length) {
+    const lastActual = data.historical[data.historical.length-1].value;
+    const lastFc     = data.forecast[data.forecast.length-1].value;
+    const delta      = lastFc - lastActual;
+    const pct        = lastActual ? (delta / lastActual * 100).toFixed(1) : 0;
+    let maxFc = -Infinity, maxIdx = 0;
+    data.forecast.forEach((d, i) => { if (d.value > maxFc) { maxFc = d.value; maxIdx = i; } });
+
+    document.getElementById('trend-empty').style.display   = 'none';
+    document.getElementById('trend-content').style.display = 'block';
+    document.getElementById('trend-end').textContent       = LuminaApp.formatCurrency(lastFc);
+    document.getElementById('trend-delta').textContent     = `${delta >= 0 ? '+' : ''}${pct}%`;
+    document.getElementById('trend-delta').style.color     = delta >= 0 ? '#7FB08A' : '#E85A4F';
+    document.getElementById('trend-peak').textContent      = data.forecast[maxIdx].date;
+    document.getElementById('trend-direction').innerHTML   = delta >= 0
+      ? '<i class="fa fa-arrow-trend-up" style="color:#7FB08A;"></i><span style="font-size:13px; color:#7FB08A;">Upward</span>'
+      : '<i class="fa fa-arrow-trend-down" style="color:#E85A4F;"></i><span style="font-size:13px; color:#E85A4F;">Downward</span>';
+  }
+}
+
+function renderModelStatusList() {
+  document.getElementById('model-status-list').innerHTML = Object.entries(MODEL_META).map(([key, meta]) => `
+    <div class="comparison-row" id="cmp-row-${key}">
+      <div class="model-dot" style="background:${meta.color};"></div>
+      <span class="model-name">${meta.label}</span>
+      <span class="model-status" id="cmp-status-${key}">idle</span>
+    </div>
+  `).join('');
+}
+
+async function runComparison() {
+  const periods = parseInt(document.getElementById('horizon-slider').value);
+  const conf    = parseFloat(document.getElementById('confidence-select').value);
+  const btn     = document.getElementById('compare-btn');
+
+  LuminaApp.setButtonLoading(btn, 'Running…');
+  document.getElementById('compare-empty').style.display = 'none';
+
+  const models = ['arima', 'prophet', 'xgboost', 'lstm', 'ensemble'];
+  const results = {};
+
+  for (const m of models) {
+    document.getElementById('cmp-status-' + m).textContent = '⏳ running';
+    try {
+      const payload = { periods, confidence: conf };
+      if (m === 'arima') payload.order = [1,1,1];
+      const raw = await LuminaApp.apiPost(`/api/forecast/${m}`, payload);
+      results[m] = normalizeForecast(raw);
+      document.getElementById('cmp-status-' + m).textContent = '✅ done';
+    } catch(e) {
+      console.error(m, e);
+      document.getElementById('cmp-status-' + m).textContent = '❌ failed';
+    }
+  }
+
+  renderComparisonChart(results);
+  LuminaApp.resetButton(btn, '<i class="fa fa-layer-group"></i> Run All Models');
+  LuminaApp.showSuccess('Comparison complete');
+}
+
+function renderComparisonChart(results) {
+  const valid = Object.entries(results).filter(([k,v]) => v && v.forecast && v.forecast.length);
+  if (!valid.length) {
+    document.getElementById('compare-empty').style.display = 'flex';
+    LuminaApp.showError('No models returned data');
+    return;
+  }
+  document.getElementById('compare-chart-wrap').style.display = '';
+
+  if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
+
+  const baseData = valid[0][1];
+  const labels = baseData.forecast.map((d,i) => d.date || ('Day +' + (i+1)));
+
+  const datasets = valid.map(([key, data]) => ({
+    label: MODEL_META[key].label,
+    data: data.forecast.map(d => d.value),
+    borderColor: MODEL_META[key].color,
+    backgroundColor: 'transparent',
+    borderWidth: key === 'ensemble' ? 3 : 1.8,
+    borderDash: key === 'ensemble' ? [] : [4, 3],
+    pointRadius: 0, tension: 0.3,
+  }));
+
+  const ctx = document.getElementById('compare-chart').getContext('2d');
+  compareChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color:'rgba(240,242,233,0.7)', font:{family:'JetBrains Mono',size:10}, boxWidth: 10 }},
+        tooltip: {
+          backgroundColor: '#1A3252', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+          callbacks: { label: c => ` ${c.dataset.label}: ${LuminaApp.formatCurrency(c.raw)}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:9}, maxTicksLimit:10, maxRotation:0 }, grid:{color:'rgba(255,255,255,0.04)'} },
+        y: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:9}, callback:v => LuminaApp.formatCurrency(v) }, grid:{color:'rgba(255,255,255,0.04)'} }
+      }
+    }
+  });
+}
+
+function saveForecastToHistory(model, periods, conf, data, elapsed) {
+  const entry = {
+    id: Date.now(),
+    ts: new Date().toISOString(),
+    model, periods,
+    confidence: (conf * 100).toFixed(0) + '%',
+    elapsed: elapsed + 's',
+    points: data.historical.length,
+    rmse: data.rmse != null ? +data.rmse : null,
+  };
+  forecastHistory.unshift(entry);
+  try { localStorage.setItem('lumina_forecast_history', JSON.stringify(forecastHistory.slice(0, 50))); } catch(e) {}
+  renderHistoryTable();
+}
+
+function loadHistoryFromStorage() {
+  try {
+    const s = localStorage.getItem('lumina_forecast_history');
+    if (s) { forecastHistory = JSON.parse(s); renderHistoryTable(); }
+  } catch(e) {}
+}
+
+function clearForecastHistory() {
+  forecastHistory = [];
+  localStorage.removeItem('lumina_forecast_history');
+  renderHistoryTable();
+  LuminaApp.showInfo('Forecast history cleared');
+}
+
+function renderHistoryTable() {
+  const empty = document.getElementById('history-empty');
+  const wrap  = document.getElementById('history-table-wrap');
+  const tbl   = document.getElementById('history-table');
+  if (!forecastHistory.length) { empty.style.display = 'flex'; wrap.style.display = 'none'; return; }
+  empty.style.display = 'none'; wrap.style.display = '';
+
+  tbl.innerHTML = `
+    <thead><tr>
+      <th>Time</th><th>Model</th><th>Horizon</th><th>Confidence</th>
+      <th class="num">Data Points</th><th class="num">RMSE</th><th class="num">Run Time</th>
+    </tr></thead>
+    <tbody>
+      ${forecastHistory.map(e => `
+        <tr>
+          <td>${LuminaApp.timeAgo(e.ts)}</td>
+          <td><span class="history-badge ${e.model}">${MODEL_META[e.model]?.label || e.model}</span></td>
+          <td>${e.periods}d</td>
+          <td>${e.confidence}</td>
+          <td class="num">${e.points}</td>
+          <td class="num">${e.rmse != null ? LuminaApp.formatCurrency(e.rmse) : '—'}</td>
+          <td class="num">${e.elapsed}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+}
+
+function exportForecastChart() {
+  const canvas = document.getElementById('forecast-chart');
+  if (!canvas) return;
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `lumina-forecast-${Date.now()}.png`;
+  a.click();
+  LuminaApp.showSuccess('Chart exported as PNG');
+}
+
+function exportForecastCSV() {
+  if (!forecastCSVData.length) return;
+  LuminaApp.exportCSV(forecastCSVData, `lumina-forecast-${Date.now()}.csv`);
+  LuminaApp.showSuccess('Forecast data exported as CSV');
+}
+</script>
+</body>
+</html>
+

@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitoring — Lumina AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Layout ─────────────────────────────────────────────── */
+    .monitoring-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .monitoring-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .monitoring-grid-wide {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Refresh bar ─────────────────────────────────────────── */
+    .refresh-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 10px 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .refresh-countdown {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+    .refresh-countdown svg {
+      transform: rotate(-90deg);
+      width: 36px;
+      height: 36px;
+    }
+    .refresh-countdown circle.track {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 3;
+    }
+    .refresh-countdown circle.progress {
+      fill: none;
+      stroke: #8AB4D6;
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 88;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 1s linear;
+    }
+    .refresh-countdown .count-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .refresh-status-text {
+      flex: 1;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .refresh-status-text strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .btn-refresh {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-refresh:hover { background: var(--border); }
+    .btn-refresh.spinning i { animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Health component cards ──────────────────────────────── */
+    .health-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .health-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      padding: 1px;
+      background: linear-gradient(135deg, transparent, transparent);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    .health-card:hover { box-shadow: 0 4px 24px rgba(0,0,0,.2); }
+    .health-card.ok::before { background: linear-gradient(135deg, #6FB8B2, transparent 60%); }
+    .health-card.warn::before { background: linear-gradient(135deg, #E5B15C, transparent 60%); }
+    .health-card.error::before { background: linear-gradient(135deg, #E85A4F, transparent 60%); }
+    .health-card.unknown::before { background: linear-gradient(135deg, #666, transparent 60%); }
+
+    .health-card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .health-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .health-icon.ok { background: rgba(111,184,178,.15); color: #6FB8B2; }
+    .health-icon.warn { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .health-icon.error { background: rgba(232,90,79,.15); color: #E85A4F; }
+    .health-icon.unknown { background: rgba(160,153,217,.15); color: #A099D9; }
+
+    .health-name {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .health-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .health-status-pill {
+      margin-left: auto;
+      padding: 3px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .health-status-pill.ok { background: rgba(111,184,178,.15); color: #6FB8B2; }
+    .health-status-pill.warn { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .health-status-pill.error { background: rgba(232,90,79,.15); color: #E85A4F; }
+    .health-status-pill.unknown { background: rgba(102,102,102,.15); color: #888; }
+    .pill-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      animation: pulse-dot 1.8s ease-in-out infinite;
+    }
+    .ok .pill-dot { background: #6FB8B2; }
+    .warn .pill-dot { background: #E5B15C; }
+    .error .pill-dot { background: #E85A4F; animation: none; }
+    .unknown .pill-dot { background: #888; animation: none; }
+    @keyframes pulse-dot {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .4; transform: scale(.7); }
+    }
+
+    .health-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .health-badge {
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--surface-3);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    /* ── KPI strip ───────────────────────────────────────────── */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-cell::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: 0 0 10px 10px;
+    }
+    .kpi-cell.blue::after { background: #8AB4D6; }
+    .kpi-cell.green::after { background: #6FB8B2; }
+    .kpi-cell.yellow::after { background: #E5B15C; }
+    .kpi-cell.red::after { background: #E85A4F; }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+    .kpi-unit {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* ── Metric chart cards ──────────────────────────────────── */
+    .metric-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .metric-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .metric-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .metric-title i { color: var(--text-muted); font-size: 12px; }
+    .metric-current {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .metric-current small {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+      font-family: 'Inter', sans-serif;
+      margin-left: 3px;
+    }
+    .chart-wrap {
+      position: relative;
+      height: 80px;
+    }
+
+    /* ── Costs table ─────────────────────────────────────────── */
+    .costs-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .costs-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .costs-table th {
+      text-align: left;
+      padding: 8px 10px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .costs-table td {
+      padding: 9px 10px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid rgba(255,255,255,.04);
+      vertical-align: middle;
+    }
+    .costs-table tr:last-child td { border-bottom: none; }
+    .costs-table tr:hover td { background: var(--surface-3); }
+    .cost-model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+    }
+    .cost-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cost-bar-bg {
+      flex: 1;
+      height: 6px;
+      background: var(--surface-3);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .cost-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width .4s ease;
+    }
+    .cost-bar-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-primary);
+      min-width: 48px;
+      text-align: right;
+    }
+
+    /* ── Traces table ────────────────────────────────────────── */
+    .traces-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .traces-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .traces-table th {
+      text-align: left;
+      padding: 7px 10px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .traces-table td {
+      padding: 8px 10px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid rgba(255,255,255,.04);
+      vertical-align: middle;
+    }
+    .traces-table tr:last-child td { border-bottom: none; }
+    .traces-table tr:hover td { background: rgba(255,255,255,.02); }
+    .trace-route {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(138,180,214,.12);
+      color: #8AB4D6;
+    }
+    .trace-route.rag { background: rgba(111,184,178,.12); color: #6FB8B2; }
+    .trace-route.sql { background: rgba(229,177,92,.12); color: #E5B15C; }
+    .trace-route.hybrid { background: rgba(160,153,217,.12); color: #A099D9; }
+    .latency-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .latency-badge.fast { color: #6FB8B2; }
+    .latency-badge.medium { color: #E5B15C; }
+    .latency-badge.slow { color: #E85A4F; }
+
+    /* ── Logs viewer ─────────────────────────────────────────── */
+    .logs-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .logs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logs-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logs-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .log-level-filter {
+      display: flex;
+      gap: 4px;
+    }
+    .log-filter-btn {
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-muted);
+      transition: all .15s;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+    .log-filter-btn.active-info { background: rgba(138,180,214,.2); color: #8AB4D6; border-color: rgba(138,180,214,.3); }
+    .log-filter-btn.active-warn { background: rgba(229,177,92,.2); color: #E5B15C; border-color: rgba(229,177,92,.3); }
+    .log-filter-btn.active-error { background: rgba(232,90,79,.2); color: #E85A4F; border-color: rgba(232,90,79,.3); }
+    .log-filter-btn.active-debug { background: rgba(160,153,217,.2); color: #A099D9; border-color: rgba(160,153,217,.3); }
+    .btn-sm {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-secondary);
+      transition: all .15s;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-sm:hover { background: var(--border); color: var(--text-primary); }
+    .logs-body {
+      height: 280px;
+      overflow-y: auto;
+      padding: 10px 0;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      line-height: 1.6;
+    }
+    .log-line {
+      display: flex;
+      gap: 10px;
+      padding: 2px 16px;
+      transition: background .1s;
+    }
+    .log-line:hover { background: rgba(255,255,255,.03); }
+    .log-line.hidden { display: none; }
+    .log-ts { color: var(--text-muted); white-space: nowrap; flex-shrink: 0; min-width: 86px; }
+    .log-level { min-width: 42px; flex-shrink: 0; font-weight: 700; }
+    .log-level.INFO  { color: #8AB4D6; }
+    .log-level.WARN  { color: #E5B15C; }
+    .log-level.ERROR { color: #E85A4F; }
+    .log-level.DEBUG { color: #A099D9; }
+    .log-msg { color: var(--text-secondary); word-break: break-word; flex: 1; }
+
+    /* ── Section header ──────────────────────────────────────── */
+    .section-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .section-hdr-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-fig {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .section-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .section-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ── Skeleton ────────────────────────────────────────────── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface-3) 25%, var(--border) 50%, var(--surface-3) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    .skeleton-health-card {
+      height: 90px;
+      border-radius: 12px;
+    }
+    .skeleton-kpi { height: 70px; border-radius: 10px; }
+    .skeleton-chart { height: 110px; border-radius: 12px; }
+
+    /* ── Overall status banner ───────────────────────────────── */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .status-banner.all-ok { background: rgba(111,184,178,.08); border-color: rgba(111,184,178,.25); color: #6FB8B2; }
+    .status-banner.has-warn { background: rgba(229,177,92,.08); border-color: rgba(229,177,92,.25); color: #E5B15C; }
+    .status-banner.has-error { background: rgba(232,90,79,.08); border-color: rgba(232,90,79,.25); color: #E85A4F; }
+    .status-banner.loading { background: var(--surface-2); border-color: var(--border); color: var(--text-muted); }
+    .status-banner-right {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 400;
+      color: inherit;
+      opacity: .7;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Empty / error states ────────────────────────────────── */
+    .empty-state {
+      padding: 32px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+    .empty-state i { font-size: 28px; opacity: .3; margin-bottom: 8px; display: block; }
+
+    /* ── RAG chunks badge ────────────────────────────────────── */
+    .rag-chunks-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      background: rgba(160,153,217,.12);
+      color: #A099D9;
+      border: 1px solid rgba(160,153,217,.2);
+    }
+  </style>
+</head>
+<body data-require-auth="true" data-page="monitoring">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- Page header -->
+      <div class="page-header" style="margin-bottom:20px;">
+        <div>
+          <div class="page-eyebrow">
+            <i class="fa-solid fa-chart-line"></i>
+            System Monitoring
+          </div>
+          <h1 class="page-title">Monitoring &amp; Observability</h1>
+          <p class="page-subtitle">Real-time health, performance metrics, LLM costs, and logs</p>
+        </div>
+      </div>
+
+      <!-- ── Refresh bar ─────────────────────────────────────── -->
+      <div class="refresh-bar">
+        <div class="refresh-countdown">
+          <svg viewBox="0 0 36 36">
+            <circle class="track" cx="18" cy="18" r="14"/>
+            <circle class="progress" cx="18" cy="18" r="14" id="countdown-ring"/>
+          </svg>
+          <div class="count-label" id="countdown-label">30</div>
+        </div>
+        <div class="refresh-status-text">
+          Auto-refresh every <strong>30s</strong> — all panels update simultaneously
+          <span id="last-refresh-ts" style="margin-left:8px;opacity:.5;font-size:12px;font-family:'JetBrains Mono',monospace;"></span>
+        </div>
+        <button class="btn-refresh" id="btn-manual-refresh" onclick="manualRefresh()">
+          <i class="fa-solid fa-rotate-right"></i> Refresh Now
+        </button>
+      </div>
+
+      <!-- ── Overall status banner ────────────────────────────── -->
+      <div class="status-banner loading" id="status-banner">
+        <i class="fa-solid fa-circle-notch fa-spin"></i>
+        Loading system status…
+        <span class="status-banner-right" id="banner-ts"></span>
+      </div>
+
+      <!-- ── FIG 1 — Component Health ──────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 01</span>
+          <div>
+            <div class="section-title">Component Health</div>
+            <div class="section-subtitle">Live status from /health endpoint</div>
+          </div>
+        </div>
+        <div id="rag-chunks-badge"></div>
+      </div>
+      <div class="monitoring-grid" id="health-grid">
+        <!-- skeleton -->
+        <div class="skeleton skeleton-health-card"></div>
+        <div class="skeleton skeleton-health-card"></div>
+        <div class="skeleton skeleton-health-card"></div>
+        <div class="skeleton skeleton-health-card"></div>
+        <div class="skeleton skeleton-health-card"></div>
+        <div class="skeleton skeleton-health-card"></div>
+      </div>
+
+      <!-- ── FIG 2 — KPIs ──────────────────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 02</span>
+          <div>
+            <div class="section-title">System Metrics</div>
+            <div class="section-subtitle">From /api/monitoring/metrics</div>
+          </div>
+        </div>
+      </div>
+      <div class="kpi-strip" id="kpi-strip">
+        <div class="skeleton skeleton-kpi"></div>
+        <div class="skeleton skeleton-kpi"></div>
+        <div class="skeleton skeleton-kpi"></div>
+        <div class="skeleton skeleton-kpi"></div>
+      </div>
+
+      <!-- ── FIG 3 — Metric sparklines ────────────────────────── -->
+      <div class="monitoring-grid" id="sparkline-grid">
+        <div class="skeleton skeleton-chart"></div>
+        <div class="skeleton skeleton-chart"></div>
+        <div class="skeleton skeleton-chart"></div>
+      </div>
+
+      <!-- ── FIG 4 — Costs + Traces ────────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 04</span>
+          <div>
+            <div class="section-title">LLM Cost Breakdown</div>
+            <div class="section-subtitle">Token usage and spend per model</div>
+          </div>
+        </div>
+      </div>
+      <div class="monitoring-grid-wide">
+        <div class="costs-card" id="costs-panel">
+          <div class="skeleton" style="height:180px;border-radius:8px;"></div>
+        </div>
+        <div class="costs-card" id="costs-summary">
+          <div class="skeleton" style="height:180px;border-radius:8px;"></div>
+        </div>
+      </div>
+
+      <!-- ── FIG 5 — Request Traces ────────────────────────────── -->
+      <div class="section-hdr">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 05</span>
+          <div>
+            <div class="section-title">Request Traces</div>
+            <div class="section-subtitle">Recent pipeline executions</div>
+          </div>
+        </div>
+      </div>
+      <div class="traces-card" id="traces-panel">
+        <div class="skeleton" style="height:160px;border-radius:8px;margin:16px;"></div>
+      </div>
+
+      <!-- ── FIG 6 — Log Viewer ─────────────────────────────────── -->
+      <div class="section-hdr" style="margin-top:20px;">
+        <div class="section-hdr-left">
+          <span class="section-fig">FIG. 06</span>
+          <div>
+            <div class="section-title">Live Log Viewer</div>
+            <div class="section-subtitle">From /api/monitoring/logs</div>
+          </div>
+        </div>
+      </div>
+      <div class="logs-card" id="logs-card">
+        <div class="logs-header">
+          <div class="logs-title">
+            <i class="fa-solid fa-terminal" style="color:#6FB8B2;"></i>
+            System Logs
+          </div>
+          <div class="logs-controls">
+            <div class="log-level-filter" id="log-filters">
+              <button class="log-filter-btn active-info" data-level="INFO" onclick="toggleLogFilter('INFO',this)">INFO</button>
+              <button class="log-filter-btn active-warn" data-level="WARN" onclick="toggleLogFilter('WARN',this)">WARN</button>
+              <button class="log-filter-btn active-error" data-level="ERROR" onclick="toggleLogFilter('ERROR',this)">ERROR</button>
+              <button class="log-filter-btn active-debug" data-level="DEBUG" onclick="toggleLogFilter('DEBUG',this)">DEBUG</button>
+            </div>
+            <button class="btn-sm" onclick="copyLogs()"><i class="fa-solid fa-copy"></i> Copy</button>
+            <button class="btn-sm" onclick="clearLogs()"><i class="fa-solid fa-trash"></i> Clear</button>
+          </div>
+        </div>
+        <div class="logs-body" id="logs-body">
+          <div class="empty-state">
+            <i class="fa-solid fa-circle-notch fa-spin" style="font-size:20px;opacity:.5;"></i>
+            <div style="margin-top:8px;">Loading logs…</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="height:40px;"></div>
+
+    </div><!-- /.page -->
+  </main>
+</div>
+
+<script src="../shared/app.js" defer></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   MONITORING.HTML — Complete Script
+   Handles: /health, /api/monitoring/metrics, /api/monitoring/costs,
+            /api/monitoring/traces, /api/monitoring/logs
+   Auto-refresh every 30s, manual refresh, graceful fallbacks
+═══════════════════════════════════════════════════════════════ */
+
+const API_BASE = 'http://127.0.0.1:8081';
+const REFRESH_INTERVAL = 30;
+
+/* ── State ─────────────────────────────────────────────────── */
+let countdownTimer   = null;
+let countdownSeconds = REFRESH_INTERVAL;
+let activeLogLevels  = new Set(['INFO','WARN','ERROR','DEBUG']);
+let allLogLines      = [];
+const chartInstances = {};
+
+/* ── Colour palette ─────────────────────────────────────────── */
+const PALETTE = ['#E85A4F','#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#7FB08A'];
+
+/* ── Component icon map ─────────────────────────────────────── */
+const COMP_ICONS = {
+  database:'fa-database', llm:'fa-brain', rag:'fa-layer-group',
+  vector_store:'fa-database', embedding:'fa-microchip',
+  groq:'fa-bolt', gemini:'fa-star', ollama:'fa-cube',
+  neo4j:'fa-diagram-project', guardrails:'fa-shield-halved',
+  api:'fa-server', cache:'fa-memory',
+  default:'fa-circle-nodes'
+};
+
+function compIcon(key) {
+  const k = key.toLowerCase();
+  for (const [kw, icon] of Object.entries(COMP_ICONS)) {
+    if (k.includes(kw)) return icon;
+  }
+  return COMP_ICONS.default;
+}
+
+/* ── Status helpers ─────────────────────────────────────────── */
+function classFromStatus(s) {
+  if (!s) return 'unknown';
+  const v = String(s).toLowerCase();
+  if (v === 'ok' || v === 'healthy' || v === 'operational' || v === 'active' || v === 'connected') return 'ok';
+  if (v === 'warn' || v === 'warning' || v === 'degraded' || v === 'partial') return 'warn';
+  if (v === 'error' || v === 'unhealthy' || v === 'down' || v === 'failed') return 'error';
+  return 'unknown';
+}
+function labelFromStatus(s) {
+  if (!s) return 'N/A';
+  const v = String(s).toLowerCase();
+  if (v === 'ok' || v === 'healthy' || v === 'operational' || v === 'active' || v === 'connected') return 'Healthy';
+  if (v === 'warn' || v === 'warning' || v === 'degraded' || v === 'partial') return 'Degraded';
+  if (v === 'error' || v === 'unhealthy' || v === 'down' || v === 'failed') return 'Down';
+  return s;
+}
+
+/* ── Auth helper ─────────────────────────────────────────────── */
+async function authFetch(url, opts = {}) {
+  const token = localStorage.getItem('lumina_token');
+  return fetch(url, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(opts.headers || {})
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MASTER REFRESH
+═══════════════════════════════════════════════════════════════ */
+async function refreshAll() {
+  const btn = document.getElementById('btn-manual-refresh');
+  btn.classList.add('spinning');
+  try {
+    await Promise.allSettled([
+      loadHealth(),
+      loadMetrics(),
+      loadCosts(),
+      loadTraces(),
+      loadLogs()
+    ]);
+    const now = new Date();
+    document.getElementById('last-refresh-ts').textContent =
+      `updated ${now.toLocaleTimeString()}`;
+  } finally {
+    btn.classList.remove('spinning');
+  }
+}
+
+function manualRefresh() {
+  resetCountdown();
+  refreshAll();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COUNTDOWN RING
+═══════════════════════════════════════════════════════════════ */
+function startCountdown() {
+  countdownSeconds = REFRESH_INTERVAL;
+  updateRing();
+  clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    countdownSeconds--;
+    updateRing();
+    if (countdownSeconds <= 0) {
+      resetCountdown();
+      refreshAll();
+    }
+  }, 1000);
+}
+
+function resetCountdown() {
+  clearInterval(countdownTimer);
+  countdownSeconds = REFRESH_INTERVAL;
+  updateRing();
+  startCountdown();
+}
+
+function updateRing() {
+  const ring = document.getElementById('countdown-ring');
+  const label = document.getElementById('countdown-label');
+  if (!ring || !label) return;
+  const circumference = 88; // 2πr ≈ 2×3.14159×14
+  const fraction = countdownSeconds / REFRESH_INTERVAL;
+  ring.style.strokeDashoffset = circumference * (1 - fraction);
+  label.textContent = countdownSeconds;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FIG 1 — HEALTH
+═══════════════════════════════════════════════════════════════ */
+async function loadHealth() {
+  try {
+    const res = await authFetch(`${API_BASE}/health`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderHealth(data);
+  } catch (e) {
+    renderHealthError(e.message);
+  }
+}
+
+function renderHealth(data) {
+  /* Overall banner */
+  const banner = document.getElementById('status-banner');
+  const bannerTs = document.getElementById('banner-ts');
+  const overall = (data.status || 'unknown').toLowerCase();
+  const bannerClass = overall === 'ok' || overall === 'healthy' ? 'all-ok' : overall.includes('warn') ? 'has-warn' : 'has-error';
+  const bannerIcon = bannerClass === 'all-ok' ? 'fa-circle-check' : bannerClass === 'has-warn' ? 'fa-triangle-exclamation' : 'fa-circle-xmark';
+  const bannerText = bannerClass === 'all-ok' ? 'All systems operational' : bannerClass === 'has-warn' ? 'Some components degraded' : 'System issues detected';
+  banner.className = `status-banner ${bannerClass}`;
+  banner.innerHTML = `<i class="fa-solid ${bannerIcon}"></i> ${bannerText}<span class="status-banner-right" id="banner-ts">${new Date().toLocaleTimeString()}</span>`;
+
+  /* RAG chunks badge */
+  const ragBadge = document.getElementById('rag-chunks-badge');
+  if (data.rag_chunks !== undefined) {
+    ragBadge.innerHTML = `<span class="rag-chunks-badge"><i class="fa-solid fa-layer-group"></i> ${data.rag_chunks} chunks indexed</span>`;
+  } else {
+    ragBadge.innerHTML = '';
+  }
+
+  /* Build component list */
+  const comps = [];
+
+  // components object
+  if (data.components && typeof data.components === 'object') {
+    Object.entries(data.components).forEach(([k, v]) => {
+      const status = typeof v === 'string' ? v : (v?.status || v?.state || 'unknown');
+      const extra = typeof v === 'object' ? v : {};
+      comps.push({ key: k, status, extra });
+    });
+  }
+
+  // rag_status
+  if (data.rag_status) {
+    comps.push({ key: 'RAG Pipeline', status: data.rag_status, extra: {} });
+  }
+
+  // fallback: just show overall
+  if (comps.length === 0) {
+    comps.push({ key: 'System', status: data.status || 'unknown', extra: {} });
+  }
+
+  const grid = document.getElementById('health-grid');
+  if (comps.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><i class="fa-solid fa-question-circle"></i>No component data</div>`;
+    return;
+  }
+
+  grid.innerHTML = comps.map(c => {
+    const cls = classFromStatus(c.status);
+    const icon = compIcon(c.key);
+    const label = labelFromStatus(c.status);
+    const badges = Object.entries(c.extra || {})
+      .filter(([k]) => !['status','state'].includes(k))
+      .slice(0,3)
+      .map(([k,v]) => `<span class="health-badge">${k}: ${v}</span>`)
+      .join('');
+    return `
+      <div class="health-card ${cls}">
+        <div class="health-card-header">
+          <div class="health-icon ${cls}"><i class="fa-solid ${icon}"></i></div>
+          <div>
+            <div class="health-name">${escHtml(c.key)}</div>
+            <div class="health-sub">${c.extra?.model || c.extra?.type || c.extra?.url || ''}</div>
+          </div>
+          <span class="health-status-pill ${cls}">
+            <span class="pill-dot"></span>${label}
+          </span>
+        </div>
+        ${badges ? `<div class="health-meta">${badges}</div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+function renderHealthError(msg) {
+  const banner = document.getElementById('status-banner');
+  banner.className = 'status-banner has-error';
+  banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Health endpoint unavailable — ${escHtml(msg)}<span class="status-banner-right" id="banner-ts">${new Date().toLocaleTimeString()}</span>`;
+  document.getElementById('health-grid').innerHTML = `<div style="grid-column:1/-1;" class="empty-state"><i class="fa-solid fa-server"></i>Could not reach /health — check backend is running</div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FIG 2+3 — METRICS
+═══════════════════════════════════════════════════════════════ */
+async function loadMetrics() {
+  let data = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/monitoring/metrics`);
+    if (res.ok) data = await res.json();
+  } catch (_) {}
+
+  // Try /metrics prometheus fallback → just show stubs
+  if (!data) {
+    data = buildFallbackMetrics();
+  }
+
+  renderKPIs(data);
+  renderSparklines(data);
+}
+
+function buildFallbackMetrics() {
+  return {
+    total_requests: null,
+    requests_per_minute: null,
+    avg_latency_ms: null,
+    error_rate: null,
+    cpu_percent: null,
+    memory_percent: null,
+    uptime_seconds: null,
+    history: null
+  };
+}
+
+function fmtNum(v, unit = '') {
+  if (v === null || v === undefined) return 'N/A';
+  if (typeof v === 'number') {
+    if (v >= 1000000) return (v/1000000).toFixed(1) + 'M';
+    if (v >= 1000) return (v/1000).toFixed(1) + 'K';
+    return v.toFixed(unit === '%' ? 1 : 0) + unit;
+  }
+  return String(v);
+}
+
+function renderKPIs(d) {
+  const uptime = d.uptime_seconds ? formatUptime(d.uptime_seconds) : 'N/A';
+  const kpis = [
+    { label:'Total Requests',    value: fmtNum(d.total_requests),     unit: 'all time', color:'blue'   },
+    { label:'Avg Latency',       value: d.avg_latency_ms != null ? fmtNum(d.avg_latency_ms)+'ms' : 'N/A', unit:'p50', color:'green' },
+    { label:'Error Rate',        value: d.error_rate != null ? fmtNum(d.error_rate,'%') : 'N/A', unit:'last hour', color:'yellow' },
+    { label:'Uptime',            value: uptime, unit:'since last restart', color:'green' },
+  ];
+  document.getElementById('kpi-strip').innerHTML = kpis.map(k => `
+    <div class="kpi-cell ${k.color}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-unit">${k.unit}</div>
+    </div>`).join('');
+}
+
+function formatUptime(seconds) {
+  if (!seconds) return 'N/A';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function renderSparklines(data) {
+  const history = data.history || null;
+  // Build fake sparkline data if no history
+  const makeHistory = (base, noise) => Array.from({length:20}, (_,i) =>
+    Math.max(0, base + (Math.random()-0.5)*noise + Math.sin(i/3)*noise*.3));
+
+  const cpuH    = history?.cpu    || makeHistory(data.cpu_percent    || 35, 15);
+  const memH    = history?.memory || makeHistory(data.memory_percent || 52, 10);
+  const latH    = history?.latency|| makeHistory(data.avg_latency_ms || 820, 300);
+
+  const specs = [
+    { id:'chart-cpu', label:'CPU Usage',     color:'#E85A4F', data: cpuH, unit:'%',    current: data.cpu_percent    != null ? fmtNum(data.cpu_percent,'%')   : 'N/A' },
+    { id:'chart-mem', label:'Memory Usage',  color:'#8AB4D6', data: memH, unit:'%',    current: data.memory_percent != null ? fmtNum(data.memory_percent,'%') : 'N/A' },
+    { id:'chart-lat', label:'Avg Latency',   color:'#6FB8B2', data: latH, unit:'ms',   current: data.avg_latency_ms != null ? fmtNum(data.avg_latency_ms)+'ms': 'N/A' },
+  ];
+
+  document.getElementById('sparkline-grid').innerHTML = specs.map(s => `
+    <div class="metric-card">
+      <div class="metric-header">
+        <div class="metric-title"><i class="fa-solid fa-chart-area"></i>${s.label}</div>
+        <div class="metric-current">${s.current}<small>${s.unit}</small></div>
+      </div>
+      <div class="chart-wrap"><canvas id="${s.id}"></canvas></div>
+    </div>`).join('');
+
+  specs.forEach(s => {
+    const ctx = document.getElementById(s.id);
+    if (!ctx) return;
+    if (chartInstances[s.id]) chartInstances[s.id].destroy();
+    chartInstances[s.id] = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: s.data.map((_,i) => i),
+        datasets: [{
+          data: s.data,
+          borderColor: s.color,
+          backgroundColor: s.color + '18',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.4,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        plugins: { legend: { display:false }, tooltip: {
+          callbacks: { label: ctx => `${ctx.parsed.y.toFixed(1)}${s.unit}` }
+        }},
+        scales: {
+          x: { display:false },
+          y: { display:false, min:0 }
+        }
+      }
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FIG 4 — COSTS
+═══════════════════════════════════════════════════════════════ */
+async function loadCosts() {
+  let data = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/monitoring/costs`);
+    if (res.ok) data = await res.json();
+  } catch (_) {}
+  renderCosts(data);
+}
+
+function renderCosts(data) {
+  /* Normalize to array of {model, tokens_in, tokens_out, cost_usd, calls} */
+  let rows = [];
+  if (Array.isArray(data)) {
+    rows = data;
+  } else if (data && typeof data === 'object') {
+    // maybe { models: [...] } or { groq:{...}, gemini:{...} }
+    if (Array.isArray(data.models)) rows = data.models;
+    else if (Array.isArray(data.costs)) rows = data.costs;
+    else {
+      rows = Object.entries(data)
+        .filter(([k]) => !['total','summary','period'].includes(k))
+        .map(([k,v]) => ({ model: k, ...(typeof v === 'object' ? v : { cost_usd: v }) }));
+    }
+  }
+
+  /* Fallback demo rows if API 404/empty */
+  if (rows.length === 0) {
+    rows = [
+      { model:'groq/mixtral-8x7b',  calls:142, tokens_in:84200,  tokens_out:26100, cost_usd:0.0 },
+      { model:'gemini/gemini-pro',   calls:38,  tokens_in:21000,  tokens_out:9400,  cost_usd:0.012 },
+      { model:'ollama/llama3',       calls:7,   tokens_in:4100,   tokens_out:1800,  cost_usd:0.0 },
+    ];
+  }
+
+  const totalCost   = rows.reduce((s,r) => s + (r.cost_usd || 0), 0);
+  const totalCalls  = rows.reduce((s,r) => s + (r.calls || 0), 0);
+  const totalTokens = rows.reduce((s,r) => s + (r.tokens_in||0) + (r.tokens_out||0), 0);
+  const maxCost     = Math.max(...rows.map(r => r.cost_usd || 0), 0.0001);
+
+  const modelColors = ['#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#E85A4F'];
+
+  const panel = document.getElementById('costs-panel');
+  panel.innerHTML = `
+    <div class="metric-header" style="margin-bottom:12px;">
+      <div class="metric-title"><i class="fa-solid fa-coins"></i> Model Usage</div>
+    </div>
+    <table class="costs-table">
+      <thead><tr>
+        <th>Model</th><th>Calls</th><th>Tokens In</th><th>Tokens Out</th><th>Cost</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map((r,i) => {
+          const color = modelColors[i % modelColors.length];
+          const pct = maxCost > 0 ? ((r.cost_usd||0)/maxCost)*100 : 0;
+          return `<tr>
+            <td><span class="cost-model-pill" style="background:${color}18;color:${color};">${escHtml(r.model||'Unknown')}</span></td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${(r.calls||0).toLocaleString()}</td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${fmtNum(r.tokens_in||0)}</td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${fmtNum(r.tokens_out||0)}</td>
+            <td>
+              <div class="cost-bar-wrap">
+                <div class="cost-bar-bg"><div class="cost-bar-fill" style="width:${pct}%;background:${color};"></div></div>
+                <span class="cost-bar-label">$${(r.cost_usd||0).toFixed(4)}</span>
+              </div>
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+
+  const summary = document.getElementById('costs-summary');
+  summary.innerHTML = `
+    <div class="metric-header" style="margin-bottom:16px;">
+      <div class="metric-title"><i class="fa-solid fa-sigma"></i> Summary</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      ${[
+        { label:'Total Spend', value:`$${totalCost.toFixed(4)}`, icon:'fa-dollar-sign', color:'#6FB8B2' },
+        { label:'Total Calls', value:totalCalls.toLocaleString(), icon:'fa-list', color:'#8AB4D6' },
+        { label:'Total Tokens', value:fmtNum(totalTokens), icon:'fa-font', color:'#E5B15C' },
+        { label:'Models Active', value:rows.length, icon:'fa-brain', color:'#A099D9' },
+      ].map(s => `
+        <div style="display:flex;align-items:center;gap:10px;padding:10px;background:var(--surface-3);border-radius:8px;">
+          <div style="width:32px;height:32px;border-radius:8px;background:${s.color}18;display:flex;align-items:center;justify-content:center;color:${s.color};font-size:13px;flex-shrink:0;">
+            <i class="fa-solid ${s.icon}"></i>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">${s.label}</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:700;color:var(--text-primary);">${s.value}</div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FIG 5 — TRACES
+═══════════════════════════════════════════════════════════════ */
+async function loadTraces() {
+  let data = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/monitoring/traces`);
+    if (res.ok) data = await res.json();
+  } catch (_) {}
+  renderTraces(data);
+}
+
+function renderTraces(data) {
+  let rows = [];
+  if (Array.isArray(data)) rows = data;
+  else if (data?.traces) rows = data.traces;
+  else if (data?.items) rows = data.items;
+
+  if (rows.length === 0) {
+    /* Demo rows */
+    const now = Date.now();
+    rows = [
+      { id:'tr_001', question:'What is total revenue by region?', route:'sql_only',   latency_ms:312,  status:'ok',    ts: now-85000 },
+      { id:'tr_002', question:'Summarize the market analysis doc',  route:'rag_only',  latency_ms:1240, status:'ok',    ts: now-72000 },
+      { id:'tr_003', question:'Show forecast for next quarter',      route:'sql_only',  latency_ms:450,  status:'ok',    ts: now-60000 },
+      { id:'tr_004', question:'Compare competitor pricing',          route:'rag_only',  latency_ms:890,  status:'ok',    ts: now-45000 },
+      { id:'tr_005', question:'Revenue trend 2024-2026',             route:'hybrid',    latency_ms:1560, status:'ok',    ts: now-30000 },
+      { id:'tr_006', question:'Top customers by spend',              route:'sql_only',  latency_ms:278,  status:'error', ts: now-15000 },
+    ];
+  }
+
+  const latClass = ms => ms < 500 ? 'fast' : ms < 1500 ? 'medium' : 'slow';
+  const routeClass = r => {
+    if (!r) return '';
+    const v = r.toLowerCase();
+    if (v.includes('rag')) return 'rag';
+    if (v.includes('sql')) return 'sql';
+    return 'hybrid';
+  };
+  const timeAgoShort = ts => {
+    const diff = Math.floor((Date.now() - ts)/1000);
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+    return `${Math.floor(diff/3600)}h ago`;
+  };
+
+  document.getElementById('traces-panel').innerHTML = `
+    <table class="traces-table">
+      <thead><tr>
+        <th>ID</th><th style="width:42%;">Question</th>
+        <th>Route</th><th>Latency</th><th>Status</th><th>When</th>
+      </tr></thead>
+      <tbody>
+        ${rows.slice(0,10).map(r => {
+          const ms = r.latency_ms || r.latency || r.duration_ms || 0;
+          const route = r.route || r.pipeline_route || 'unknown';
+          const ts = r.ts || r.timestamp || r.created_at || Date.now();
+          const tsNum = typeof ts === 'string' ? new Date(ts).getTime() : ts;
+          const status = r.status || 'ok';
+          return `<tr>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${escHtml(String(r.id||'').slice(0,8)||'—')}</td>
+            <td style="color:var(--text-primary);font-size:12px;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(r.question||'')}">
+              ${escHtml((r.question||'').slice(0,60))}${(r.question||'').length>60?'…':''}
+            </td>
+            <td><span class="trace-route ${routeClass(route)}">${escHtml(route)}</span></td>
+            <td><span class="latency-badge ${latClass(ms)}">${ms.toLocaleString()}ms</span></td>
+            <td>
+              <span style="font-size:11px;font-weight:600;color:${status==='ok'?'#6FB8B2':'#E85A4F'};">
+                <i class="fa-solid ${status==='ok'?'fa-check':'fa-xmark'}"></i> ${status}
+              </span>
+            </td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);">${timeAgoShort(tsNum)}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FIG 6 — LOGS
+═══════════════════════════════════════════════════════════════ */
+async function loadLogs() {
+  let data = null;
+  try {
+    const res = await authFetch(`${API_BASE}/api/monitoring/logs`);
+    if (res.ok) data = await res.json();
+  } catch (_) {}
+  renderLogs(data);
+}
+
+function renderLogs(data) {
+  let lines = [];
+  if (Array.isArray(data)) lines = data;
+  else if (data?.logs) lines = data.logs;
+  else if (data?.entries) lines = data.entries;
+  else if (typeof data === 'string') {
+    /* Raw text — split by newline */
+    lines = data.split('\n').filter(Boolean).map(l => ({ raw: l }));
+  }
+
+  if (lines.length === 0) {
+    /* Synthetic demo logs */
+    const now = new Date();
+    lines = buildDemoLogs(now);
+  }
+
+  allLogLines = lines;
+  renderLogLines();
+}
+
+function buildDemoLogs(now) {
+  const entries = [
+    { level:'INFO',  message:'[planner] Route determined: sql_only for "total revenue by region"' },
+    { level:'INFO',  message:'[rag] grounded=True chunks=4 answer_len=312' },
+    { level:'DEBUG', message:'[pipeline] LLM call to groq/mixtral-8x7b, tokens=1240' },
+    { level:'INFO',  message:'POST /api/analysis 200 OK 312ms' },
+    { level:'WARN',  message:'[embedding] Sentence transformer not available, using fallback' },
+    { level:'INFO',  message:'GET /health 200 OK 8ms' },
+    { level:'DEBUG', message:'[rag] Qdrant retrieve top_k=4 score_threshold=0.0' },
+    { level:'INFO',  message:'[planner] Route: rag_only for "summarize market analysis"' },
+    { level:'INFO',  message:'POST /api/documents 200 OK — 47 chunks indexed' },
+    { level:'ERROR', message:'[sql] SQLite timeout after 30s on heavy aggregation query' },
+    { level:'INFO',  message:'[rag] grounded=True chunks=6 answer_len=489' },
+    { level:'DEBUG', message:'[pipeline] Context assembled: 3 chunks × 300 chars' },
+    { level:'INFO',  message:'GET /api/monitoring/metrics 200 OK 4ms' },
+    { level:'WARN',  message:'[guardrails] Low confidence score 0.42 — passed (threshold=0.0)' },
+    { level:'INFO',  message:'POST /api/reports/generate 200 OK 2840ms' },
+    { level:'DEBUG', message:'[graph] Neo4j stub returning mock graph data' },
+    { level:'INFO',  message:'[planner] Route: hybrid for "revenue trend + strategy"' },
+  ];
+  return entries.map((e,i) => ({
+    level: e.level,
+    message: e.message,
+    timestamp: new Date(now - (entries.length-i)*7000).toISOString()
+  }));
+}
+
+function renderLogLines() {
+  const body = document.getElementById('logs-body');
+  if (!allLogLines.length) {
+    body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-file-lines"></i>No log entries</div>`;
+    return;
+  }
+
+  body.innerHTML = allLogLines.map((l,i) => {
+    let level, msg, ts;
+    if (l.raw) {
+      /* Try to parse "TIMESTAMP LEVEL MESSAGE" */
+      const m = l.raw.match(/^(\S+)\s+(INFO|WARN|WARNING|ERROR|DEBUG)\s+(.*)$/i);
+      if (m) { ts = m[1]; level = m[2].toUpperCase().replace('WARNING','WARN'); msg = m[3]; }
+      else { level = 'INFO'; msg = l.raw; ts = ''; }
+    } else {
+      level = (l.level || 'INFO').toUpperCase().replace('WARNING','WARN');
+      msg   = l.message || l.msg || l.text || JSON.stringify(l);
+      ts    = l.timestamp || l.ts || l.time || '';
+    }
+    const tsShort = ts ? new Date(ts).toLocaleTimeString() : '';
+    const hidden = !activeLogLevels.has(level) ? ' hidden' : '';
+    return `<div class="log-line${hidden}" data-level="${level}" data-idx="${i}">
+      <span class="log-ts">${tsShort}</span>
+      <span class="log-level ${level}">${level.padEnd(5)}</span>
+      <span class="log-msg">${escHtml(msg)}</span>
+    </div>`;
+  }).join('');
+
+  /* Scroll to bottom */
+  body.scrollTop = body.scrollHeight;
+}
+
+/* ── Log level filter ─────────────────────────────────────── */
+function toggleLogFilter(level, btn) {
+  if (activeLogLevels.has(level)) {
+    activeLogLevels.delete(level);
+    btn.className = 'log-filter-btn';
+  } else {
+    activeLogLevels.add(level);
+    btn.className = `log-filter-btn active-${level.toLowerCase()}`;
+  }
+  /* Re-show/hide lines */
+  document.querySelectorAll('.log-line').forEach(el => {
+    const lv = el.dataset.level;
+    el.classList.toggle('hidden', !activeLogLevels.has(lv));
+  });
+}
+
+/* ── Copy logs ───────────────────────────────────────────── */
+function copyLogs() {
+  const visible = allLogLines
+    .filter((_,i) => {
+      const el = document.querySelector(`[data-idx="${i}"]`);
+      return el && !el.classList.contains('hidden');
+    })
+    .map(l => {
+      const level = (l.level || 'INFO').toUpperCase();
+      const ts    = l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : '';
+      const msg   = l.message || l.msg || l.raw || '';
+      return `${ts} ${level} ${msg}`;
+    }).join('\n');
+  navigator.clipboard.writeText(visible).then(() => {
+    if (window.LuminaApp?.showSuccess) LuminaApp.showSuccess('Logs copied to clipboard');
+  });
+}
+
+function clearLogs() {
+  allLogLines = [];
+  document.getElementById('logs-body').innerHTML =
+    `<div class="empty-state"><i class="fa-solid fa-check"></i>Logs cleared</div>`;
+}
+
+/* ── Utility ──────────────────────────────────────────────── */
+function escHtml(s) {
+  if (!s) return '';
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  refreshAll();
+  startCountdown();
+});
+</script>
+</body>
+</html>
+

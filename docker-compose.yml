@@ -1,0 +1,77 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lumina-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - APP_ENV=production
+      - DEBUG=false
+      - SQLITE_URL=sqlite:////app/sample_data/business.sqlite3
+      - DATABASE_URL=sqlite:////app/sample_data/business.sqlite3
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+    expose:
+      - "8000"
+    volumes:
+      - lumina_chromadb:/app/storage/chromadb
+      - lumina_documents:/app/storage/documents
+      - lumina_reports:/app/storage/reports
+      - lumina_sqlite:/app/sample_data
+      - lumina_logs:/app/storage/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 120s
+    networks:
+      - lumina_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+  nginx:
+    image: nginx:alpine
+    container_name: lumina-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - lumina_logs:/var/log/nginx
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - lumina_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  lumina_chromadb:
+    name: lumina_chromadb_data
+  lumina_documents:
+    name: lumina_documents_data
+  lumina_reports:
+    name: lumina_reports_data
+  lumina_sqlite:
+    name: lumina_sqlite_data
+  lumina_logs:
+    name: lumina_logs_data
+networks:
+  lumina_net:
+    driver: bridge
+    name: lumina_ai_network

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lumina AI — Redirecting…</title>
+  <script>
+    // Route based on hash or auth status
+    (function() {
+      const token = localStorage.getItem('lumina_token');
+      const hash  = (window.location.hash || '').replace('#', '').trim();
+
+      // Map hash → page file
+      const pageMap = {
+        'dashboard':   'dashboard.html',
+        'analytics':   'analytics.html',
+        'chat':        'chat.html',
+        'databases':   'databases.html',
+        'documents':   'documents.html',
+        'reports':     'reports.html',
+        'forecasting': 'forecasting.html',
+        'customers':   'customers.html',
+        'anomaly':     'anomaly.html',
+        'graph':       'graph.html',
+        'advanced':    'advanced.html',
+        'llm':         'llm.html',
+        'mcp':         'mcp.html',
+        'monitoring':  'governance.html',
+        'governance':  'governance.html',
+        'voice':       'voice.html',
+        'auth':        'auth.html',
+        'landing':     'landing.html'
+      };
+
+      let target;
+      if (hash && pageMap[hash]) {
+        target = 'pages/' + pageMap[hash];
+      } else if (token) {
+        target = 'pages/home.html';
+      } else {
+        target = 'pages/landing.html';
+      }
+
+      window.location.replace(target);
+    })();
+  </script>
+</head>
+<body style="background:#0a0e14;color:#94a3b8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+  <div style="text-align:center;">
+    <div style="font-size:32px;margin-bottom:12px;">⚡</div>
+    <div>Redirecting to Lumina AI…</div>
+  </div>
+</body>
+</html>
+

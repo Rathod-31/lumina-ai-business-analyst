@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumina AI — Principal Business Analyst · 68 APIs · Real Data</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+<style>
+:root{
+  --navy:#0E2038; --navy-deep:#091628; --navy-mid:#122B4A;
+  --paper:#F0F2E9; --paper-dim:#E5E8DC; --paper-warm:#EDEFE4;
+  --text-light:#F5F8FA; --text-light-dim:#A8B8CC; --text-light-soft:#7A8CA3;
+  --text-dark:#0E2038; --text-dark-dim:#4A5A70; --text-dark-soft:#6B7D93;
+  --red:#E85A4F; --red-deep:#D64545;
+  --blue-line:#8AB4D6; --blue-soft:#6B95BC;
+  --success:#7FB08A; --warning:#E5B15C;
+  --violet:#A099D9; --teal:#6FB8B2; --steel:#7B8A9E;
+  --grid-line-dark:rgba(138,180,214,0.08);
+  --grid-line-light:rgba(14,32,56,0.06);
+  --border-dark:rgba(138,180,214,0.15);
+  --border-light:rgba(14,32,56,0.12);
+  --disp:'Space Grotesk',sans-serif;
+  --body:'Inter',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--navy); color:var(--text-light);
+  font-family:var(--body); font-size:16px; line-height:1.6;
+  overflow-x:hidden; -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility; font-variant-numeric:tabular-nums;
+}
+.mono,.fig-label,.hero-kicker{font-variant-numeric:tabular-nums;}
+a{color:inherit;text-decoration:none;}
+:focus-visible{outline:2px solid var(--red); outline-offset:3px;}
+
+.reveal{opacity:0; transform:translateY(24px); transition:opacity 0.8s cubic-bezier(0.22,1,0.36,1), transform 0.8s cubic-bezier(0.22,1,0.36,1);}
+.reveal.in{opacity:1; transform:translateY(0);}
+@media (prefers-reduced-motion: reduce){.reveal{opacity:1; transform:none; transition:none;}}
+
+.blueprint-grid{
+  position:absolute; inset:0;
+  background-image:
+    linear-gradient(var(--grid-line-dark) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-dark) 1px, transparent 1px);
+  background-size:64px 64px; pointer-events:none; opacity:0.6;
+}
+.on-paper .blueprint-grid{
+  background-image:
+    linear-gradient(var(--grid-line-light) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-light) 1px, transparent 1px);
+  opacity:0.8;
+}
+.wrap{max-width:1320px; margin:0 auto; padding:0 40px; position:relative;}
+section{position:relative; padding:140px 0;}
+.on-paper{background:var(--paper); color:var(--text-dark);}
+.on-paper h1,.on-paper h2,.on-paper h3,.on-paper h4{color:var(--text-dark);}
+
+.fig-label{
+  font-family:var(--mono); font-size:11px; letter-spacing:0.15em;
+  color:var(--blue-line); text-transform:uppercase;
+  display:inline-flex; align-items:center; gap:10px;
+  margin-bottom:20px; font-weight:500;
+}
+.on-paper .fig-label{color:var(--blue-soft);}
+.fig-label::before{content:''; width:24px; height:1px; background:currentColor;}
+
+/* NAV */
+nav{
+  position:fixed; top:0; left:0; right:0; z-index:100;
+  background:rgba(9,22,40,0.9); backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border-dark);
+}
+.nav-inner{
+  max-width:1320px; margin:0 auto; padding:0 40px;
+  display:flex; align-items:center; justify-content:space-between; height:72px;
+}
+.nav-logo{
+  font-family:var(--disp); font-weight:700; font-size:20px; letter-spacing:-0.02em;
+  display:flex; align-items:center; gap:10px; color:var(--text-light);
+}
+.nav-logo .mark{color:var(--red); font-family:var(--mono); font-size:18px; font-weight:400;}
+.nav-badge{
+  font-family:var(--mono); font-size:10px; padding:3px 8px;
+  border:1px solid var(--border-dark); color:var(--blue-line);
+  border-radius:4px; letter-spacing:0.08em; margin-left:10px; font-weight:600;
+}
+.nav-health{
+  display:flex; align-items:center; gap:6px;
+  padding:4px 10px; border:1px solid var(--border-dark); border-radius:100px;
+  font-family:var(--mono); font-size:10px; letter-spacing:0.1em;
+  color:var(--text-light-dim); font-weight:500; margin-left:12px;
+}
+.nav-health .h-dot{
+  width:8px; height:8px; border-radius:50%;
+  background:var(--warning); animation:pulse 2s ease-in-out infinite;
+  transition:background 0.3s;
+}
+.nav-health.online .h-dot{background:var(--success); box-shadow:0 0 8px var(--success);}
+.nav-health.offline .h-dot{background:var(--red);}
+.nav-links{display:flex; gap:32px; align-items:center;}
+.nav-links a{
+  font-size:14px; color:var(--text-light-dim); position:relative; padding:6px 0;
+  transition:color 0.2s; font-weight:500;
+}
+.nav-links a:hover,.nav-links a.current{color:var(--text-light);}
+.nav-links a::after{
+  content:''; position:absolute; left:0; bottom:0; height:2px; width:0;
+  background:var(--red); transition:width 0.25s ease;
+}
+.nav-links a:hover::after,.nav-links a.current::after{width:100%;}
+.nav-cta{
+  font-family:var(--mono); font-size:13px; padding:10px 20px; font-weight:500;
+  border:1px solid var(--blue-line); color:var(--text-light);
+  transition:all 0.2s;
+}
+.nav-cta:hover{background:var(--red); border-color:var(--red);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+/* HERO */
+.hero{padding:180px 0 100px; overflow:hidden;}
+.hero-inner{position:relative; z-index:2;}
+.hero-kicker{
+  font-family:var(--mono); font-size:12px; letter-spacing:0.15em; color:var(--blue-line);
+  text-transform:uppercase; margin-bottom:32px; display:inline-flex; align-items:center; gap:12px;
+  font-weight:500; padding:8px 16px; border:1px solid var(--border-dark); border-radius:100px;
+  background:rgba(138,180,214,0.05);
+}
+.hero-kicker .dot{width:6px;height:6px;border-radius:50%;background:var(--red); animation:pulse 2s ease-in-out infinite;}
+h1{
+  font-family:var(--disp); font-weight:600; font-size:clamp(48px,7vw,92px);
+  line-height:1.02; letter-spacing:-0.025em; max-width:1020px; color:var(--text-light);
+}
+h1 .dim{color:var(--red);}
+h1 .accent{color:var(--warning);}
+.hero-sub{
+  font-size:20px; color:var(--text-light-dim); max-width:660px; margin-top:36px; line-height:1.6;
+}
+.hero-ctas{display:flex; gap:16px; margin-top:48px; align-items:center; flex-wrap:wrap;}
+.btn-primary{
+  font-family:var(--mono); font-size:14px; padding:16px 32px; font-weight:500;
+  background:var(--red); color:var(--paper); position:relative;
+  border:1px solid var(--red); transition:all 0.2s; letter-spacing:0.02em;
+  overflow:hidden; display:inline-block; cursor:pointer;
+}
+.btn-primary:hover{background:#D14A40; transform:translateY(-2px); box-shadow:0 12px 24px -8px rgba(232,90,79,0.4);}
+.btn-secondary{
+  font-family:var(--mono); font-size:14px; padding:16px 32px; color:var(--text-light); font-weight:500;
+  border:1px solid var(--border-dark); transition:all 0.2s; letter-spacing:0.02em; display:inline-block;
+}
+.btn-secondary:hover{border-color:var(--text-light); transform:translateY(-2px);}
+
+/* LIVE DEMO BLOCK */
+.demo-block{
+  margin-top:80px; position:relative; border:1px solid var(--border-dark);
+  background:linear-gradient(180deg, rgba(138,180,214,0.03), rgba(138,180,214,0.01));
+  padding:40px; max-width:1100px; backdrop-filter:blur(10px);
+}
+.demo-block::before{
+  content:'FIG. 01 — LIVE ANALYSIS ENGINE · REAL BACKEND CALLS TO :8081'; position:absolute; top:-10px; left:24px;
+  background:var(--navy); padding:2px 12px; font-family:var(--mono); font-size:10px;
+  letter-spacing:0.15em; color:var(--blue-line); font-weight:600;
+}
+.demo-chips{
+  display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px;
+  padding-bottom:20px; border-bottom:1px dashed var(--border-dark);
+}
+.demo-chip{
+  font-family:var(--mono); font-size:12px; padding:8px 14px;
+  border:1px solid var(--border-dark); color:var(--text-light-dim);
+  cursor:pointer; transition:all 0.2s; background:transparent; font-weight:500;
+}
+.demo-chip:hover{border-color:var(--red); color:var(--red); background:rgba(232,90,79,0.05);}
+.demo-chip.active{border-color:var(--red); color:var(--red); background:rgba(232,90,79,0.1);}
+.demo-input-row{
+  display:flex; align-items:center; gap:14px; border-bottom:1px solid var(--border-dark);
+  padding-bottom:20px; margin-bottom:28px;
+}
+.demo-input-row .prompt-icon{color:var(--red); font-family:var(--mono); font-size:18px; font-weight:600;}
+#demoText{
+  font-family:var(--mono); font-size:17px; color:var(--text-light); flex:1;
+  min-height:24px; font-weight:500; word-break:break-word;
+}
+#demoText .cursor{display:inline-block; width:8px; height:20px; background:var(--red); vertical-align:middle; animation:blink 1s step-end infinite; margin-left:2px;}
+@keyframes blink{50%{opacity:0;}}
+.demo-run-btn{
+  font-family:var(--mono); font-size:12px; padding:10px 18px;
+  background:var(--red); color:var(--paper); border:none; cursor:pointer;
+  font-weight:600; letter-spacing:0.05em; transition:all 0.2s; white-space:nowrap;
+}
+.demo-run-btn:hover:not(:disabled){background:#D14A40;}
+.demo-run-btn:disabled{opacity:0.5; cursor:not-allowed;}
+
+.agent-track{
+  display:grid; grid-template-columns:repeat(6,1fr); gap:12px; position:relative;
+}
+.agent-node{
+  border:1px solid var(--border-dark); padding:16px 12px; text-align:center;
+  opacity:0.3; transform:translateY(6px);
+  transition:opacity 0.5s ease, transform 0.5s ease, border-color 0.5s ease, background 0.5s ease;
+}
+.agent-node.active{
+  opacity:1; transform:translateY(0); border-color:var(--red);
+  background:rgba(232,90,79,0.05);
+}
+.agent-node .num{font-family:var(--mono); font-size:11px; color:var(--red); display:block; margin-bottom:8px; font-weight:600;}
+.agent-node .name{font-family:var(--body); font-size:13px; font-weight:500; color:var(--text-light);}
+.agent-node .status{
+  font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-top:6px;
+  opacity:0; transition:opacity 0.4s; font-weight:500;
+}
+.agent-node.active .status{opacity:1;}
+
+.demo-result{
+  margin-top:28px; padding-top:24px; border-top:1px solid var(--border-dark);
+  display:none;
+}
+.demo-result.show{display:block; animation:fadeIn 0.6s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+.demo-result .stamp{
+  display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11px;
+  color:var(--success); border:1px solid var(--success); padding:6px 14px; letter-spacing:0.1em; font-weight:600;
+}
+.demo-result .stamp.err{color:var(--red); border-color:var(--red);}
+.demo-result .answer-title{
+  font-family:var(--disp); font-size:22px; font-weight:600; margin-top:20px; color:var(--text-light);
+  letter-spacing:-0.01em;
+}
+.demo-result .answer-body{margin-top:12px; color:var(--text-light-dim); font-size:15px; max-width:800px; line-height:1.6; white-space:pre-wrap;}
+.demo-result .sql-block{
+  margin-top:20px; padding:14px 18px; background:rgba(138,180,214,0.05); border-left:2px solid var(--blue-line);
+  font-family:var(--mono); font-size:12px; color:var(--blue-line); overflow-x:auto; line-height:1.6;
+  white-space:pre-wrap; word-break:break-word;
+}
+.demo-chart-wrap{margin-top:28px; height:240px; position:relative;}
+
+/* METRICS STRIP */
+.metrics-strip{
+  border-top:1px solid var(--border-dark); border-bottom:1px solid var(--border-dark);
+  padding:64px 0; background:var(--navy-deep);
+}
+.metrics-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:40px;}
+.metric{border-left:2px solid var(--red); padding-left:24px;}
+.metric .num{
+  font-family:var(--disp); font-size:44px; font-weight:600; color:var(--text-light);
+  letter-spacing:-0.02em; line-height:1;
+}
+.metric .num .unit{font-size:24px; color:var(--red); margin-left:4px; font-weight:500;}
+.metric .num .prefix{color:var(--red); margin-right:4px;}
+.metric .label{
+  font-family:var(--mono); font-size:11px; color:var(--text-light-dim);
+  margin-top:12px; text-transform:uppercase; letter-spacing:0.1em; font-weight:500;
+}
+.metric .sublabel{
+  font-family:var(--mono); font-size:10px; color:var(--text-light-soft);
+  margin-top:6px; letter-spacing:0.05em; font-weight:500;
+}
+
+/* SECTION HEADERS */
+.section-head{max-width:760px; margin-bottom:80px;}
+h2{
+  font-family:var(--disp); font-weight:600; font-size:clamp(36px,5vw,56px);
+  letter-spacing:-0.02em; line-height:1.05;
+}
+.section-head p{margin-top:20px; font-size:18px; color:var(--text-light-dim); line-height:1.6;}
+.on-paper .section-head p{color:var(--text-dark-dim);}
+
+/* AGENTS */
+.agents-layout{display:grid; grid-template-columns:1fr 380px; gap:64px; align-items:start;}
+.agent-detail-list{border-top:1px solid var(--border-dark); position:relative;}
+.spine-track{position:absolute; top:0; bottom:0; left:34px; width:1px; background:var(--border-dark); pointer-events:none;}
+.spine-fill{position:absolute; top:0; left:34px; width:2px; background:var(--red); height:0; transition:height 0.5s cubic-bezier(.2,.7,.2,1); pointer-events:none;}
+.spine-dot{position:absolute; left:34px; top:0; width:10px; height:10px; border-radius:50%; background:var(--navy); border:2px solid var(--red); transform:translate(-4px,28px); transition:transform 0.5s cubic-bezier(.2,.7,.2,1); pointer-events:none;}
+.agent-detail{
+  border-bottom:1px solid var(--border-dark); padding:32px 0; cursor:pointer;
+  display:grid; grid-template-columns:56px 1fr 40px; align-items:start; gap:24px;
+  transition:background 0.2s, box-shadow 0.3s; box-shadow:inset 2px 0 0 transparent;
+}
+.agent-detail:hover{background:rgba(138,180,214,0.03);}
+.agent-detail.open{box-shadow:inset 3px 0 0 var(--accent, var(--red));}
+.agent-badge{display:flex; flex-direction:column; align-items:center; gap:8px; padding-top:2px;}
+.agent-icon{
+  width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border-dark); color:var(--text-light-dim); background:rgba(138,180,214,0.03);
+  transition:all 0.35s cubic-bezier(.2,.7,.2,1);
+}
+.agent-icon svg{width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
+.agent-detail .idx{font-family:var(--mono); font-size:11px; color:var(--red); transition:transform 0.3s; font-weight:600;}
+.agent-detail.open .idx{transform:scale(1.15);}
+.agent-detail:hover .agent-icon{border-color:var(--blue-line); color:var(--blue-line); transform:translateY(-2px);}
+.agent-detail.open .agent-icon{
+  border-color:var(--accent, var(--red)); color:var(--accent, var(--red));
+  background:color-mix(in srgb, var(--accent, var(--red)) 15%, transparent);
+  box-shadow:0 0 0 5px color-mix(in srgb, var(--accent, var(--red)) 10%, transparent);
+  transform:translateY(-2px) scale(1.05);
+}
+.agent-detail.open .idx{color:var(--accent, var(--red));}
+.agent-detail .title-row{display:flex; align-items:baseline; gap:16px; flex-wrap:wrap;}
+.agent-detail h3{font-family:var(--disp); font-size:24px; font-weight:600; color:var(--text-light); letter-spacing:-0.01em;}
+.agent-detail .tag{
+  font-family:var(--mono); font-size:10px; color:var(--blue-line); border:1px solid var(--blue-line);
+  padding:3px 10px; letter-spacing:0.1em; font-weight:500;
+}
+.agent-detail .ep-tag{
+  font-family:var(--mono); font-size:10px; color:var(--warning); border:1px solid var(--warning);
+  padding:3px 10px; letter-spacing:0.1em; font-weight:500;
+}
+.agent-detail .desc-wrap{
+  display:grid; grid-template-rows:0fr; transition:grid-template-rows 0.4s ease, opacity 0.4s ease; opacity:0.6;
+}
+.agent-detail.open .desc-wrap{grid-template-rows:1fr; opacity:1;}
+.agent-detail .desc{overflow:hidden; min-height:0; color:var(--text-light-dim); font-size:15px; max-width:680px; line-height:1.6;}
+.agent-detail.open .desc{margin-top:16px;}
+.agent-detail .plus{
+  font-family:var(--mono); font-size:22px; color:var(--text-light-dim); text-align:right;
+  transition:transform 0.3s; font-weight:400;
+}
+.agent-detail.open .plus{transform:rotate(45deg); color:var(--red);}
+.agent-preview{
+  position:sticky; top:104px; border:1px solid var(--border-dark);
+  border-left:3px solid var(--accent, var(--red));
+  background:linear-gradient(180deg, rgba(138,180,214,0.04), rgba(138,180,214,0.01));
+  padding:36px 30px 30px;
+}
+.agent-preview::before{
+  content:'FIG. 02A — AGENT SPEC'; position:absolute; top:-10px; left:24px;
+  background:var(--navy); padding:2px 12px; font-family:var(--mono); font-size:10px;
+  letter-spacing:0.15em; color:var(--blue-line); font-weight:600;
+}
+.preview-head{display:flex; align-items:center; gap:16px;}
+.preview-head .agent-icon{
+  width:56px; height:56px; border-color:var(--accent, var(--red));
+  color:var(--accent, var(--red));
+  background:color-mix(in srgb, var(--accent, var(--red)) 15%, transparent); flex-shrink:0;
+}
+.preview-head .agent-icon svg{width:22px; height:22px;}
+.preview-head h4{font-family:var(--disp); font-size:22px; font-weight:600; color:var(--text-light);}
+.preview-meta{
+  font-family:var(--mono); font-size:10px; color:var(--text-light-dim);
+  letter-spacing:0.1em; text-transform:uppercase; display:block; margin-top:6px; font-weight:500;
+}
+.preview-meta .p-tag{color:var(--accent, var(--blue-line));}
+.preview-desc{margin-top:24px; font-size:14px; color:var(--text-light-dim); line-height:1.7; min-height:74px;}
+.preview-caps{margin-top:24px; padding-top:20px; border-top:1px solid var(--border-dark); display:flex; flex-direction:column; gap:10px;}
+.preview-caps .c-line{
+  font-family:var(--mono); font-size:12px; color:var(--text-light-dim);
+  display:flex; gap:10px; align-items:baseline; font-weight:500;
+}
+.preview-caps .c-line::before{content:'✓'; color:var(--success); font-size:12px; font-weight:600;}
+@media (max-width:1000px){.agents-layout{grid-template-columns:1fr;} .agent-preview{position:static; margin-top:8px;}}
+
+/* MODULES GRID (14 specialized modules) */
+.modules-grid{
+  display:grid; grid-template-columns:repeat(3,1fr); gap:1px;
+  background:var(--border-dark); border:1px solid var(--border-dark);
+}
+.mod-card{
+  background:var(--navy); padding:32px 28px; transition:all 0.3s;
+  position:relative; overflow:hidden; cursor:default;
+}
+.mod-card::before{
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:var(--accent, var(--blue-line)); transform:scaleX(0); transform-origin:left;
+  transition:transform 0.4s cubic-bezier(.2,.7,.2,1);
+}
+.mod-card:hover{background:var(--navy-mid); transform:translateY(-2px);}
+.mod-card:hover::before{transform:scaleX(1);}
+.mod-head{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;}
+.mod-num{
+  font-family:var(--mono); font-size:11px; color:var(--accent, var(--blue-line));
+  font-weight:700; letter-spacing:0.1em;
+}
+.mod-count{
+  font-family:var(--mono); font-size:10px; padding:3px 8px;
+  border:1px solid var(--border-dark); color:var(--text-light-dim);
+  border-radius:3px; letter-spacing:0.06em; font-weight:500;
+}
+.mod-icon{
+  width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--accent, var(--blue-line));
+  color:var(--accent, var(--blue-line));
+  background:color-mix(in srgb, var(--accent, var(--blue-line)) 10%, transparent);
+  margin-bottom:18px; transition:all 0.3s;
+}
+.mod-icon svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
+.mod-card:hover .mod-icon{transform:scale(1.08) rotate(-4deg);}
+.mod-card h3{
+  font-family:var(--disp); font-size:20px; font-weight:600;
+  color:var(--text-light); letter-spacing:-0.01em; margin-bottom:10px;
+}
+.mod-card p{font-size:14px; color:var(--text-light-dim); line-height:1.6;}
+.mod-tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:16px;}
+.mod-tag{
+  font-family:var(--mono); font-size:10px; padding:3px 9px;
+  border:1px solid var(--border-dark); color:var(--text-light-soft);
+  letter-spacing:0.06em; font-weight:500;
+}
+
+/* LIVE DATA (bento) */
+.bento{display:grid; grid-template-columns:repeat(6, 1fr); grid-auto-rows:minmax(220px, auto); gap:16px;}
+.bento-item{
+  background:#FFFFFF; border:1px solid var(--border-light); padding:32px;
+  display:flex; flex-direction:column; justify-content:space-between;
+  transition:transform 0.3s cubic-bezier(.2,.7,.2,1), box-shadow 0.3s ease, border-color 0.3s ease;
+  position:relative; overflow:hidden;
+}
+.bento-item::before{
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background:var(--accent, var(--red)); transform:scaleX(0); transform-origin:left;
+  transition:transform 0.4s cubic-bezier(.2,.7,.2,1);
+}
+.bento-item:hover{transform:translateY(-6px); box-shadow:0 32px 64px -16px rgba(14,32,56,0.25); border-color:var(--accent, var(--red));}
+.bento-item:hover::before{transform:scaleX(1);}
+.bento-item.hero-card{grid-column:span 3; grid-row:span 2;}
+.bento-item.wide-card{grid-column:span 3;}
+.bento-item.tall-card{grid-column:span 2; grid-row:span 2;}
+.bento-item.normal{grid-column:span 2;}
+.bento-item .b-head{display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px;}
+.bento-item .b-mark{font-family:var(--mono); font-size:11px; color:var(--accent, var(--red)); font-weight:600; letter-spacing:0.1em;}
+.bento-item .b-icon{
+  width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  border:1.5px solid var(--border-light); color:var(--text-dark-dim); background:rgba(14,32,56,0.02);
+  transition:all 0.3s;
+}
+.bento-item .b-icon svg{width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round;}
+.bento-item:hover .b-icon{border-color:var(--accent, var(--red)); color:var(--accent, var(--red)); transform:scale(1.08) rotate(-5deg);}
+.bento-item h4{font-family:var(--disp); font-size:22px; font-weight:600; color:var(--text-dark); letter-spacing:-0.01em; margin-bottom:8px; margin-top:auto;}
+.bento-item p{font-size:14px; color:var(--text-dark-dim); line-height:1.6;}
+.bento-item .b-extra{
+  font-family:var(--mono); font-size:12px; color:var(--accent, var(--red));
+  margin-top:16px; padding-top:16px; border-top:1px dashed var(--border-light);
+  opacity:0; max-height:0; overflow:hidden;
+  transition:opacity 0.3s, max-height 0.3s, margin-top 0.3s, padding-top 0.3s;
+  font-weight:500;
+}
+.bento-item:hover .b-extra{opacity:1; max-height:60px;}
+.tall-card .live-chart-wrap{height:180px; margin:20px 0; position:relative;}
+.tall-card .live-badge{
+  display:inline-flex; align-items:center; gap:6px;
+  font-family:var(--mono); font-size:11px; color:var(--red);
+  padding:4px 10px; border:1px solid var(--red); border-radius:100px;
+  margin-top:8px; font-weight:600;
+}
+.tall-card .live-badge::before{content:''; width:6px; height:6px; border-radius:50%; background:var(--red); animation:pulse 1.5s ease-in-out infinite;}
+.wide-card .live-chart-mini{height:120px; margin-top:20px; position:relative;}
+.hero-card .lang-display{display:flex; align-items:center; gap:24px; margin:24px 0; padding:24px; background:rgba(14,32,56,0.03); border:1px solid var(--border-light);}
+.hero-card .lang-display .bars{display:flex; align-items:flex-end; gap:3px; height:48px;}
+.hero-card .lang-display .bars span{width:4px; background:var(--red); border-radius:2px; animation:eq 1.2s ease-in-out infinite;}
+.hero-card .lang-display .bars span:nth-child(1){animation-delay:0s; height:40%;}
+.hero-card .lang-display .bars span:nth-child(2){animation-delay:0.1s; height:70%;}
+.hero-card .lang-display .bars span:nth-child(3){animation-delay:0.2s; height:30%;}
+.hero-card .lang-display .bars span:nth-child(4){animation-delay:0.3s; height:85%;}
+.hero-card .lang-display .bars span:nth-child(5){animation-delay:0.4s; height:50%;}
+.hero-card .lang-display .bars span:nth-child(6){animation-delay:0.3s; height:65%;}
+.hero-card .lang-display .bars span:nth-child(7){animation-delay:0.2s; height:35%;}
+.hero-card .lang-display .bars span:nth-child(8){animation-delay:0.1s; height:90%;}
+@keyframes eq{0%,100%{transform:scaleY(0.4);} 50%{transform:scaleY(1);}}
+.hero-card .lang-display .cycle{
+  font-family:var(--disp); font-size:32px; font-weight:600; color:var(--text-dark);
+  min-width:180px; position:relative; height:40px; overflow:hidden;
+}
+.hero-card .lang-display .cycle span{position:absolute; inset:0; opacity:0; transform:translateY(20px); transition:opacity 0.4s, transform 0.4s;}
+.hero-card .lang-display .cycle span.show{opacity:1; transform:translateY(0);}
+
+/* REPORTS GALLERY */
+.reports-gallery{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:40px;}
+.report-card{
+  border:1px solid var(--border-light); padding:28px 20px; text-align:center;
+  cursor:pointer; transition:all 0.3s; background:#FFFFFF;
+  position:relative; overflow:hidden;
+}
+.report-card::before{
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background:var(--red); transform:scaleX(0); transform-origin:left;
+  transition:transform 0.3s;
+}
+.report-card:hover{border-color:var(--red); transform:translateY(-6px); box-shadow:0 20px 40px -20px rgba(14,32,56,0.2);}
+.report-card:hover::before{transform:scaleX(1);}
+.report-card .fmt-icon{
+  width:56px; height:56px; margin:0 auto 16px; border:1.5px solid var(--border-light);
+  display:flex; align-items:center; justify-content:center; color:var(--blue-soft);
+  font-family:var(--mono); font-size:13px; font-weight:600; transition:all 0.3s; border-radius:12px;
+}
+.report-card:hover .fmt-icon{border-color:var(--red); color:var(--red); background:rgba(232,90,79,0.05); transform:scale(1.05);}
+.report-card .fmt-name{font-family:var(--disp); font-size:16px; font-weight:600; color:var(--text-dark);}
+.report-card .fmt-desc{font-family:var(--mono); font-size:10px; color:var(--text-dark-dim); margin-top:6px; text-transform:uppercase; letter-spacing:0.1em; font-weight:500;}
+
+/* COMPARISON TABLE */
+.compare-table{
+  border:1px solid var(--border-light); margin-top:40px; overflow:hidden;
+  background:#FFFFFF; box-shadow:0 4px 16px -8px rgba(14,32,56,0.08);
+}
+.compare-row{display:grid; grid-template-columns:2fr 1fr 1fr 1fr; border-bottom:1px solid var(--border-light);}
+.compare-row:last-child{border-bottom:none;}
+.compare-row.header{background:var(--navy); color:var(--text-light);}
+.compare-cell{padding:20px 24px; font-size:14px; display:flex; align-items:center; color:var(--text-dark);}
+.compare-row.header .compare-cell{font-family:var(--mono); font-size:12px; text-transform:uppercase; letter-spacing:0.1em; color:var(--text-light); font-weight:600;}
+.compare-cell:first-child{font-weight:500;}
+.compare-cell.lumina{background:rgba(232,90,79,0.06); font-weight:600; color:var(--red);}
+.compare-check{color:var(--success); font-family:var(--mono); font-weight:700; margin-right:6px;}
+.compare-x{color:var(--text-dark-soft); font-family:var(--mono); font-weight:600; margin-right:6px;}
+
+/* SECURITY */
+.security-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:40px;}
+.security-card{
+  background:linear-gradient(180deg, rgba(138,180,214,0.04), rgba(138,180,214,0.01));
+  padding:32px; position:relative; border:1px solid var(--border-dark); transition:all 0.3s;
+}
+.security-card:hover{transform:translateY(-4px); border-color:var(--red); box-shadow:0 20px 40px -20px rgba(232,90,79,0.2);}
+.security-card .sec-icon{
+  width:52px; height:52px; border:1.5px solid var(--red); border-radius:12px;
+  display:flex; align-items:center; justify-content:center; margin-bottom:24px;
+  color:var(--red); background:rgba(232,90,79,0.05);
+}
+.security-card .sec-icon svg{width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8;}
+.security-card h4{font-family:var(--disp); font-size:18px; font-weight:600; margin-bottom:12px; color:var(--text-light); letter-spacing:-0.01em;}
+.security-card p{font-size:14px; color:var(--text-light-dim); line-height:1.6;}
+.security-card .sec-badge{
+  font-family:var(--mono); font-size:10px; color:var(--success);
+  border:1px solid var(--success); padding:4px 10px; margin-top:16px;
+  display:inline-block; letter-spacing:0.1em; font-weight:600;
+}
+.compliance-strip{display:flex; justify-content:center; gap:32px; margin-top:48px; padding-top:32px; border-top:1px solid var(--border-dark); flex-wrap:wrap;}
+.compliance-badge{font-family:var(--mono); font-size:12px; color:var(--text-light-dim); display:flex; align-items:center; gap:8px; font-weight:500;}
+.compliance-badge::before{content:'✓'; color:var(--success); font-size:14px; font-weight:700;}
+
+/* ENDPOINTS STRIP */
+.ep-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:40px;}
+.ep-card{
+  border:1px solid var(--border-dark); padding:22px 18px; transition:all 0.2s; background:rgba(138,180,214,0.02);
+}
+.ep-card:hover{border-color:var(--accent, var(--blue-line)); transform:translateY(-3px);}
+.ep-card .ep-name{font-family:var(--mono); font-size:11px; color:var(--accent, var(--blue-line)); font-weight:700; letter-spacing:0.1em; text-transform:uppercase;}
+.ep-card .ep-count{font-family:var(--disp); font-size:36px; font-weight:600; color:var(--text-light); margin-top:8px; line-height:1;}
+.ep-card .ep-routes{font-family:var(--mono); font-size:11px; color:var(--text-light-soft); margin-top:8px; line-height:1.7;}
+
+/* INTEGRATIONS */
+.integ-section-title{
+  font-family:var(--mono); font-size:11px; color:var(--red);
+  letter-spacing:0.15em; text-transform:uppercase; margin:32px 0 16px; font-weight:600;
+}
+.integ-row{display:grid; grid-template-columns:repeat(4, 1fr); gap:16px;}
+.integ-item{
+  background:#FFFFFF; padding:24px 20px; font-family:var(--mono); font-size:13px;
+  color:var(--text-dark); text-align:center; transition:all 0.2s; cursor:default;
+  border:1px solid var(--border-light); font-weight:600; position:relative;
+}
+.integ-item.roadmap{opacity:0.55; background:transparent;}
+.integ-item.roadmap::after{
+  content:'ROADMAP'; position:absolute; top:6px; right:8px;
+  font-size:8px; color:var(--warning); font-weight:700; letter-spacing:0.1em;
+}
+.integ-item.live::after{
+  content:'●'; position:absolute; top:6px; right:8px; color:var(--success); font-size:14px;
+}
+.integ-item:hover{transform:translateY(-3px); border-color:var(--red);}
+
+/* PRICING */
+.pricing-toggle{display:flex; align-items:center; gap:16px; margin:-40px 0 44px;}
+.pricing-toggle span{font-family:var(--mono); font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-dark-dim); transition:color 0.25s; font-weight:500;}
+.pricing-toggle span.on{color:var(--text-dark); font-weight:600;}
+.p-switch{
+  width:48px; height:26px; border:1px solid var(--text-dark-dim); border-radius:999px;
+  position:relative; cursor:pointer; background:transparent; padding:0; flex-shrink:0;
+  transition:border-color 0.25s;
+}
+.p-switch::after{content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:var(--text-dark); transition:transform 0.3s cubic-bezier(.2,.7,.2,1);}
+.p-switch.on{border-color:var(--red);}
+.p-switch.on::after{transform:translateX(21px); background:var(--red);}
+.pricing-toggle .save-chip{font-family:var(--mono); font-size:11px; color:var(--success); border:1px solid var(--success); padding:4px 10px; border-radius:999px; opacity:0; transition:opacity 0.25s; font-weight:600;}
+.pricing-toggle .save-chip.show{opacity:1;}
+.pricing-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px;}
+.price-card{
+  background:#FFFFFF; padding:44px 32px 36px; display:flex; flex-direction:column;
+  position:relative; transition:all 0.3s cubic-bezier(.2,.7,.2,1); border:1px solid var(--border-light);
+}
+.price-card:hover{transform:translateY(-6px); box-shadow:0 24px 48px -20px rgba(14,32,56,0.2); border-color:var(--red);}
+.price-card.feat{background:var(--navy); color:var(--text-light); transform:scale(1.04); border-color:var(--red);}
+.price-card.feat:hover{transform:scale(1.04) translateY(-6px);}
+.price-card .ribbon{position:absolute; top:-11px; left:24px; background:var(--red); color:var(--paper); padding:4px 14px; font-family:var(--mono); font-size:11px; letter-spacing:0.1em; text-transform:uppercase; font-weight:600;}
+.price-card .plan{font-family:var(--mono); font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--red); font-weight:600;}
+.price-card .amount-row{display:flex; align-items:baseline; gap:6px; margin:20px 0 4px; min-height:56px;}
+.price-card .amount{font-family:var(--disp); font-size:48px; font-weight:600; transition:opacity 0.15s ease; letter-spacing:-0.02em; color:var(--text-dark);}
+.price-card.feat .amount{color:var(--text-light);}
+.price-card .per{font-family:var(--mono); font-size:12px; color:var(--text-dark-dim); font-weight:500;}
+.price-card.feat .per{color:var(--text-light-dim);}
+.price-card ul{list-style:none; margin:32px 0; flex:1;}
+.price-card li{font-size:14px; padding:10px 0; border-top:1px solid var(--border-light); display:flex; gap:12px; align-items:flex-start; color:var(--text-dark);}
+.price-card.feat li{border-top-color:var(--border-dark); color:var(--text-light);}
+.price-card li svg{width:16px; height:16px; flex-shrink:0; margin-top:3px; fill:none; stroke:var(--red); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round;}
+.price-card .pbtn{font-family:var(--mono); font-size:13px; padding:14px; text-align:center; border:1px solid var(--text-dark); transition:all 0.2s; font-weight:600; color:var(--text-dark); cursor:pointer;}
+.price-card.feat .pbtn{border-color:var(--red); background:var(--red); color:var(--paper);}
+.price-card .pbtn:hover{background:var(--text-dark); color:var(--paper);}
+.price-card.feat .pbtn:hover{background:#D14A40; border-color:#D14A40;}
+.demo-disclaimer{
+  text-align:center; margin-top:32px; font-family:var(--mono); font-size:11px;
+  color:var(--text-dark-dim); letter-spacing:0.05em;
+}
+
+/* FAQ */
+.faq-list{border-top:1px solid var(--border-light); max-width:820px;}
+.faq-item{border-bottom:1px solid var(--border-light); padding:28px 0; cursor:pointer;}
+.faq-q{display:flex; justify-content:space-between; align-items:center; font-family:var(--disp); font-size:18px; font-weight:600; color:var(--text-dark); letter-spacing:-0.01em;}
+.faq-q .plus{font-family:var(--mono); transition:transform 0.3s; color:var(--red); font-weight:400; font-size:22px;}
+.faq-item.open .plus{transform:rotate(45deg);}
+.faq-a{max-height:0; overflow:hidden; opacity:0; transition:max-height 0.35s, opacity 0.35s, margin-top 0.35s; color:var(--text-dark-dim); font-size:15px; max-width:720px; line-height:1.7;}
+.faq-item.open .faq-a{max-height:400px; opacity:1; margin-top:16px;}
+
+/* FINAL CTA */
+.final-cta{text-align:left; padding:140px 0 0;}
+.final-cta h2{font-size:clamp(40px,6vw,72px); max-width:900px; color:var(--text-light);}
+.final-cta .cta-note{font-family:var(--mono); font-size:12px; color:var(--text-light-dim); margin-top:24px; display:flex; gap:24px; flex-wrap:wrap; font-weight:500;}
+.final-cta .cta-note span::before{content:'✓ '; color:var(--success); font-weight:700;}
+
+footer{border-top:1px solid var(--border-dark); margin-top:120px;}
+.titleblock{display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:40px; padding:64px 0 32px;}
+.titleblock h4{font-family:var(--mono); font-size:11px; letter-spacing:0.15em; color:var(--blue-line); text-transform:uppercase; margin-bottom:20px; font-weight:600;}
+.titleblock ul{list-style:none;}
+.titleblock li{margin-bottom:12px;}
+.titleblock a{font-size:14px; color:var(--text-light-dim); transition:color 0.2s; font-weight:400;}
+.titleblock a:hover{color:var(--text-light);}
+.foot-bottom{border-top:1px solid var(--border-dark); padding:24px 0; display:flex; justify-content:space-between; font-family:var(--mono); font-size:11px; color:var(--text-light-dim); letter-spacing:0.06em; flex-wrap:wrap; gap:16px; font-weight:500;}
+
+@media (max-width:1100px){
+  .bento{grid-template-columns:repeat(4, 1fr);}
+  .bento-item.hero-card{grid-column:span 4; grid-row:span 2;}
+  .bento-item.wide-card{grid-column:span 4;}
+  .bento-item.tall-card{grid-column:span 2; grid-row:span 2;}
+  .bento-item.normal{grid-column:span 2;}
+  .reports-gallery{grid-template-columns:repeat(2, 1fr);}
+  .integ-row{grid-template-columns:repeat(3, 1fr);}
+  .security-grid{grid-template-columns:repeat(2,1fr);}
+  .modules-grid{grid-template-columns:repeat(2,1fr);}
+  .ep-grid{grid-template-columns:repeat(3,1fr);}
+}
+@media (max-width:860px){
+  .nav-links{display:none;}
+  .nav-health{display:none;}
+  .metrics-grid{grid-template-columns:repeat(2,1fr); gap:32px;}
+  .agent-track{grid-template-columns:repeat(3,1fr); gap:10px;}
+  .bento{grid-template-columns:1fr;}
+  .bento-item.hero-card,.bento-item.wide-card,.bento-item.tall-card,.bento-item.normal{grid-column:span 1; grid-row:auto;}
+  .pricing-grid{grid-template-columns:1fr;}
+  .price-card.feat{transform:none;}
+  .titleblock{grid-template-columns:1fr 1fr; gap:32px;}
+  .integ-row{grid-template-columns:repeat(2, 1fr);}
+  .compare-row{grid-template-columns:1.5fr 1fr 1fr 1fr; font-size:12px;}
+  .compare-cell{padding:14px 12px;}
+  .modules-grid{grid-template-columns:1fr;}
+  .ep-grid{grid-template-columns:repeat(2,1fr);}
+  section{padding:100px 0;}
+  .wrap{padding:0 24px;}
+  .demo-block{padding:24px;}
+  h1{font-size:44px;}
+  .hero-card .lang-display{flex-direction:column; text-align:center;}
+  .hero-card .lang-display .cycle{min-width:auto; font-size:24px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ NAV ═══════════════ -->
+<nav>
+  <div class="nav-inner">
+    <div style="display:flex; align-items:center;">
+      <div class="nav-logo"><span class="mark">⌐</span> LUMINA</div>
+      <div class="nav-badge">v2 · PHASE 2</div>
+      <div class="nav-health" id="navHealth"><span class="h-dot"></span><span id="navHealthText">CONNECTING</span></div>
+    </div>
+    <div class="nav-links">
+      <a href="#agents">Agents</a>
+      <a href="#modules">Modules</a>
+      <a href="#features">Product</a>
+      <a href="#security">Security</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a href="../index.html" class="nav-cta">Launch App →</a>
+  </div>
+</nav>
+
+<!-- ═══════════════ HERO ═══════════════ -->
+<section class="hero">
+  <div class="blueprint-grid"></div>
+  <div class="wrap hero-inner">
+    <div class="hero-kicker"><span class="dot"></span>68 API routes · 6 core agents · 14 specialized modules · Real data only</div>
+    <h1>Business intelligence,<br><span class="accent">measured</span><span class="dim">.</span></h1>
+    <p class="hero-sub">Ask a business question in plain English or Hindi. Six specialist agents orchestrate 14 domain modules — forecasting, churn, anomaly detection, knowledge graphs, governance — all backed by your live database.</p>
+    <div class="hero-ctas">
+      <a href="../index.html" class="btn-primary">Launch analyst engine →</a>
+      <a href="#demo" class="btn-secondary">See live demo ▸</a>
+    </div>
+
+    <!-- LIVE DEMO BLOCK -->
+    <div class="demo-block" id="demo">
+      <div class="demo-chips">
+        <button class="demo-chip active" data-q="How many customers do we have?">How many customers?</button>
+        <button class="demo-chip" data-q="What is total revenue by region?">Revenue by region</button>
+        <button class="demo-chip" data-q="Show me top 5 products by revenue">Top products</button>
+        <button class="demo-chip" data-q="What are the average sales per company?">Avg by company</button>
+        <button class="demo-chip" data-q="How many products do we have?">Product count</button>
+      </div>
+      <div class="demo-input-row">
+        <span class="prompt-icon">›</span>
+        <div id="demoText">How many customers do we have?<span class="cursor"></span></div>
+        <button class="demo-run-btn" id="runDemoBtn">▶ RUN LIVE</button>
+      </div>
+      <div class="agent-track" id="agentTrack">
+        <div class="agent-node" data-agent="planner"><span class="num">01</span><span class="name">Planner</span><span class="status">idle</span></div>
+        <div class="agent-node" data-agent="sql"><span class="num">02</span><span class="name">SQL</span><span class="status">idle</span></div>
+        <div class="agent-node" data-agent="rag"><span class="num">03</span><span class="name">RAG</span><span class="status">idle</span></div>
+        <div class="agent-node" data-agent="analytics"><span class="num">04</span><span class="name">Analytics</span><span class="status">idle</span></div>
+        <div class="agent-node" data-agent="viz"><span class="num">05</span><span class="name">Visualization</span><span class="status">idle</span></div>
+        <div class="agent-node" data-agent="report"><span class="num">06</span><span class="name">Report</span><span class="status">idle</span></div>
+      </div>
+      <div class="demo-result" id="demoResult"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ METRICS ═══════════════ -->
+<section style="padding:0;">
+  <div class="metrics-strip">
+    <div class="wrap">
+      <div class="metrics-grid">
+        <div class="metric reveal">
+          <div class="num" id="metricSales">—</div>
+          <div class="label">Sales transactions</div>
+          <div class="sublabel">SELECT COUNT(*) FROM sales</div>
+        </div>
+        <div class="metric reveal">
+          <div class="num" id="metricRevenue">—</div>
+          <div class="label">Revenue in dataset</div>
+          <div class="sublabel">SUM(revenue) FROM sales</div>
+        </div>
+        <div class="metric reveal">
+          <div class="num">68<span class="unit">✓</span></div>
+          <div class="label">Verified API routes</div>
+          <div class="sublabel">across 11 route modules</div>
+        </div>
+        <div class="metric reveal">
+          <div class="num" id="metricHealth">—</div>
+          <div class="label">Components healthy</div>
+          <div class="sublabel">live from /health</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 6 CORE AGENTS ═══════════════ -->
+<section id="agents">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 02 — CORE AGENT PIPELINE</div>
+    <div class="section-head">
+      <h2>Six agents. One coordinated answer.</h2>
+      <p>Every question passes through six specialists in sequence. Each is accountable for one part of the answer — routing, querying, reasoning, or delivery. All wired into the backend now.</p>
+    </div>
+    <div class="agents-layout">
+      <div class="agent-detail-list" id="agentDetailList">
+        <div class="spine-track"></div>
+        <div class="spine-fill" id="spineFill"></div>
+        <div class="spine-dot" id="spineDot"></div>
+
+        <div class="agent-detail open" role="button" tabindex="0" style="--accent:#8AB4D6"
+          data-caps="Reads question intent|Classifies complexity (simple/medium/complex)|Routes to SQL / RAG / both|Selects execution strategy">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 4 4v0a4 4 0 0 1-4 4H9a4 4 0 0 0-4 4"/></svg></span>
+            <div class="idx">01</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>Planner</h3><span class="tag">ROUTING</span><span class="ep-tag">/api/llm/classify</span></div>
+            <div class="desc-wrap"><div class="desc">Reads the question, classifies its complexity, and decides which specialists to call. Routes "how many customers" straight to SQL; "explain this policy" pulls in RAG.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+
+        <div class="agent-detail" role="button" tabindex="0" style="--accent:#E5B15C"
+          data-caps="Includes full schema in LLM prompt|Guards against DROP / DELETE / TRUNCATE / UPDATE / INSERT / ALTER|Auto-adds LIMIT 10000 cap|Falls back to keyword templates if LLM fails|Real-time execution via SQLAlchemy">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span>
+            <div class="idx">02</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>SQL</h3><span class="tag">QUERY</span><span class="ep-tag">/api/databases/query</span></div>
+            <div class="desc-wrap"><div class="desc">Writes and runs SQL against your warehouse in real time. Powered by sqlglot safety validator — blocks any destructive statement before execution. Supports SQLite, PostgreSQL, MySQL.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+
+        <div class="agent-detail" role="button" tabindex="0" style="--accent:#A099D9"
+          data-caps="Real InMemoryVectorStore indexing|Chunk-level citation tracking|Ranks results by cosine similarity|Returns page-level source references|Auto-chunks on upload">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><circle cx="10" cy="14" r="2.4"/><path d="M12 16l2.5 2.5"/></svg></span>
+            <div class="idx">03</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>RAG</h3><span class="tag">DOCUMENTS</span><span class="ep-tag">/api/documents</span></div>
+            <div class="desc-wrap"><div class="desc">Searches your uploaded documents — PDFs, contracts, reports — using real vector embeddings. Cites exactly which chunk each fact came from. Upload via /api/documents.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+
+        <div class="agent-detail" role="button" tabindex="0" style="--accent:#E85A4F"
+          data-caps="Descriptive statistics computation|Outlier detection with Z-score / IQR / Isolation Forest|Causal inference (ATE)|What-If scenario simulation|Feature importance (SHAP / permutation)">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><path d="M3 17l4-4 3 3 6-8 5 5"/><circle cx="13" cy="8" r="2.2"/></svg></span>
+            <div class="idx">04</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>Analytics</h3><span class="tag">REASONING</span><span class="ep-tag">/api/analytics/*</span></div>
+            <div class="desc-wrap"><div class="desc">Takes raw query results and produces narrative summaries — totals, averages, trends, causal effects, what-if scenarios, and feature explanations. Invokes 3 advanced analytics endpoints as needed.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+
+        <div class="agent-detail" role="button" tabindex="0" style="--accent:#6FB8B2"
+          data-caps="Auto-selects chart type from data shape|Bar / line / pie / doughnut / scatter|Backend produces complete Chart.js configs|Frontend just renders — no chart logic|Lumina navy/gold/teal palette baked in">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20v-3"/></svg></span>
+            <div class="idx">05</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>Visualization</h3><span class="tag">CHARTS</span><span class="ep-tag">chart configs returned</span></div>
+            <div class="desc-wrap"><div class="desc">Selects the right chart type — bar for comparisons, line for time series, doughnut for segments — and returns a complete Chart.js config the frontend renders directly. Zero chart logic in the browser.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+
+        <div class="agent-detail" role="button" tabindex="0" style="--accent:#7FB08A"
+          data-caps="Assembles report from all agent outputs|Exports to PDF / PPTX / HTML / JSON / Markdown|Delivers via /api/reports/enhanced/generate|Email + Slack notifications|Alert rules with metric thresholds">
+          <div class="agent-badge">
+            <span class="agent-icon"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7Z"/></svg></span>
+            <div class="idx">06</div>
+          </div>
+          <div>
+            <div class="title-row"><h3>Report</h3><span class="tag">DELIVERY</span><span class="ep-tag">/api/reports/enhanced</span></div>
+            <div class="desc-wrap"><div class="desc">Assembles everything into PDF, PPTX, HTML, JSON, or Markdown. Delivers via /api/reports/enhanced/generate. Can trigger email / Slack notifications and threshold-based alerts.</div></div>
+          </div>
+          <div class="plus">+</div>
+        </div>
+      </div>
+
+      <aside class="agent-preview" id="agentPreview" style="--accent:#8AB4D6">
+        <div class="preview-head">
+          <span class="agent-icon" id="previewIcon"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 4 4v0a4 4 0 0 1-4 4H9a4 4 0 0 0-4 4"/></svg></span>
+          <div>
+            <h4 id="previewTitle">Planner</h4>
+            <span class="preview-meta"><span class="p-tag" id="previewTag">ROUTING</span> · <span>WIRED INTO BACKEND</span></span>
+          </div>
+        </div>
+        <p class="preview-desc" id="previewDesc">Reads the question, classifies complexity, and routes to the correct specialists.</p>
+        <div class="preview-caps" id="previewCaps"></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 14 SPECIALIZED MODULES ═══════════════ -->
+<section id="modules" style="background:var(--navy-deep);">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 03 — SPECIALIZED MODULE REGISTRY</div>
+    <div class="section-head">
+      <h2>14 modules. 68 endpoints.<br>All accountable.</h2>
+      <p>Each module maps to verified backend routes. Click any module in the launched app to invoke it directly.</p>
+    </div>
+    <div class="modules-grid">
+      <div class="mod-card" style="--accent:#8AB4D6;">
+        <div class="mod-head"><div class="mod-num">01</div><div class="mod-count">1 endpoint</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/></svg></div>
+        <h3>Dashboard</h3>
+        <p>System health, route status, RAG chunks, LLM chain health, recent audit log, and quick-action navigation.</p>
+        <div class="mod-tags"><span class="mod-tag">HEALTH</span><span class="mod-tag">AUDIT</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E85A4F;">
+        <div class="mod-head"><div class="mod-num">02</div><div class="mod-count">5 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+        <h3>AI Analysis</h3>
+        <p>Natural language questions with SSE streaming, SQL display, sortable results, and citation panels.</p>
+        <div class="mod-tags"><span class="mod-tag">SSE</span><span class="mod-tag">SQL</span><span class="mod-tag">RAG</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E5B15C;">
+        <div class="mod-head"><div class="mod-num">03</div><div class="mod-count">6 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg></div>
+        <h3>Forecasting</h3>
+        <p>Five production models: ARIMA, Prophet, XGBoost, LSTM, Ensemble. Confidence intervals + historical overlay.</p>
+        <div class="mod-tags"><span class="mod-tag">ARIMA</span><span class="mod-tag">PROPHET</span><span class="mod-tag">LSTM</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#6FB8B2;">
+        <div class="mod-head"><div class="mod-num">04</div><div class="mod-count">3 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87"/></svg></div>
+        <h3>Customers</h3>
+        <p>RFM segmentation (Champions → Lost), churn probability scoring with threshold slider, segment analytics.</p>
+        <div class="mod-tags"><span class="mod-tag">RFM</span><span class="mod-tag">CHURN</span><span class="mod-tag">SEGMENTS</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E85A4F;">
+        <div class="mod-head"><div class="mod-num">05</div><div class="mod-count">2 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
+        <h3>Anomaly Detection</h3>
+        <p>Z-score, IQR, Isolation Forest. Granularity selector, custom series input, method-trail badges.</p>
+        <div class="mod-tags"><span class="mod-tag">Z-SCORE</span><span class="mod-tag">IQR</span><span class="mod-tag">IFOREST</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#A099D9;">
+        <div class="mod-head"><div class="mod-num">06</div><div class="mod-count">3 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M12 2v2"/><path d="M12 22v-2"/><path d="m17 20.66-1-1.73"/><path d="M11 10.27 7 3.34"/><path d="m20.66 17-1.73-1"/><path d="m3.34 7 1.73 1"/><path d="M14 12h8"/><path d="M2 12h2"/><path d="m20.66 7-1.73 1"/><path d="m3.34 17 1.73-1"/><path d="m17 3.34-1 1.73"/><path d="m11 13.73-4 6.93"/></svg></div>
+        <h3>Advanced Analytics</h3>
+        <p>Causal inference (ATE), What-If scenario simulation with sliders, SHAP/permutation feature importance.</p>
+        <div class="mod-tags"><span class="mod-tag">CAUSAL</span><span class="mod-tag">WHAT-IF</span><span class="mod-tag">SHAP</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#8AB4D6;">
+        <div class="mod-head"><div class="mod-num">07</div><div class="mod-count">3 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="3" cy="6" r="2"/><circle cx="21" cy="6" r="2"/><circle cx="3" cy="18" r="2"/><circle cx="21" cy="18" r="2"/><path d="m5 6 5 4M19 6l-5 4M5 18l5-4M19 18l-5-4"/></svg></div>
+        <h3>Knowledge Graph</h3>
+        <p>750 RDF-style triples across 7 entity types. Neighbor traversal, path finding, scatter visualization.</p>
+        <div class="mod-tags"><span class="mod-tag">GRAPH RAG</span><span class="mod-tag">TRIPLES</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E5B15C;">
+        <div class="mod-head"><div class="mod-num">08</div><div class="mod-count">4 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 13h6M9 17h6"/></svg></div>
+        <h3>Documents & RAG</h3>
+        <p>Drag-and-drop upload, real InMemoryVectorStore indexing, chunk count display, per-doc delete.</p>
+        <div class="mod-tags"><span class="mod-tag">UPLOAD</span><span class="mod-tag">VECTOR</span><span class="mod-tag">CHUNKS</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#7FB08A;">
+        <div class="mod-head"><div class="mod-num">09</div><div class="mod-count">7 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></div>
+        <h3>Reports</h3>
+        <p>JSON, Markdown, HTML, PPTX generation. Email/Slack notify. Alert rules with metric thresholds.</p>
+        <div class="mod-tags"><span class="mod-tag">PDF</span><span class="mod-tag">PPTX</span><span class="mod-tag">ALERTS</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#6FB8B2;">
+        <div class="mod-head"><div class="mod-num">10</div><div class="mod-count">4 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1"/><path d="M12 19v2"/></svg></div>
+        <h3>Voice</h3>
+        <p>TTS with 6 speakers, STT transcription, EN↔HI translation. Sarvam AI integration ready.</p>
+        <div class="mod-tags"><span class="mod-tag">TTS</span><span class="mod-tag">STT</span><span class="mod-tag">SARVAM</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E85A4F;">
+        <div class="mod-head"><div class="mod-num">11</div><div class="mod-count">5 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V5z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>Governance</h3>
+        <p>PII scanner (15+ patterns), data lineage DAG, Row-Level Security SQL rewriter, full audit log.</p>
+        <div class="mod-tags"><span class="mod-tag">PII</span><span class="mod-tag">LINEAGE</span><span class="mod-tag">RLS</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#A099D9;">
+        <div class="mod-head"><div class="mod-num">12</div><div class="mod-count">5 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><circle cx="12" cy="14" r="1.5"/></svg></div>
+        <h3>LLM Manager</h3>
+        <p>5-tier fallback (Groq → Gemini Pro → Flash → Ollama), complexity classifier, cost tracking, health tests.</p>
+        <div class="mod-tags"><span class="mod-tag">GROQ</span><span class="mod-tag">GEMINI</span><span class="mod-tag">OLLAMA</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#E5B15C;">
+        <div class="mod-head"><div class="mod-num">13</div><div class="mod-count">4 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
+        <h3>MCP Tools</h3>
+        <p>Model Context Protocol execution: calculator, file, SQL tools. Register custom tools, view history.</p>
+        <div class="mod-tags"><span class="mod-tag">MCP</span><span class="mod-tag">TOOLS</span><span class="mod-tag">CUSTOM</span></div>
+      </div>
+
+      <div class="mod-card" style="--accent:#8AB4D6;">
+        <div class="mod-head"><div class="mod-num">14</div><div class="mod-count">5 endpoints</div></div>
+        <div class="mod-icon"><svg viewBox="0 0 24 24"><path d="M2 12h4M18 12h4M12 2v4M12 18v4"/><circle cx="12" cy="12" r="5"/></svg></div>
+        <h3>Monitoring</h3>
+        <p>Component health, LangSmith + OTel tracing, LLM cost charts, Prometheus metrics with auto-refresh.</p>
+        <div class="mod-tags"><span class="mod-tag">PROMETHEUS</span><span class="mod-tag">LANGSMITH</span><span class="mod-tag">OTEL</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ ENDPOINTS BREAKDOWN ═══════════════ -->
+<section>
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 04 — API REGISTRY · 68 VERIFIED ROUTES</div>
+    <div class="section-head">
+      <h2>Every route counted.<br>Every route tested.</h2>
+    </div>
+    <div class="ep-grid">
+      <div class="ep-card" style="--accent:#E5B15C;"><div class="ep-name">Forecasting</div><div class="ep-count">6</div><div class="ep-routes">ARIMA · Prophet<br>XGBoost · LSTM · Ensemble</div></div>
+      <div class="ep-card" style="--accent:#6FB8B2;"><div class="ep-name">Customers</div><div class="ep-count">3</div><div class="ep-routes">RFM · Churn · Segments</div></div>
+      <div class="ep-card" style="--accent:#E85A4F;"><div class="ep-name">Anomaly</div><div class="ep-count">2</div><div class="ep-routes">Detect · History</div></div>
+      <div class="ep-card" style="--accent:#A099D9;"><div class="ep-name">Advanced</div><div class="ep-count">3</div><div class="ep-routes">Causal · What-If · Explain</div></div>
+      <div class="ep-card" style="--accent:#8AB4D6;"><div class="ep-name">Knowledge Graph</div><div class="ep-count">3</div><div class="ep-routes">Build · Query · Visualize</div></div>
+      <div class="ep-card" style="--accent:#6FB8B2;"><div class="ep-name">Voice</div><div class="ep-count">4</div><div class="ep-routes">Transcribe · Synth<br>Translate · Health</div></div>
+      <div class="ep-card" style="--accent:#E85A4F;"><div class="ep-name">Governance</div><div class="ep-count">5</div><div class="ep-routes">PII · Lineage · RLS · Audit</div></div>
+      <div class="ep-card" style="--accent:#A099D9;"><div class="ep-name">LLM Manager</div><div class="ep-count">5</div><div class="ep-routes">Chat · Costs · Test · Classify</div></div>
+      <div class="ep-card" style="--accent:#E5B15C;"><div class="ep-name">MCP Tools</div><div class="ep-count">4</div><div class="ep-routes">Execute · Register · History</div></div>
+      <div class="ep-card" style="--accent:#8AB4D6;"><div class="ep-name">Monitoring</div><div class="ep-count">5</div><div class="ep-routes">Health · Costs · Tracing · Metrics</div></div>
+      <div class="ep-card" style="--accent:#7FB08A;"><div class="ep-name">Reports Enhanced</div><div class="ep-count">5</div><div class="ep-routes">Generate · PPTX<br>Notify · Alert</div></div>
+      <div class="ep-card" style="--accent:#E85A4F;"><div class="ep-name">Core (Auth / DB / Docs)</div><div class="ep-count">23</div><div class="ep-routes">Register · Login · Analysis<br>Databases · Documents · Health</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ BENTO (LIVE DATA) ═══════════════ -->
+<section id="features" class="on-paper">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 05 — LIVE DATA SPECIMENS</div>
+    <div class="section-head">
+      <h2>Built for the questions dashboards can't answer.</h2>
+      <p>Dashboards show you last Tuesday. Lumina shows you what your data actually says — right now, from your live database.</p>
+    </div>
+    <div class="bento">
+      <div class="bento-item hero-card reveal" style="--accent:#8AB4D6">
+        <div>
+          <div class="b-head">
+            <span class="b-mark">01 · VOICE</span>
+            <span class="b-icon"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1"/><path d="M12 19v2"/></svg></span>
+          </div>
+          <div class="lang-display">
+            <div class="bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="cycle" id="langCycle"><span class="show">English</span></div>
+          </div>
+          <h4>Ask in your language</h4>
+          <p>English or Hindi, typed or spoken via Sarvam voice. TTS with 6 speakers, STT transcription, live translation.</p>
+        </div>
+      </div>
+
+      <div class="bento-item normal reveal" style="--accent:#E5B15C">
+        <div class="b-head"><span class="b-mark">02</span>
+          <span class="b-icon"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg></span>
+        </div>
+        <div>
+          <h4>5 forecast models</h4>
+          <p>ARIMA, Prophet, XGBoost, LSTM, Ensemble — each with confidence bands.</p>
+          <div class="b-extra">→ /api/forecast/* — 6 endpoints</div>
+        </div>
+      </div>
+
+      <div class="bento-item normal reveal" style="--accent:#6FB8B2">
+        <div class="b-head"><span class="b-mark">03</span>
+          <span class="b-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="4"/></svg></span>
+        </div>
+        <div>
+          <h4>RFM + Churn</h4>
+          <p>Automated customer segmentation from Champions to Lost with churn probability scoring.</p>
+          <div class="b-extra">→ /api/customer/rfm · /churn</div>
+        </div>
+      </div>
+
+      <div class="bento-item wide-card reveal" style="--accent:#6FB8B2">
+        <div class="b-head"><span class="b-mark">04 · LIVE DATA</span>
+          <span class="b-icon"><svg viewBox="0 0 24 24"><path d="M2 17c3-6 6-6 9 0s6 6 9 0"/></svg></span>
+        </div>
+        <div>
+          <h4>Sales by region — live from your DB</h4>
+          <p>Real <code style="color:var(--red);font-family:var(--mono);font-size:12px;">SELECT ... FROM sales GROUP BY region</code> query, refreshed each page load.</p>
+          <div class="live-chart-mini"><canvas id="bentoRegionChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="bento-item tall-card reveal" style="--accent:#E85A4F">
+        <div>
+          <div class="b-head"><span class="b-mark">05 · TOP PRODUCTS</span>
+            <span class="b-icon"><svg viewBox="0 0 24 24"><path d="M3 17l4-4 3 3 6-8 5 5"/></svg></span>
+          </div>
+          <div class="live-chart-wrap"><canvas id="bentoTopProductsChart"></canvas></div>
+          <span class="live-badge">LIVE from your DB</span>
+          <h4 style="margin-top:24px;">Top 5 products by revenue</h4>
+          <p>Live: <code style="color:var(--red);font-family:var(--mono);font-size:11px;">SELECT product, SUM(revenue)...</code></p>
+        </div>
+      </div>
+
+      <div class="bento-item normal reveal" style="--accent:#A099D9">
+        <div class="b-head"><span class="b-mark">06</span>
+          <span class="b-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="3" cy="6" r="2"/><circle cx="21" cy="6" r="2"/><circle cx="3" cy="18" r="2"/><circle cx="21" cy="18" r="2"/></svg></span>
+        </div>
+        <div>
+          <h4>Knowledge Graph</h4>
+          <p>750 triples · 7 entity types · path-finding · neighbor traversal.</p>
+          <div class="b-extra">→ /api/graph/* — 3 endpoints</div>
+        </div>
+      </div>
+
+      <div class="bento-item normal reveal" style="--accent:#7B8A9E">
+        <div class="b-head"><span class="b-mark">07</span>
+          <span class="b-icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        </div>
+        <div>
+          <h4>Governance built-in</h4>
+          <p>PII scanner · Row-Level Security · Data lineage · full audit log.</p>
+          <div class="b-extra">→ /api/governance/* — 5 endpoints</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reports Gallery -->
+    <div style="margin-top:120px;">
+      <div class="fig-label">FIG. 05A — REPORT FORMATS</div>
+      <div class="section-head" style="margin-bottom:40px;">
+        <h2>Five formats. One command.</h2>
+        <p>Same analysis, delivered exactly how each stakeholder needs it. Generated via <code style="color:var(--red);font-family:var(--mono);font-size:14px;">POST /api/reports/enhanced/generate</code>.</p>
+      </div>
+      <div class="reports-gallery">
+        <div class="report-card reveal"><div class="fmt-icon">PDF</div><div class="fmt-name">PDF Report</div><div class="fmt-desc">Print-ready</div></div>
+        <div class="report-card reveal"><div class="fmt-icon">PPT</div><div class="fmt-name">PowerPoint</div><div class="fmt-desc">Presentations</div></div>
+        <div class="report-card reveal"><div class="fmt-icon">HTML</div><div class="fmt-name">Web Report</div><div class="fmt-desc">Interactive</div></div>
+        <div class="report-card reveal"><div class="fmt-icon">{ }</div><div class="fmt-name">JSON / MD</div><div class="fmt-desc">API + Docs</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ COMPARISON ═══════════════ -->
+<section class="on-paper">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 06 — COMPARATIVE ANALYSIS</div>
+    <div class="section-head">
+      <h2>What we do that others don't.</h2>
+      <p>Traditional BI takes weeks. Chat AI can't touch your data. AutoML is siloed. Lumina does all of it — with real guardrails.</p>
+    </div>
+    <div class="compare-table">
+      <div class="compare-row header">
+        <div class="compare-cell">Capability</div>
+        <div class="compare-cell">Traditional BI</div>
+        <div class="compare-cell">Chat AI</div>
+        <div class="compare-cell">Lumina</div>
+      </div>
+      <div class="compare-row"><div class="compare-cell">Setup time</div><div class="compare-cell">Weeks</div><div class="compare-cell">Minutes</div><div class="compare-cell lumina">Seconds</div></div>
+      <div class="compare-row"><div class="compare-cell">Live database access</div><div class="compare-cell"><span class="compare-check">✓</span></div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>SQLAlchemy</div></div>
+      <div class="compare-row"><div class="compare-cell">5 forecasting models built-in</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>ARIMA+Prophet+XGB+LSTM</div></div>
+      <div class="compare-row"><div class="compare-cell">RFM + Churn prediction</div><div class="compare-cell">Manual</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>Auto-computed</div></div>
+      <div class="compare-row"><div class="compare-cell">Knowledge Graph (750 triples)</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>7 entity types</div></div>
+      <div class="compare-row"><div class="compare-cell">Causal inference + What-If</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>ATE + scenarios</div></div>
+      <div class="compare-row"><div class="compare-cell">Voice input</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>EN + HI · Sarvam</div></div>
+      <div class="compare-row"><div class="compare-cell">Report formats</div><div class="compare-cell">Limited</div><div class="compare-cell">Text only</div><div class="compare-cell lumina">5 (PDF/PPTX/HTML/JSON/MD)</div></div>
+      <div class="compare-row"><div class="compare-cell">SQL safety guardrails</div><div class="compare-cell">Manual</div><div class="compare-cell"><span class="compare-x">✗</span>Risk</div><div class="compare-cell lumina"><span class="compare-check">✓</span>sqlglot validator</div></div>
+      <div class="compare-row"><div class="compare-cell">LLM fallback chain</div><div class="compare-cell">N/A</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>Groq→Gemini→Ollama</div></div>
+      <div class="compare-row"><div class="compare-cell">Governance (PII/RLS/Audit)</div><div class="compare-cell">Add-on</div><div class="compare-cell"><span class="compare-x">✗</span></div><div class="compare-cell lumina"><span class="compare-check">✓</span>Built-in</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ SECURITY ═══════════════ -->
+<section id="security">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 07 — SECURITY & GOVERNANCE</div>
+    <div class="section-head">
+      <h2>Enterprise guardrails, from day one.</h2>
+      <p>JWT authentication, SQL safety validation, PII detection, Row-Level Security, and audit logging — built into every request.</p>
+    </div>
+    <div class="security-grid">
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        <h4>JWT Authentication</h4>
+        <p>Bcrypt-hashed passwords. Signed Bearer tokens on every request. 401 auto-redirect to login.</p>
+        <span class="sec-badge">ALL 68 ROUTES</span>
+      </div>
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V5l7-3z"/></svg></div>
+        <h4>SQL Safety Validator</h4>
+        <p>sqlglot parser blocks DROP, DELETE, TRUNCATE, INSERT, UPDATE, ALTER before execution.</p>
+        <span class="sec-badge">ZERO WRITE ACCESS</span>
+      </div>
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></div>
+        <h4>PII Scanner</h4>
+        <p>15+ pattern types: email, phone, SSN, credit card, Aadhaar, PAN. Configurable masking character.</p>
+        <span class="sec-badge">15+ PATTERNS</span>
+      </div>
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><path d="M9 3v18M3 9h18"/></svg></div>
+        <h4>Data Lineage</h4>
+        <p>Track every transformation from source → transform → output. DAG visualization with ancestor tracing.</p>
+        <span class="sec-badge">FULL DAG TRACE</span>
+      </div>
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg></div>
+        <h4>Row-Level Security</h4>
+        <p>Automatic SQL rewriting for region/tenant filtering. Multi-dialect support (SQLite, PostgreSQL, MySQL).</p>
+        <span class="sec-badge">MULTI-DIALECT</span>
+      </div>
+      <div class="security-card">
+        <div class="sec-icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+        <h4>Audit Log</h4>
+        <p>Every analysis, upload, and governance action logged with timestamp, user, event type. Exportable.</p>
+        <span class="sec-badge">FULL TRAIL</span>
+      </div>
+    </div>
+    <div class="compliance-strip">
+      <span class="compliance-badge">Read-only DB access</span>
+      <span class="compliance-badge">10K row LIMIT cap</span>
+      <span class="compliance-badge">Prometheus metrics</span>
+      <span class="compliance-badge">OpenTelemetry tracing</span>
+      <span class="compliance-badge">LangSmith LLM observability</span>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ INTEGRATIONS ═══════════════ -->
+<section class="on-paper" style="padding:80px 0;">
+  <div class="wrap">
+    <div class="fig-label">FIG. 08 — CONNECTED SYSTEMS</div>
+    <div class="integ-section-title">Live now — wired into backend</div>
+    <div class="integ-row">
+      <div class="integ-item live">SQLite</div>
+      <div class="integ-item live">PostgreSQL</div>
+      <div class="integ-item live">MySQL</div>
+      <div class="integ-item live">Groq LLM</div>
+      <div class="integ-item live">Gemini Pro/Flash</div>
+      <div class="integ-item live">Ollama (local)</div>
+      <div class="integ-item live">Chart.js 4.x</div>
+      <div class="integ-item live">Prometheus</div>
+      <div class="integ-item live">LangSmith</div>
+      <div class="integ-item live">OpenTelemetry</div>
+      <div class="integ-item live">Sarvam AI</div>
+      <div class="integ-item live">MCP Protocol</div>
+    </div>
+    <div class="integ-section-title">Roadmap</div>
+    <div class="integ-row">
+      <div class="integ-item roadmap">Snowflake</div>
+      <div class="integ-item roadmap">BigQuery</div>
+      <div class="integ-item roadmap">Slack Notify</div>
+      <div class="integ-item roadmap">Neo4j Graph</div>
+      <div class="integ-item roadmap">WhatsApp</div>
+      <div class="integ-item roadmap">Email SMTP</div>
+      <div class="integ-item roadmap">Redis Cache</div>
+      <div class="integ-item roadmap">S3 Storage</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ PRICING ═══════════════ -->
+<section id="pricing" class="on-paper">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 09 — SCALE OF SERVICE</div>
+    <div class="section-head">
+      <h2>Three tiers. All 14 modules.</h2>
+    </div>
+    <div class="pricing-toggle">
+      <span id="labelMonthly" class="on">Monthly</span>
+      <button class="p-switch" id="billingSwitch" role="switch" aria-checked="false"></button>
+      <span id="labelAnnual">Annual</span>
+      <span class="save-chip" id="saveChip">Save ~17%</span>
+    </div>
+    <div class="pricing-grid">
+      <div class="price-card reveal">
+        <div class="plan">Team</div>
+        <div class="amount-row"><span class="amount" data-monthly="$49" data-annual="$41">$49</span><span class="per">per seat / month</span></div>
+        <ul>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Up to 10 seats</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>3 connected data sources</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>All 6 agents + 14 modules</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Standard support</li>
+        </ul>
+        <a href="../index.html" class="pbtn">Start free trial</a>
+      </div>
+      <div class="price-card feat reveal">
+        <div class="ribbon">Most chosen</div>
+        <div class="plan">Business</div>
+        <div class="amount-row"><span class="amount" data-monthly="$129" data-annual="$107">$129</span><span class="per">per seat / month</span></div>
+        <ul>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Unlimited seats</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Unlimited data sources</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Voice input (EN + HI)</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>All 5 report formats</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Governance + audit logs</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Priority support</li>
+        </ul>
+        <a href="../index.html" class="pbtn">Start free trial</a>
+      </div>
+      <div class="price-card reveal">
+        <div class="plan">Enterprise</div>
+        <div class="amount-row"><span class="amount" data-monthly="Custom" data-annual="Custom">Custom</span><span class="per">annual contract</span></div>
+        <ul>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>SSO & role-based access</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Full audit logs</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Dedicated deployment</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Custom MCP tools</li>
+          <li><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>SLA-backed support</li>
+        </ul>
+        <a href="../index.html" class="pbtn">Talk to sales</a>
+      </div>
+    </div>
+    <div class="demo-disclaimer">◇ DEMO PRICING · PORTFOLIO PROJECT — Actual product is free & open</div>
+  </div>
+</section>
+
+<!-- ═══════════════ FAQ ═══════════════ -->
+<section id="faq" class="on-paper">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 10 — SPECIFICATIONS, CONT.</div>
+    <div class="section-head"><h2>Questions, answered plainly.</h2></div>
+    <div class="faq-list" id="faqList">
+      <div class="faq-item open"><div class="faq-q"><span>Does Lumina write to my database?</span><span class="plus">+</span></div><div class="faq-a">No. The SQL agent runs read-only queries with sqlglot guards that block DROP, DELETE, TRUNCATE, INSERT, UPDATE, and ALTER before execution.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>Which forecasting models are supported?</span><span class="plus">+</span></div><div class="faq-a">Five production models: ARIMA (statistical), Prophet (Facebook), XGBoost (gradient boosting), LSTM (deep learning), and Ensemble (weighted average of all four). Each returns forecasts with confidence intervals and metrics.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>How does churn prediction work?</span><span class="plus">+</span></div><div class="faq-a">The churn agent computes recency, order frequency, average order value, and trend for each customer, then scores churn probability against a configurable threshold. Slide the threshold in the UI to see how many customers move between At-Risk and Retained.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>What is the Knowledge Graph?</span><span class="plus">+</span></div><div class="faq-a">750 RDF-style triples auto-built from your database — connecting customers, products, categories, segments, regions, companies, and industries. Query it with neighbor traversal or path finding to discover indirect relationships.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>What happens if an LLM provider goes down?</span><span class="plus">+</span></div><div class="faq-a">Lumina falls back across five tiers: Groq → Gemini Pro → Gemini Flash → Ollama (local). A single outage never blocks an answer. Configure your API keys in .env; missing keys skip that tier.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>Which languages are supported?</span><span class="plus">+</span></div><div class="faq-a">English and Hindi. Text input works out of the box. Voice input, TTS synthesis (6 speakers), STT transcription, and EN↔HI translation via Sarvam AI (set SARVAM_API_KEY in .env to activate).</div></div>
+      <div class="faq-item"><div class="faq-q"><span>How do PII scanning and RLS work?</span><span class="plus">+</span></div><div class="faq-a">The PII scanner detects 15+ pattern types (email, phone, SSN, credit card, Aadhaar, PAN) and auto-masks findings. RLS rewrites SQL queries at parse time to enforce region or tenant filtering — supports SQLite, PostgreSQL, and MySQL dialects.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>Which databases are supported?</span><span class="plus">+</span></div><div class="faq-a">SQLite (default demo with 1,000 sales rows), PostgreSQL, and MySQL via SQLAlchemy. Snowflake and BigQuery are on the roadmap.</div></div>
+      <div class="faq-item"><div class="faq-q"><span>How long does setup take?</span><span class="plus">+</span></div><div class="faq-a">Backend runs immediately with the included SQLite demo (13 tables, 1,000 sales, $21.36M). Point at your own database via .env and restart. First question ready in under 5 minutes.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ FINAL CTA ═══════════════ -->
+<section class="final-cta">
+  <div class="blueprint-grid"></div>
+  <div class="wrap">
+    <div class="fig-label">FIG. 11 — FINAL</div>
+    <h2>Stop building dashboards.<br>Start asking questions.</h2>
+    <div class="hero-ctas">
+      <a href="../index.html" class="btn-primary">Launch analyst engine →</a>
+      <a href="#demo" class="btn-secondary">Try live demo ▸</a>
+    </div>
+    <div class="cta-note">
+      <span>68 verified endpoints</span>
+      <span>14 specialized modules</span>
+      <span>6 core agents</span>
+      <span>Real SQLite data</span>
+      <span>Backend running on :8081</span>
+    </div>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <div class="titleblock">
+        <div>
+          <div class="nav-logo"><span class="mark">⌐</span> LUMINA</div>
+          <p style="color:var(--text-light-dim); font-size:14px; margin-top:16px; max-width:280px; line-height:1.6;">Your senior analyst, on tap. Six agents, fourteen modules, sixty-eight endpoints. All backed by real data.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#agents">Agents</a></li>
+            <li><a href="#modules">Modules</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#security">Security</a></li>
+            <li><a href="#pricing">Pricing</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <ul>
+            <li><a href="http://127.0.0.1:8081/docs" target="_blank">API Docs</a></li>
+            <li><a href="http://127.0.0.1:8081/health" target="_blank">/health</a></li>
+            <li><a href="http://127.0.0.1:8081/metrics" target="_blank">/metrics</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Connect</h4>
+          <ul>
+            <li><a href="../index.html">Launch app</a></li>
+            <li><a href="#demo">Live demo</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>DWG NO. LUMINA-002 — PHASE 2 REV</span>
+        <span>FastAPI :8081 · Vanilla JS · Chart.js 4.x · No frameworks</span>
+        <span>© 2026 LUMINA</span>
+      </div>
+    </div>
+  </footer>
+</section>
+
+<!-- ═══════════════ SCRIPT ═══════════════ -->
+<script>
+const API_BASE = "http://127.0.0.1:8081";
+const TEST_USER = "landing_visitor_" + Math.floor(Math.random() * 100000);
+const TEST_PASS = "DemoPass123!";
+let AUTH_TOKEN = null;
+
+async function ensureToken(){
+  if(AUTH_TOKEN) return AUTH_TOKEN;
+  try{
+    let res = await fetch(API_BASE + "/api/auth/register", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({username:TEST_USER, password:TEST_PASS})
+    });
+    let data = await res.json();
+    if(data.access_token){ AUTH_TOKEN = data.access_token; return AUTH_TOKEN; }
+    res = await fetch(API_BASE + "/api/auth/login", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({username:TEST_USER, password:TEST_PASS})
+    });
+    data = await res.json();
+    AUTH_TOKEN = data.access_token;
+    return AUTH_TOKEN;
+  }catch(e){ console.error("Auto-auth failed:", e); return null; }
+}
+
+async function apiPost(path, body){
+  const token = await ensureToken();
+  const res = await fetch(API_BASE + path, {
+    method:"POST",
+    headers:{"Content-Type":"application/json", "Authorization":"Bearer " + token},
+    body: JSON.stringify(body)
+  });
+  return res.json();
+}
+async function apiGet(path, needAuth){
+  const opts = {method:"GET"};
+  if(needAuth){
+    const token = await ensureToken();
+    opts.headers = {"Authorization":"Bearer " + token};
+  }
+  const res = await fetch(API_BASE + path, opts);
+  return res.json();
+}
+
+// NAV HEALTH
+async function pingHealth(){
+  const el = document.getElementById("navHealth");
+  const txt = document.getElementById("navHealthText");
+  try{
+    const data = await apiGet("/health", false);
+    if(data.status === "ok"){
+      el.classList.add("online"); el.classList.remove("offline");
+      txt.textContent = "BACKEND ONLINE";
+    } else {
+      el.classList.add("offline"); el.classList.remove("online");
+      txt.textContent = "BACKEND DEGRADED";
+    }
+  }catch{
+    el.classList.add("offline"); el.classList.remove("online");
+    txt.textContent = "BACKEND OFFLINE";
+  }
+}
+pingHealth();
+setInterval(pingHealth, 30000);
+
+// METRICS
+async function loadMetrics(){
+  try{
+    const salesResp = await apiPost("/api/databases/query", {sql:"SELECT COUNT(*) AS n FROM sales"});
+    if(salesResp.rows && salesResp.rows[0]){
+      document.getElementById("metricSales").innerHTML = Number(salesResp.rows[0].n).toLocaleString();
+    }
+    const revResp = await apiPost("/api/databases/query", {sql:"SELECT SUM(revenue) AS r FROM sales"});
+    if(revResp.rows && revResp.rows[0]){
+      const r = parseFloat(revResp.rows[0].r);
+      document.getElementById("metricRevenue").innerHTML = r >= 1000000 ? "$" + (r/1000000).toFixed(2) + "M" : "$" + r.toLocaleString();
+    }
+    const health = await apiGet("/health", false);
+    if(health.components){
+      const total = Object.keys(health.components).length;
+      const healthy = Object.values(health.components).filter(v => v === true).length;
+      document.getElementById("metricHealth").innerHTML = healthy + '<span class="unit">/' + total + '</span>';
+    }
+  }catch(e){ console.warn("Metrics load failed:", e); }
+}
+loadMetrics();
+
+// LIVE DEMO
+const demoText = document.getElementById("demoText");
+const chips = document.querySelectorAll(".demo-chip");
+const nodes = document.querySelectorAll(".agent-node");
+const result = document.getElementById("demoResult");
+const runBtn = document.getElementById("runDemoBtn");
+let currentQuery = "How many customers do we have?";
+let isRunning = false;
+
+chips.forEach(chip => {
+  chip.addEventListener("click", () => {
+    if(isRunning) return;
+    chips.forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    currentQuery = chip.dataset.q;
+    demoText.innerHTML = escapeHtml(currentQuery) + '<span class="cursor"></span>';
+    result.classList.remove("show");
+    nodes.forEach(n => { n.classList.remove("active"); n.querySelector(".status").textContent = "idle"; });
+  });
+});
+
+async function runLiveDemo(){
+  if(isRunning) return;
+  isRunning = true;
+  runBtn.disabled = true;
+  runBtn.textContent = "RUNNING...";
+  result.classList.remove("show");
+  nodes.forEach(n => { n.classList.remove("active"); n.querySelector(".status").textContent = "idle"; });
+  const seq = ["planner", "sql", "analytics", "viz", "report"];
+  seq.forEach((agent, i) => {
+    setTimeout(() => {
+      const node = document.querySelector(`.agent-node[data-agent="${agent}"]`);
+      if(node){ node.classList.add("active"); node.querySelector(".status").textContent = "working"; }
+    }, i * 400);
+  });
+  const start = performance.now();
+  try{
+    const data = await apiPost("/api/analysis", {
+      question: currentQuery,
+      session_id: "landing-demo-" + Date.now(),
+      parallel: false
+    });
+    const elapsed = ((performance.now() - start) / 1000).toFixed(1);
+    nodes.forEach(n => { n.classList.add("active"); n.querySelector(".status").textContent = "done"; });
+    let html = `<span class="stamp">✓ COMPLETED IN ${elapsed}s · REAL BACKEND RESPONSE</span>`;
+    html += `<div class="answer-title">${escapeHtml(currentQuery)}</div>`;
+    if(data.analysis) html += `<div class="answer-body">${escapeHtml(data.analysis)}</div>`;
+    if(data.sql) html += `<div class="sql-block">${escapeHtml(data.sql)}</div>`;
+    html += `<div class="demo-chart-wrap"><canvas id="demoChart"></canvas></div>`;
+    result.innerHTML = html;
+    result.classList.add("show");
+    if(data.charts && data.charts.length > 0){
+      setTimeout(() => renderDemoChart(data.charts[0]), 100);
+    }
+  }catch(e){
+    nodes.forEach(n => n.classList.remove("active"));
+    result.innerHTML = `<span class="stamp err">✗ REQUEST FAILED</span><div class="answer-body">Backend error: ${escapeHtml(e.message)}. Is backend running at ${API_BASE}?</div>`;
+    result.classList.add("show");
+  }
+  isRunning = false;
+  runBtn.disabled = false;
+  runBtn.textContent = "▶ RUN LIVE";
+}
+runBtn.addEventListener("click", runLiveDemo);
+
+function renderDemoChart(cfg){
+  const canvas = document.getElementById("demoChart");
+  if(!canvas || !cfg.labels || !cfg.datasets) return;
+  const palette = ["#E85A4F","#8AB4D6","#7FB08A","#E5B15C","#A099D9","#6FB8B2"];
+  const type = cfg.type || "bar";
+  const ds = cfg.datasets.map((d, i) => ({
+    ...d,
+    backgroundColor: type === "line" ? palette[i%palette.length] + "44" : palette,
+    borderColor: type === "line" ? palette[i%palette.length] : "#E85A4F",
+    borderWidth: 2, borderRadius: 4, tension: 0.4
+  }));
+  new Chart(canvas, {
+    type,
+    data: {labels: cfg.labels, datasets: ds},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {legend: {labels: {color: "#A8B8CC", font: {family: "Inter", size: 11}}}},
+      scales: (type==='pie'||type==='doughnut') ? {} : {
+        x: {ticks: {color: "#A8B8CC"}, grid: {color: "rgba(138,180,214,0.08)"}},
+        y: {ticks: {color: "#A8B8CC"}, grid: {color: "rgba(138,180,214,0.08)"}}
+      }
+    }
+  });
+}
+
+// AGENT ACCORDION
+const agentList = document.getElementById("agentDetailList");
+const spineFill = document.getElementById("spineFill");
+const spineDot = document.getElementById("spineDot");
+const previewIcon = document.getElementById("previewIcon");
+const previewTitle = document.getElementById("previewTitle");
+const previewTag = document.getElementById("previewTag");
+const previewDesc = document.getElementById("previewDesc");
+const previewCaps = document.getElementById("previewCaps");
+
+function syncSpine(item){
+  if(!spineFill || !item) return;
+  const listRect = agentList.getBoundingClientRect();
+  const itemRect = item.querySelector(".idx").getBoundingClientRect();
+  const centerY = (itemRect.top - listRect.top) + itemRect.height/2;
+  spineFill.style.height = centerY + "px";
+  spineDot.style.transform = `translate(-4px, ${centerY - 4}px)`;
+}
+function updatePreview(item){
+  const icon = item.querySelector(".agent-icon svg");
+  const title = item.querySelector("h3")?.textContent || "";
+  const tag = item.querySelector(".tag")?.textContent || "";
+  const desc = item.querySelector(".desc")?.textContent || "";
+  const caps = (item.dataset.caps || "").split("|").filter(Boolean);
+  const accent = item.style.getPropertyValue("--accent") || "#E85A4F";
+  document.getElementById("agentPreview").style.setProperty("--accent", accent);
+  previewIcon.innerHTML = icon ? icon.outerHTML : "";
+  previewTitle.textContent = title;
+  previewTag.textContent = tag;
+  previewDesc.textContent = desc;
+  previewCaps.innerHTML = caps.map(c => `<div class="c-line">${escapeHtml(c)}</div>`).join("");
+}
+document.querySelectorAll(".agent-detail").forEach(item => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".agent-detail").forEach(i => i.classList.remove("open"));
+    item.classList.add("open");
+    syncSpine(item);
+    updatePreview(item);
+  });
+});
+window.addEventListener("load", () => {
+  const open = document.querySelector(".agent-detail.open");
+  if(open){ syncSpine(open); updatePreview(open); }
+});
+window.addEventListener("resize", () => {
+  const open = document.querySelector(".agent-detail.open");
+  if(open) syncSpine(open);
+});
+
+// BENTO CHARTS
+async function loadBentoCharts(){
+  try{
+    const regionData = await apiPost("/api/databases/query", {
+      sql: "SELECT r.name AS region, SUM(s.revenue) AS revenue FROM sales s JOIN regions r ON s.region_id = r.id GROUP BY r.name ORDER BY revenue DESC"
+    });
+    if(regionData.rows && regionData.rows.length){
+      const canvas = document.getElementById("bentoRegionChart");
+      if(canvas){
+        new Chart(canvas, {
+          type: "bar",
+          data: {
+            labels: regionData.rows.map(r => r.region),
+            datasets: [{
+              data: regionData.rows.map(r => r.revenue),
+              backgroundColor: ["#E85A4F","#8AB4D6","#7FB08A","#E5B15C","#A099D9"],
+              borderRadius: 4
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => "$" + c.parsed.y.toLocaleString()}}},
+            scales: {
+              x: {ticks: {color: "#4A5A70", font: {size: 10}}, grid: {display: false}},
+              y: {ticks: {color: "#4A5A70", font: {size: 10}, callback: v => "$" + (v/1000000).toFixed(1) + "M"}, grid: {color: "rgba(14,32,56,0.05)"}}
+            }
+          }
+        });
+      }
+    }
+    const prodData = await apiPost("/api/databases/query", {
+      sql: "SELECT p.name AS product, SUM(s.revenue) AS revenue FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.name ORDER BY revenue DESC LIMIT 5"
+    });
+    if(prodData.rows && prodData.rows.length){
+      const canvas = document.getElementById("bentoTopProductsChart");
+      if(canvas){
+        new Chart(canvas, {
+          type: "bar",
+          data: {
+            labels: prodData.rows.map(r => r.product.length > 12 ? r.product.slice(0,10)+"…" : r.product),
+            datasets: [{
+              data: prodData.rows.map(r => r.revenue),
+              backgroundColor: "#E85A4F",
+              borderRadius: 3
+            }]
+          },
+          options: {
+            indexAxis: "y", responsive: true, maintainAspectRatio: false,
+            plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => "$" + c.parsed.x.toLocaleString()}}},
+            scales: {
+              x: {ticks: {color: "#4A5A70", font: {size: 9}, callback: v => "$" + (v/1000).toFixed(0) + "K"}, grid: {color: "rgba(14,32,56,0.05)"}},
+              y: {ticks: {color: "#4A5A70", font: {size: 10}}, grid: {display: false}}
+            }
+          }
+        });
+      }
+    }
+  }catch(e){ console.error("Bento charts failed:", e); }
+}
+setTimeout(loadBentoCharts, 500);
+
+// LANG CYCLER
+const langs = ["English", "हिंदी"];
+const langEl = document.getElementById("langCycle");
+if(langEl){
+  let li = 0;
+  setInterval(() => {
+    li = (li + 1) % langs.length;
+    const span = document.createElement("span");
+    span.textContent = langs[li];
+    langEl.appendChild(span);
+    requestAnimationFrame(() => span.classList.add("show"));
+    const old = langEl.firstElementChild;
+    if(old && old !== span){
+      old.classList.remove("show");
+      setTimeout(() => old.remove(), 400);
+    }
+  }, 2500);
+}
+
+// FAQ
+document.querySelectorAll(".faq-item").forEach(item => {
+  item.addEventListener("click", () => {
+    const isOpen = item.classList.contains("open");
+    document.querySelectorAll(".faq-item").forEach(i => i.classList.remove("open"));
+    if(!isOpen) item.classList.add("open");
+  });
+});
+
+// PRICING TOGGLE
+const billingSwitch = document.getElementById("billingSwitch");
+const saveChip = document.getElementById("saveChip");
+const labelMonthly = document.getElementById("labelMonthly");
+const labelAnnual = document.getElementById("labelAnnual");
+const amountEls = document.querySelectorAll(".price-card .amount");
+if(billingSwitch){
+  billingSwitch.addEventListener("click", () => {
+    const annual = !billingSwitch.classList.contains("on");
+    billingSwitch.classList.toggle("on", annual);
+    saveChip.classList.toggle("show", annual);
+    labelMonthly.classList.toggle("on", !annual);
+    labelAnnual.classList.toggle("on", annual);
+    amountEls.forEach(el => {
+      el.style.opacity = 0;
+      setTimeout(() => {
+        el.textContent = annual ? el.dataset.annual : el.dataset.monthly;
+        el.style.opacity = 1;
+      }, 150);
+    });
+  });
+}
+
+// REVEALS
+document.querySelectorAll(".section-head, .metric, .report-card, .security-card, .price-card, .mod-card, .ep-card").forEach(el => el.classList.add("reveal"));
+const revealObs = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if(entry.isIntersecting){
+      entry.target.classList.add("in");
+      revealObs.unobserve(entry.target);
+    }
+  });
+}, {threshold: 0.12});
+document.querySelectorAll(".reveal").forEach((el, i) => {
+  el.style.transitionDelay = (i % 4) * 0.07 + "s";
+  revealObs.observe(el);
+});
+
+// NAV SCROLLSPY
+const navLinks = document.querySelectorAll(".nav-links a");
+const navSections = Array.from(navLinks).map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+const navObs = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    const id = "#" + entry.target.id;
+    const link = document.querySelector(`.nav-links a[href="${id}"]`);
+    if(!link) return;
+    if(entry.isIntersecting) navLinks.forEach(l => l.classList.toggle("current", l === link));
+  });
+}, {rootMargin: "-40% 0px -50% 0px"});
+navSections.forEach(sec => navObs.observe(sec));
+
+function escapeHtml(s){
+  if(!s) return "";
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+</script>
+
+</body>
+</html>
+
+

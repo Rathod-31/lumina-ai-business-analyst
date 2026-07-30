@@ -1,0 +1,2007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LUMINA — Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="../shared/app.js" defer></script>
+
+<style>
+/* ================================================================
+   ANALYTICS · PRODUCTION FINAL · 7 CHART TYPES · MoM BADGES
+   ================================================================ */
+.page { max-width: 1440px; }
+
+/* ── KPI Cards ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--s-4);
+}
+.kpi {
+  background: var(--navy-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: var(--s-5) var(--s-6);
+  position: relative;
+  overflow: hidden;
+  transition: all var(--dur-med) var(--ease-out);
+  min-height: 140px;
+}
+.kpi::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--red), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-med);
+}
+.kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at top right, rgba(232,90,79,0.06), transparent 60%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-med);
+}
+.kpi:hover {
+  border-color: var(--border-red);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg), 0 0 32px rgba(232,90,79,0.12);
+}
+.kpi:hover::before, .kpi:hover::after { opacity: 1; }
+.kpi.blue::before  { background: linear-gradient(90deg, transparent, var(--blue), transparent); }
+.kpi.blue::after   { background: radial-gradient(circle at top right, rgba(138,180,214,0.08), transparent 60%); }
+.kpi.blue:hover    { border-color: var(--blue); box-shadow: var(--shadow-lg), 0 0 32px rgba(138,180,214,0.18); }
+.kpi.teal::before  { background: linear-gradient(90deg, transparent, var(--teal), transparent); }
+.kpi.teal::after   { background: radial-gradient(circle at top right, rgba(111,184,178,0.08), transparent 60%); }
+.kpi.teal:hover    { border-color: var(--teal); box-shadow: var(--shadow-lg), 0 0 32px rgba(111,184,178,0.18); }
+.kpi.amber::before { background: linear-gradient(90deg, transparent, var(--amber), transparent); }
+.kpi.amber::after  { background: radial-gradient(circle at top right, rgba(229,177,92,0.08), transparent 60%); }
+.kpi.amber:hover   { border-color: var(--amber); box-shadow: var(--shadow-lg), 0 0 32px rgba(229,177,92,0.18); }
+
+.kpi-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: var(--s-3);
+  display: flex; align-items: center; gap: var(--s-2);
+}
+.kpi-icon {
+  width: 26px; height: 26px;
+  border-radius: var(--r-sm);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px;
+  transition: transform var(--dur-med) var(--ease-back);
+}
+.kpi:hover .kpi-icon { transform: scale(1.15) rotate(-5deg); }
+.kpi-icon.red   { background: linear-gradient(135deg, var(--red-dim), rgba(232,90,79,0.05));   color: var(--red);   box-shadow: 0 0 12px rgba(232,90,79,0.2); }
+.kpi-icon.blue  { background: linear-gradient(135deg, var(--blue-dim), rgba(138,180,214,0.05)); color: var(--blue);  box-shadow: 0 0 12px rgba(138,180,214,0.2); }
+.kpi-icon.teal  { background: linear-gradient(135deg, var(--teal-dim), rgba(111,184,178,0.05)); color: var(--teal);  box-shadow: 0 0 12px rgba(111,184,178,0.2); }
+.kpi-icon.amber { background: linear-gradient(135deg, var(--amber-dim), rgba(229,177,92,0.05)); color: var(--amber); box-shadow: 0 0 12px rgba(229,177,92,0.2); }
+
+.kpi-value {
+  font-family: var(--f-mono);
+  font-size: var(--fs-3xl);
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin-bottom: var(--s-2);
+  position: relative;
+  z-index: 1;
+}
+.kpi-value.loading {
+  background: linear-gradient(90deg, var(--navy-light) 25%, var(--navy-elev) 50%, var(--navy-light) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  color: transparent !important;
+  border-radius: var(--r-xs);
+  display: inline-block;
+  min-width: 140px;
+  height: 34px;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.kpi-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-xs);
+  font-family: var(--f-mono);
+  color: var(--ink-muted);
+  position: relative;
+  z-index: 1;
+}
+.kpi-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-full);
+  font-size: 10px;
+  font-weight: 700;
+}
+.kpi-delta.up   { background: var(--green-dim); color: var(--green); }
+.kpi-delta.down { background: var(--red-dim);   color: var(--red); }
+.kpi-delta.flat { background: var(--navy-deep); color: var(--ink-muted); }
+.kpi-delta.loading {
+  background: var(--navy-deep);
+  color: var(--ink-faint);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+.kpi-sparkline {
+  position: absolute;
+  bottom: 12px;
+  right: 16px;
+  width: 90px;
+  height: 34px;
+  opacity: 0.5;
+  transition: opacity var(--dur-med);
+  pointer-events: none;
+}
+.kpi:hover .kpi-sparkline { opacity: 0.9; }
+
+/* ── Grids ── */
+.grid-2    { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-5); }
+.grid-main { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-5); }
+.grid-3    { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-5); }
+
+/* ── Cards ── */
+.card {
+  background: var(--navy-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: border-color var(--dur-med), box-shadow var(--dur-med), transform var(--dur-med);
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(138,180,214,0.2), transparent);
+  z-index: 1;
+}
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: var(--s-3);
+}
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--f-display);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+}
+.card-title > i {
+  color: var(--red);
+  font-size: 13px;
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px rgba(232,90,79,0.4));
+}
+.card-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-subtitle {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-weight: 400;
+  font-family: var(--f-mono);
+  margin-left: 4px;
+}
+
+.card-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.icon-btn {
+  width: 28px; height: 28px;
+  border: 1px solid var(--border);
+  background: transparent;
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px;
+  transition: all var(--dur-fast);
+}
+.icon-btn:hover {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-dim);
+  box-shadow: 0 0 12px rgba(232,90,79,0.25);
+}
+
+/* ── Chart Body ── */
+.chart-body {
+  position: relative;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  min-height: 320px;
+}
+.chart-body.compact { min-height: 280px; }
+.chart-body.tall    { min-height: 380px; }
+.chart-body canvas  { width: 100% !important; height: 100% !important; max-height: 320px; }
+.chart-body.compact canvas { max-height: 280px; }
+.chart-body.tall canvas    { max-height: 380px; }
+
+.chart-overlay {
+  position: absolute;
+  inset: var(--s-4) var(--s-5) var(--s-5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--navy-mid), var(--navy-elev));
+  z-index: 2;
+  border-radius: var(--r-sm);
+  transition: opacity var(--dur-med);
+}
+.chart-overlay.hidden { display: none; }
+
+.skel-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  width: 85%;
+  height: 75%;
+}
+.skel-bar {
+  flex: 1;
+  background: linear-gradient(180deg, rgba(232,90,79,0.15), rgba(232,90,79,0.03));
+  border-radius: 4px 4px 0 0;
+  animation: skelPulse 1.4s ease-in-out infinite;
+  border-top: 1px solid rgba(232,90,79,0.3);
+}
+@keyframes skelPulse {
+  0%, 100% { opacity: 0.4; transform: scaleY(0.92); }
+  50%      { opacity: 0.85; transform: scaleY(1); }
+}
+
+.err-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-6);
+  color: var(--red);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.err-inline i.big { font-size: 26px; opacity: 0.8; margin-bottom: 4px; }
+.err-retry {
+  margin-top: var(--s-2);
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid var(--border-red);
+  border-radius: var(--r-sm);
+  color: var(--red);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: all var(--dur-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.err-retry:hover { background: var(--red-dim); box-shadow: 0 0 12px rgba(232,90,79,0.2); }
+
+/* ── Top List (horizontal bars) ── */
+.top-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+}
+.top-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 4px 0;
+  transition: transform var(--dur-fast);
+}
+.top-item:hover { transform: translateX(2px); }
+.top-rank {
+  font-family: var(--f-mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-weight: 700;
+  width: 22px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.top-body { flex: 1; min-width: 0; }
+.top-label {
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 5px;
+}
+.top-bar-bg {
+  height: 6px;
+  background: var(--navy-deep);
+  border-radius: var(--r-full);
+  overflow: hidden;
+  position: relative;
+}
+.top-bar-fill {
+  height: 100%;
+  border-radius: var(--r-full);
+  transition: width 1.2s var(--ease-out);
+  width: 0;
+  position: relative;
+  box-shadow: 0 0 8px rgba(232,90,79,0.4);
+}
+.top-bar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+  animation: barShine 2s ease-in-out infinite;
+}
+@keyframes barShine {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.top-val {
+  font-family: var(--f-mono);
+  font-size: var(--fs-xs);
+  color: var(--ink);
+  min-width: 78px;
+  text-align: right;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+/* ── Workbench ── */
+.workbench {
+  background: var(--navy-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  position: relative;
+}
+.workbench::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--red), var(--amber), var(--teal), var(--blue), var(--purple));
+  opacity: 0.7;
+}
+.wb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-5);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.wb-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.wb-icon {
+  width: 40px; height: 40px;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--red-dim), rgba(232,90,79,0.05));
+  border: 1px solid var(--border-red);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--red);
+  font-size: 16px;
+  flex-shrink: 0;
+  box-shadow: 0 0 20px rgba(232,90,79,0.2);
+}
+.wb-title { font-family: var(--f-display); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+.wb-subtitle { font-size: var(--fs-xs); color: var(--ink-muted); margin-top: 3px; }
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--border-subtle);
+  align-items: center;
+  background: rgba(10,24,40,0.4);
+}
+.chip-label {
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.chip {
+  padding: 6px 14px;
+  background: var(--navy-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: all var(--dur-fast);
+  white-space: nowrap;
+  font-family: var(--f-body);
+  font-weight: 500;
+}
+.chip:hover {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-dim);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(232,90,79,0.15);
+}
+
+.wb-input-wrap { padding: var(--s-5); }
+.wb-input-row {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-end;
+}
+.wb-textarea {
+  flex: 1;
+  min-height: 60px;
+  max-height: 180px;
+  background: var(--navy-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: var(--fs-md);
+  padding: var(--s-3) var(--s-4);
+  resize: none;
+  outline: none;
+  transition: all var(--dur-fast);
+  line-height: 1.6;
+}
+.wb-textarea:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-dim), 0 0 20px rgba(232,90,79,0.1);
+}
+.wb-textarea::placeholder { color: var(--ink-faint); }
+
+.wb-send {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-red);
+  background: linear-gradient(135deg, var(--red), var(--red-hover));
+  color: var(--white);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  transition: all var(--dur-fast);
+  box-shadow: 0 4px 16px rgba(232,90,79,0.25);
+}
+.wb-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px rgba(232,90,79,0.4);
+}
+.wb-send:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+
+.wb-hint {
+  padding: 0 var(--s-5) var(--s-4);
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  display: flex;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.wb-hint kbd {
+  padding: 2px 6px;
+  background: var(--navy-deep);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--f-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin: 0 2px;
+}
+
+.wb-result {
+  border-top: 1px solid var(--border-subtle);
+  display: none;
+  flex-direction: column;
+  animation: fadeInUp 0.4s var(--ease-out);
+}
+.wb-result.show { display: flex; }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.wb-result-header {
+  padding: var(--s-4) var(--s-5);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, rgba(232,90,79,0.05), transparent);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.badge.route  { background: var(--blue-dim);  color: var(--blue);  border: 1px solid rgba(138,180,214,0.25); }
+.badge.rows   { background: var(--navy-mid);  color: var(--ink-muted); border: 1px solid var(--border); font-family: var(--f-mono); }
+.badge.time   { background: var(--teal-dim);  color: var(--teal);  border: 1px solid rgba(111,184,178,0.25); font-family: var(--f-mono); }
+.badge.err    { background: var(--red-dim);   color: var(--red);   border: 1px solid var(--border-red); }
+
+.wb-question-echo {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--ink-faint);
+  font-style: italic;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analysis-box {
+  padding: var(--s-5);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  background: var(--navy-deep);
+}
+.analysis-icon {
+  width: 32px; height: 32px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(135deg, var(--red-dim), rgba(232,90,79,0.05));
+  border: 1px solid var(--border-red);
+  color: var(--red);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.analysis-text {
+  flex: 1;
+  font-size: var(--fs-md);
+  color: var(--ink-soft);
+  line-height: 1.75;
+}
+
+.result-body {
+  padding: var(--s-5);
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: var(--s-5);
+  align-items: start;
+}
+.result-body.no-table { grid-template-columns: 1fr; }
+.result-chart-panel {
+  background: var(--navy-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s-4);
+  position: relative;
+  min-height: 360px;
+}
+.result-chart-panel canvas { max-height: 360px; }
+
+.result-table-panel {
+  background: var(--navy-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  max-height: 392px;
+  display: flex;
+  flex-direction: column;
+}
+.result-table-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--navy-mid);
+  flex-shrink: 0;
+}
+.result-table-scroll { overflow: auto; flex: 1; }
+table.dt {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+table.dt th {
+  padding: 10px 14px;
+  background: var(--navy-elev);
+  color: var(--ink-muted);
+  font-weight: 600;
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+table.dt th.num { text-align: right; }
+table.dt td {
+  padding: 9px 14px;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--f-mono);
+  font-size: var(--fs-xs);
+}
+table.dt td.text {
+  font-family: var(--f-body);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+table.dt td.num { text-align: right; color: var(--ink); font-weight: 500; }
+table.dt tbody tr { transition: background var(--dur-fast); }
+table.dt tbody tr:hover td { background: var(--navy-mid); }
+table.dt tbody tr:last-child td { border-bottom: none; }
+
+.sql-section {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--navy-deep);
+}
+.sql-section-header {
+  padding: var(--s-3) var(--s-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--dur-fast);
+}
+.sql-section-header:hover { background: var(--navy-mid); }
+.sql-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sql-section-title i.chev { transition: transform var(--dur-med); }
+.sql-section.collapsed .sql-section-title i.chev { transform: rotate(-90deg); }
+.sql-code-wrap {
+  padding: 0 var(--s-5) var(--s-4);
+  max-height: 300px;
+  overflow: auto;
+}
+.sql-section.collapsed .sql-code-wrap { display: none; }
+.sql-pre {
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  background: var(--navy);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-family: var(--f-mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sk { color: #8AB4D6; font-weight: 600; }
+.sf { color: #E5B15C; }
+.ss { color: #7FB08A; }
+.sn { color: #6FB8B2; }
+.sql-actions {
+  padding: var(--s-3) var(--s-5) var(--s-5);
+  display: flex;
+  gap: var(--s-2);
+}
+.sql-section.collapsed .sql-actions { display: none; }
+.mini-btn {
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all var(--dur-fast);
+  font-family: var(--f-body);
+}
+.mini-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-dim); }
+
+.spin {
+  display: inline-block;
+  width: 22px; height: 22px;
+  border: 2px solid rgba(232,90,79,0.15);
+  border-top-color: var(--red);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+.spin.sm { width: 14px; height: 14px; border-width: 2px; }
+.spin.white { border-color: rgba(255,255,255,0.25); border-top-color: white; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 1200px) {
+  .grid-main   { grid-template-columns: 1fr; }
+  .result-body { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .grid-2   { grid-template-columns: 1fr; }
+  .grid-3   { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+}
+
+.gap-6 { margin-top: var(--s-6); }
+</style>
+</head>
+
+<body data-require-auth="true" data-page="analytics">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- HEADER -->
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1 class="page-title">Analytics</h1>
+          <div class="page-subtitle">FIG. 05 — LIVE BUSINESS INTELLIGENCE · Real-time from 1,000 sales · 5 regions · 20 products</div>
+        </div>
+        <div class="page-header-actions">
+          <div class="status-pill" id="backend-status">
+            <span class="status-dot"></span>
+            <span id="backend-status-text">Loading...</span>
+          </div>
+          <button class="btn btn-ghost btn-icon" id="btn-refresh-all" title="Refresh all (R)">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+          <button class="btn btn-primary" onclick="location.href='chat.html'">
+            <i class="fa-solid fa-comment-dots"></i> Ask AI
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI ROW -->
+      <div class="section-header">
+        <div class="section-header-title">
+          <span class="section-label">Key metrics</span>
+          <span class="fig-callout">FIG. 05.A</span>
+        </div>
+        <span id="kpi-updated" style="font-size:11px;color:var(--ink-faint);font-family:var(--f-mono)"></span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label"><span class="kpi-icon red"><i class="fa-solid fa-dollar-sign"></i></span> Total Revenue</div>
+          <div class="kpi-value loading" id="kpi-revenue">&nbsp;</div>
+          <div class="kpi-footer">
+            <span class="kpi-delta loading" id="delta-revenue">…</span>
+            <span id="kpi-revenue-sub">vs last month</span>
+          </div>
+          <canvas class="kpi-sparkline" id="spark-revenue"></canvas>
+        </div>
+        <div class="kpi blue">
+          <div class="kpi-label"><span class="kpi-icon blue"><i class="fa-solid fa-receipt"></i></span> Total Orders</div>
+          <div class="kpi-value loading" id="kpi-orders">&nbsp;</div>
+          <div class="kpi-footer">
+            <span class="kpi-delta loading" id="delta-orders">…</span>
+            <span id="kpi-orders-sub">vs last month</span>
+          </div>
+          <canvas class="kpi-sparkline" id="spark-orders"></canvas>
+        </div>
+        <div class="kpi teal">
+          <div class="kpi-label"><span class="kpi-icon teal"><i class="fa-solid fa-chart-simple"></i></span> Avg Order Value</div>
+          <div class="kpi-value loading" id="kpi-aov">&nbsp;</div>
+          <div class="kpi-footer">
+            <span class="kpi-delta loading" id="delta-aov">…</span>
+            <span id="kpi-aov-sub">vs last month</span>
+          </div>
+          <canvas class="kpi-sparkline" id="spark-aov"></canvas>
+        </div>
+        <div class="kpi amber">
+          <div class="kpi-label"><span class="kpi-icon amber"><i class="fa-solid fa-users"></i></span> Active Customers</div>
+          <div class="kpi-value loading" id="kpi-customers">&nbsp;</div>
+          <div class="kpi-footer">
+            <span class="kpi-delta loading" id="delta-customers">…</span>
+            <span id="kpi-customers-sub">unique buyers</span>
+          </div>
+          <canvas class="kpi-sparkline" id="spark-customers"></canvas>
+        </div>
+      </div>
+
+      <!-- ROW 1: Trend (area line) full width - HERO CHART -->
+      <div class="section-header gap-6">
+        <div class="section-header-title">
+          <span class="section-label">Revenue trend</span>
+          <span class="fig-callout">FIG. 05.B</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <i class="fa-solid fa-chart-area"></i>
+            <span class="card-title-text">Monthly Revenue Trend</span>
+            <span class="card-subtitle">— 25-month history · Area chart</span>
+          </div>
+          <div class="card-actions">
+            <button class="icon-btn" data-download="c-trend" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+            <button class="icon-btn" data-retry="trend" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+          </div>
+        </div>
+        <div class="chart-body tall">
+          <div class="chart-overlay" id="ov-c-trend"><div class="spin"></div></div>
+          <canvas id="c-trend"></canvas>
+        </div>
+      </div>
+
+      <!-- ROW 2: Region bar (2/3) + Region donut (1/3) -->
+      <div class="section-header gap-6">
+        <div class="section-header-title">
+          <span class="section-label">Regional distribution</span>
+          <span class="fig-callout">FIG. 05.C</span>
+        </div>
+      </div>
+
+      <div class="grid-main">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-earth-asia"></i>
+              <span class="card-title-text">Regional Performance</span>
+              <span class="card-subtitle">— Vertical bar</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-download="c-region-bar" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+              <button class="icon-btn" data-retry="region" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-overlay" id="ov-c-region-bar">
+              <div class="skel-bars">
+                <div class="skel-bar" style="height:60%"></div>
+                <div class="skel-bar" style="height:85%;animation-delay:.1s"></div>
+                <div class="skel-bar" style="height:45%;animation-delay:.2s"></div>
+                <div class="skel-bar" style="height:70%;animation-delay:.3s"></div>
+                <div class="skel-bar" style="height:35%;animation-delay:.4s"></div>
+              </div>
+            </div>
+            <canvas id="c-region-bar"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-chart-pie"></i>
+              <span class="card-title-text">Region Share</span>
+              <span class="card-subtitle">— Donut</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-download="c-region-donut" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+            </div>
+          </div>
+          <div class="chart-body compact">
+            <div class="chart-overlay" id="ov-c-region-donut"><div class="spin"></div></div>
+            <canvas id="c-region-donut"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROW 3: Category RADAR + Segment POLAR AREA -->
+      <div class="grid-2 gap-6">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-radar"></i>
+              <span class="card-title-text">Category Performance</span>
+              <span class="card-subtitle">— Radar chart</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-download="c-category" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+              <button class="icon-btn" data-retry="category" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-overlay" id="ov-c-category"><div class="spin"></div></div>
+            <canvas id="c-category"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-compass"></i>
+              <span class="card-title-text">Customer Segments</span>
+              <span class="card-subtitle">— Polar area</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-download="c-segment" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+              <button class="icon-btn" data-retry="segment" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-overlay" id="ov-c-segment"><div class="spin"></div></div>
+            <canvas id="c-segment"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROW 4: Top Products (custom horizontal bar) + Company mixed -->
+      <div class="grid-2 gap-6">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-trophy"></i>
+              <span class="card-title-text">Top 10 Products</span>
+              <span class="card-subtitle">— Ranked list · by revenue</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-retry="products" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+          </div>
+          <div class="chart-body" id="top-products-body" style="padding:0;min-height:440px">
+            <div class="chart-overlay" id="ov-top-products"><div class="spin"></div></div>
+            <div id="top-products-list" class="top-list" style="display:none"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <i class="fa-solid fa-building"></i>
+              <span class="card-title-text">Revenue by Company</span>
+              <span class="card-subtitle">— Horizontal bar</span>
+            </div>
+            <div class="card-actions">
+              <button class="icon-btn" data-download="c-company" title="Export PNG"><i class="fa-solid fa-image"></i></button>
+              <button class="icon-btn" data-retry="company" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-overlay" id="ov-c-company"><div class="spin"></div></div>
+            <canvas id="c-company"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- WORKBENCH -->
+      <div class="section-header gap-6">
+        <div class="section-header-title">
+          <span class="section-label">Analysis Workbench</span>
+          <span class="fig-callout">FIG. 05.D</span>
+        </div>
+      </div>
+
+      <div class="workbench">
+        <div class="wb-header">
+          <div class="wb-header-left">
+            <div class="wb-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+            <div>
+              <div class="wb-title">Ask Lumina AI</div>
+              <div class="wb-subtitle">Question → SQL → Data → Chart → Analysis, all in one place</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <span class="chip-label"><i class="fa-solid fa-lightbulb" style="color:var(--amber)"></i> Try</span>
+          <button class="chip" data-q="SELECT r.name, SUM(s.revenue) as revenue FROM sales s JOIN regions r ON s.region_id = r.id GROUP BY r.name ORDER BY revenue DESC">Revenue by region</button>
+          <button class="chip" data-q="SELECT c.name, SUM(s.revenue) as revenue FROM sales s JOIN customers c ON s.customer_id = c.id GROUP BY c.name ORDER BY revenue DESC LIMIT 10">Top 10 customers</button>
+          <button class="chip" data-q="SELECT p.category, AVG(p.unit_price) as avg_price FROM products p GROUP BY p.category ORDER BY avg_price DESC">Avg price by category</button>
+          <button class="chip" data-q="SELECT strftime('%Y-%m', sale_date) as month, COUNT(*) as orders FROM sales GROUP BY month ORDER BY month">Orders per month</button>
+          <button class="chip" data-q="SELECT co.name, SUM(s.revenue) as revenue FROM sales s JOIN companies co ON s.company_id = co.id GROUP BY co.name ORDER BY revenue DESC">Revenue by company</button>
+          <button class="chip" data-q="SELECT p.category, SUM(s.quantity) as units FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.category ORDER BY units DESC">Units by category</button>
+        </div>
+
+        <div class="wb-input-wrap">
+          <div class="wb-input-row">
+            <textarea class="wb-textarea" id="wb-input" rows="2"
+              placeholder="Ask anything about your data... e.g. 'Which product category has highest average revenue per sale?'"></textarea>
+            <button class="wb-send" id="wb-send">
+              <i class="fa-solid fa-arrow-right" id="wb-send-icon"></i>
+              <span>Analyze</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="wb-hint">
+          <span><kbd>Ctrl</kbd><kbd>↵</kbd> Analyze</span>
+          <span><kbd>Esc</kbd> Clear</span>
+          <span style="margin-left:auto;color:var(--ink-faint)">💡 Click any suggestion above to try it</span>
+        </div>
+
+        <div class="wb-result" id="wb-result">
+          <div class="wb-result-header">
+            <span id="wb-badges"></span>
+            <span class="wb-question-echo" id="wb-echo"></span>
+          </div>
+          <div class="analysis-box" id="wb-analysis-box">
+            <div class="analysis-icon"><i class="fa-solid fa-comment-dots"></i></div>
+            <div class="analysis-text" id="wb-analysis-text">Waiting for query...</div>
+          </div>
+          <div class="result-body" id="wb-result-body">
+            <div class="result-chart-panel" id="wb-chart-panel">
+              <canvas id="wb-chart"></canvas>
+            </div>
+            <div class="result-table-panel" id="wb-table-panel">
+              <div class="result-table-header">
+                <span><i class="fa-solid fa-table" style="color:var(--blue);margin-right:6px"></i> Data</span>
+                <button class="mini-btn" id="btn-wb-csv"><i class="fa-solid fa-file-csv"></i> CSV</button>
+              </div>
+              <div class="result-table-scroll">
+                <table class="dt" id="wb-table"></table>
+              </div>
+            </div>
+          </div>
+          <div class="sql-section" id="wb-sql-section">
+            <div class="sql-section-header" onclick="document.getElementById('wb-sql-section').classList.toggle('collapsed')">
+              <div class="sql-section-title">
+                <i class="fa-solid fa-chevron-down chev"></i>
+                <i class="fa-solid fa-code" style="color:var(--blue)"></i>
+                Generated SQL
+              </div>
+              <span style="font-size:11px;color:var(--ink-faint);font-family:var(--f-mono)" id="wb-sql-meta"></span>
+            </div>
+            <div class="sql-code-wrap">
+              <pre class="sql-pre" id="wb-sql-code"></pre>
+            </div>
+            <div class="sql-actions">
+              <button class="mini-btn" id="btn-copy-sql"><i class="fa-solid fa-copy"></i> Copy SQL</button>
+              <button class="mini-btn" id="btn-rerun-sql"><i class="fa-solid fa-play"></i> Re-run</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const PALETTE = ['#E85A4F','#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#7FB08A','#F26B60','#9CC1DE','#5AA49E','#D9A147'];
+  const charts = {};
+  let currentResult = null;
+  let trendData = null; // Cached for KPI calculations
+
+  // ── Formatters ─────────────────────────────────────────────
+  function fmtMoney(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return '—';
+    if (Math.abs(n) >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+    if (Math.abs(n) >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+    if (Math.abs(n) >= 1e3) return '$' + (n/1e3).toFixed(1) + 'K';
+    return '$' + n.toFixed(2);
+  }
+  function fmtMoneyFull(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return '—';
+    return '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  }
+  function fmtNum(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return '—';
+    if (n % 1 === 0) return n.toLocaleString('en-US');
+    return n.toLocaleString('en-US', {maximumFractionDigits:2});
+  }
+  function fmtPct(v) {
+    if (!isFinite(v)) return '—';
+    const sign = v >= 0 ? '+' : '';
+    return sign + v.toFixed(1) + '%';
+  }
+  function fmtCell(key, val) {
+    if (val === null || val === undefined || val === '') return '—';
+    const n = Number(val);
+    if (!isNaN(n) && typeof val !== 'string') {
+      if (/revenue|total|price|value|amount|cost|sales/i.test(key)) return fmtMoneyFull(n);
+      return fmtNum(n);
+    }
+    return String(val);
+  }
+
+  // ── SQL Highlight ──────────────────────────────────────────
+  function hlSQL(sql) {
+    if (!sql) return '';
+    return sql
+      .replace(/\b(SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|ON|GROUP BY|ORDER BY|HAVING|LIMIT|OFFSET|AS|AND|OR|NOT|IN|LIKE|BETWEEN|IS|NULL|DISTINCT|COUNT|SUM|AVG|MIN|MAX|ROUND|COALESCE|CASE|WHEN|THEN|ELSE|END|STRFTIME|DATE|ASC|DESC|WITH|UNION)\b/gi,
+        m => '<span class="sk">' + m + '</span>')
+      .replace(/'[^']*'/g, m => '<span class="ss">' + m + '</span>')
+      .replace(/\b(\d+\.?\d*)\b/g, m => '<span class="sn">' + m + '</span>');
+  }
+
+  // ── Chart gradients ────────────────────────────────────────
+  function makeBarGradient(ctx, color) {
+    const g = ctx.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, color + 'DD');
+    g.addColorStop(1, color + '33');
+    return g;
+  }
+  function makeAreaGradient(ctx, color) {
+    const g = ctx.createLinearGradient(0, 0, 0, 380);
+    g.addColorStop(0, color + '77');
+    g.addColorStop(0.5, color + '2A');
+    g.addColorStop(1, color + '00');
+    return g;
+  }
+
+  // ── Chart options ──────────────────────────────────────────
+  function chartOpts(type, opts = {}) {
+    const circle = ['pie','doughnut','polarArea'].includes(type);
+    const radar = type === 'radar';
+    const horizontal = opts.horizontal;
+
+    const base = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 900, easing: 'easeOutQuart' },
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: {
+          display: circle || radar,
+          position: 'bottom',
+          labels: {
+            color: '#C8D0DC',
+            font: { family: 'Inter', size: 11, weight: '500' },
+            boxWidth: 10, padding: 14,
+            usePointStyle: true, pointStyle: 'circle'
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(10,24,40,0.98)',
+          borderColor: 'rgba(232,90,79,0.4)',
+          borderWidth: 1,
+          titleColor: '#F0F2E9',
+          bodyColor: '#C8D0DC',
+          titleFont: { family: 'Space Grotesk', size: 13, weight: '600' },
+          bodyFont: { family: 'JetBrains Mono', size: 12 },
+          padding: 14,
+          cornerRadius: 8,
+          displayColors: true,
+          boxWidth: 10, boxHeight: 10, boxPadding: 6,
+          usePointStyle: true,
+          callbacks: {
+            label(ctx) {
+              const v = ctx.parsed?.y ?? ctx.parsed?.x ?? ctx.parsed?.r ?? ctx.parsed;
+              return '  ' + fmtMoneyFull(v);
+            }
+          }
+        }
+      }
+    };
+
+    if (radar) {
+      base.scales = {
+        r: {
+          angleLines: { color: 'rgba(138,180,214,0.15)' },
+          grid: { color: 'rgba(138,180,214,0.1)' },
+          pointLabels: {
+            color: '#C8D0DC',
+            font: { family: 'Space Grotesk', size: 12, weight: '600' }
+          },
+          ticks: {
+            color: '#8A9BB0',
+            backdropColor: 'transparent',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: v => fmtMoney(v)
+          }
+        }
+      };
+    } else if (!circle) {
+      base.indexAxis = horizontal ? 'y' : 'x';
+      const catAxis = {
+        grid: { color: 'rgba(138,180,214,0.04)', drawTicks: false },
+        border: { color: 'rgba(138,180,214,0.15)' },
+        ticks: {
+          color: '#8A9BB0',
+          font: { family: 'Inter', size: 11 },
+          maxRotation: horizontal ? 0 : 45,
+          minRotation: 0,
+          autoSkip: true,
+          maxTicksLimit: 15,
+          padding: 6
+        }
+      };
+      const valAxis = {
+        grid: { color: 'rgba(138,180,214,0.06)', drawTicks: false, drawBorder: false },
+        border: { display: false },
+        ticks: {
+          color: '#8A9BB0',
+          font: { family: 'JetBrains Mono', size: 11 },
+          callback: v => fmtMoney(v),
+          padding: 10
+        }
+      };
+      base.scales = horizontal
+        ? { x: valAxis, y: catAxis }
+        : { x: catAxis, y: valAxis };
+    }
+
+    return base;
+  }
+
+  // ── Draw chart ─────────────────────────────────────────────
+  function drawChart(canvasId, type, labels, values, label, opts = {}) {
+    const canvas = $(canvasId);
+    if (!canvas) return;
+    if (charts[canvasId]) { charts[canvasId].destroy(); delete charts[canvasId]; }
+
+    const ctx = canvas.getContext('2d');
+    const circle = ['pie','doughnut','polarArea'].includes(type);
+    const line = type === 'line';
+    const radar = type === 'radar';
+    const colors = labels.map((_, i) => PALETTE[i % PALETTE.length]);
+
+    let dataset;
+    if (line) {
+      dataset = {
+        label: label || 'Value',
+        data: values,
+        backgroundColor: makeAreaGradient(ctx, PALETTE[0]),
+        borderColor: PALETTE[0],
+        borderWidth: 2.5,
+        pointBackgroundColor: PALETTE[0],
+        pointBorderColor: '#0A1828',
+        pointBorderWidth: 2,
+        pointRadius: 3,
+        pointHoverRadius: 8,
+        pointHoverBackgroundColor: '#F0F2E9',
+        pointHoverBorderColor: PALETTE[0],
+        pointHoverBorderWidth: 3,
+        tension: 0.4,
+        fill: true
+      };
+    } else if (radar) {
+      dataset = {
+        label: label || 'Value',
+        data: values,
+        backgroundColor: PALETTE[0] + '33',
+        borderColor: PALETTE[0],
+        borderWidth: 2.5,
+        pointBackgroundColor: PALETTE[0],
+        pointBorderColor: '#F0F2E9',
+        pointBorderWidth: 2,
+        pointRadius: 5,
+        pointHoverRadius: 8,
+        pointHoverBackgroundColor: '#F0F2E9',
+        pointHoverBorderColor: PALETTE[0]
+      };
+    } else if (type === 'polarArea') {
+      dataset = {
+        label: label || 'Value',
+        data: values,
+        backgroundColor: colors.map(c => c + 'CC'),
+        borderColor: colors,
+        borderWidth: 2,
+        hoverBackgroundColor: colors,
+        hoverBorderColor: '#F0F2E9',
+        hoverBorderWidth: 2
+      };
+    } else if (circle) {
+      dataset = {
+        label: label || 'Value',
+        data: values,
+        backgroundColor: colors,
+        borderColor: '#0A1828',
+        borderWidth: 3,
+        hoverBackgroundColor: colors,
+        hoverBorderColor: '#F0F2E9',
+        hoverBorderWidth: 3,
+        hoverOffset: 12
+      };
+    } else {
+      // Bar (horizontal or vertical) with gradient
+      const barGradients = colors.map(c => makeBarGradient(ctx, c));
+      dataset = {
+        label: label || 'Value',
+        data: values,
+        backgroundColor: barGradients,
+        borderColor: colors,
+        borderWidth: 1,
+        borderRadius: opts.horizontal
+          ? { topLeft: 0, topRight: 6, bottomLeft: 0, bottomRight: 6 }
+          : { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 },
+        borderSkipped: false,
+        hoverBackgroundColor: colors,
+        hoverBorderColor: '#F0F2E9',
+        hoverBorderWidth: 2,
+        barPercentage: 0.75,
+        categoryPercentage: 0.85
+      };
+    }
+
+    const options = chartOpts(type, opts);
+    if (type === 'doughnut') {
+      options.cutout = '68%';
+      options.plugins.tooltip.callbacks.label = function(ctx) {
+        const total = ctx.dataset.data.reduce((a,b) => a+b, 0);
+        const pct = total > 0 ? ((ctx.parsed/total)*100).toFixed(1) : 0;
+        return '  ' + fmtMoneyFull(ctx.parsed) + '  ·  ' + pct + '%';
+      };
+    }
+    if (type === 'polarArea') {
+      options.scales = {
+        r: {
+          angleLines: { color: 'rgba(138,180,214,0.15)' },
+          grid: { color: 'rgba(138,180,214,0.1)' },
+          ticks: {
+            color: '#8A9BB0',
+            backdropColor: 'transparent',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: v => fmtMoney(v)
+          }
+        }
+      };
+    }
+
+    charts[canvasId] = new Chart(canvas, {
+      type: radar ? 'radar' : type,
+      data: { labels, datasets: [dataset] },
+      options
+    });
+  }
+
+  // ── Sparklines ─────────────────────────────────────────────
+  function drawSparkline(canvasId, values, color) {
+    const canvas = $(canvasId);
+    if (!canvas || !values || values.length < 2) return;
+
+    const w = canvas.clientWidth || 90;
+    const h = canvas.clientHeight || 34;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const range = max - min || 1;
+    const stepX = w / (values.length - 1);
+    const pad = 3;
+    const points = values.map((v, i) => ({
+      x: i * stepX,
+      y: pad + (h - pad*2) - ((v - min) / range) * (h - pad*2)
+    }));
+
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, h);
+    points.forEach(p => ctx.lineTo(p.x, p.y));
+    ctx.lineTo(points[points.length-1].x, h);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, color + '77');
+    grad.addColorStop(1, color + '00');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.stroke();
+
+    const last = points[points.length-1];
+    ctx.beginPath();
+    ctx.fillStyle = color;
+    ctx.arc(last.x, last.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.fillStyle = color + '44';
+    ctx.arc(last.x, last.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ── Overlay control ────────────────────────────────────────
+  function showOverlay(overlayId, content) {
+    const ov = $(overlayId);
+    if (!ov) return;
+    if (content !== undefined) ov.innerHTML = content;
+    ov.classList.remove('hidden');
+  }
+  function hideOverlay(overlayId) {
+    const ov = $(overlayId);
+    if (ov) ov.classList.add('hidden');
+  }
+  function showError(overlayId, msg, retryKey) {
+    showOverlay(overlayId, `
+      <div class="err-inline">
+        <i class="fa-solid fa-triangle-exclamation big"></i>
+        <div>${msg}</div>
+        ${retryKey ? `<button class="err-retry" data-retry="${retryKey}"><i class="fa-solid fa-rotate-right"></i> Retry</button>` : ''}
+      </div>
+    `);
+  }
+
+  // ── API ────────────────────────────────────────────────────
+  async function ask(sqlOrQuestion) {
+    return LuminaApp.apiPost('/api/analysis', {
+      question: sqlOrQuestion,
+      session_id: 'analytics_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
+    });
+  }
+
+  function extractChart(res) {
+    if (!res?.charts?.length) return null;
+    const c = res.charts[0];
+    const ds = c.datasets?.[0] || {};
+    const labels = c.labels || [];
+    const values = ds.data || [];
+    if (!labels.length) return null;
+    if (labels.every(l => l === 'None' || l === null)) return null;
+    let label = ds.label || 'Value';
+    label = label.replace(/^SUM\("?[^"]*"?\)$/i, 'Revenue')
+                 .replace(/^COUNT\(.*?\)$/i, 'Count')
+                 .replace(/^AVG\(.*?\)$/i, 'Average')
+                 .replace(/[\"']/g, '');
+    return { labels, values, label, type: c.type || 'bar' };
+  }
+
+  function extractSingleValue(res) {
+    if (!res?.charts?.length) return null;
+    const ds = res.charts[0]?.datasets?.[0];
+    if (ds?.data?.length > 0) {
+      const v = ds.data[0];
+      if (typeof v === 'number' && isFinite(v)) return v;
+    }
+    return null;
+  }
+
+  // ── Presets ────────────────────────────────────────────────
+  const PRESETS = {
+    trend: {
+      sql: "SELECT strftime('%Y-%m', sale_date) as month, SUM(revenue) as revenue FROM sales GROUP BY month ORDER BY month",
+      overlays: ['ov-c-trend'],
+      render(c) {
+        trendData = { labels: c.labels, values: c.values }; // cache for KPIs
+        drawChart('c-trend', 'line', c.labels, c.values, 'Monthly Revenue');
+        hideOverlay('ov-c-trend');
+        // After trend loads, compute KPIs from it
+        computeKPIsFromTrend();
+      },
+      error(msg) { showError('ov-c-trend', msg, 'trend'); }
+    },
+    region: {
+      sql: "SELECT r.name, SUM(s.revenue) as revenue FROM sales s JOIN regions r ON s.region_id = r.id GROUP BY r.name ORDER BY revenue DESC",
+      overlays: ['ov-c-region-bar', 'ov-c-region-donut'],
+      render(c) {
+        drawChart('c-region-bar',   'bar',      c.labels, c.values, 'Revenue');
+        drawChart('c-region-donut', 'doughnut', c.labels, c.values, 'Revenue');
+        hideOverlay('ov-c-region-bar');
+        hideOverlay('ov-c-region-donut');
+      },
+      error(msg) {
+        showError('ov-c-region-bar', msg, 'region');
+        showError('ov-c-region-donut', msg, 'region');
+      }
+    },
+    category: {
+      sql: "SELECT p.category, SUM(s.revenue) as revenue FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.category ORDER BY revenue DESC",
+      overlays: ['ov-c-category'],
+      render(c) { drawChart('c-category', 'radar', c.labels, c.values, 'Revenue'); hideOverlay('ov-c-category'); },
+      error(msg) { showError('ov-c-category', msg, 'category'); }
+    },
+    segment: {
+      sql: "SELECT c.segment, SUM(s.revenue) as revenue FROM sales s JOIN customers c ON s.customer_id = c.id GROUP BY c.segment ORDER BY revenue DESC",
+      overlays: ['ov-c-segment'],
+      render(c) { drawChart('c-segment', 'polarArea', c.labels, c.values, 'Revenue'); hideOverlay('ov-c-segment'); },
+      error(msg) { showError('ov-c-segment', msg, 'segment'); }
+    },
+    products: {
+      sql: "SELECT p.name, SUM(s.revenue) as revenue FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.name ORDER BY revenue DESC LIMIT 10",
+      overlays: ['ov-top-products'],
+      render(c) {
+        const list = $('top-products-list');
+        const max = Math.max(...c.values);
+        list.innerHTML = c.labels.map((label, i) => `
+          <div class="top-item">
+            <div class="top-rank">${String(i+1).padStart(2,'0')}</div>
+            <div class="top-body">
+              <div class="top-label" title="${label}">${label}</div>
+              <div class="top-bar-bg"><div class="top-bar-fill" data-w="${(c.values[i]/max*100).toFixed(1)}" style="background:linear-gradient(90deg,${PALETTE[i%PALETTE.length]},${PALETTE[i%PALETTE.length]}CC)"></div></div>
+            </div>
+            <div class="top-val">${fmtMoney(c.values[i])}</div>
+          </div>
+        `).join('');
+        list.style.display = 'flex';
+        hideOverlay('ov-top-products');
+        requestAnimationFrame(() => {
+          list.querySelectorAll('.top-bar-fill').forEach(el => {
+            el.style.width = el.dataset.w + '%';
+          });
+        });
+      },
+      error(msg) { showError('ov-top-products', msg, 'products'); }
+    },
+    company: {
+      sql: "SELECT co.name, SUM(s.revenue) as revenue FROM sales s JOIN companies co ON s.company_id = co.id GROUP BY co.name ORDER BY revenue DESC",
+      overlays: ['ov-c-company'],
+      render(c) {
+        drawChart('c-company', 'bar', c.labels, c.values, 'Revenue', { horizontal: true });
+        hideOverlay('ov-c-company');
+      },
+      error(msg) { showError('ov-c-company', msg, 'company'); }
+    }
+  };
+
+  async function loadPreset(key) {
+    const preset = PRESETS[key];
+    if (!preset) return;
+    preset.overlays.forEach(ovId => {
+      const ov = $(ovId);
+      if (ov) {
+        ov.classList.remove('hidden');
+        if (ovId === 'ov-c-region-bar') {
+          ov.innerHTML = `<div class="skel-bars">${Array.from({length:5}, (_,i)=>`<div class="skel-bar" style="height:${40+Math.random()*50}%;animation-delay:${i*100}ms"></div>`).join('')}</div>`;
+        } else if (ovId === 'ov-top-products') {
+          $('top-products-list').style.display = 'none';
+          ov.innerHTML = '<div class="spin"></div>';
+        } else {
+          ov.innerHTML = '<div class="spin"></div>';
+        }
+      }
+    });
+    try {
+      const res = await ask(preset.sql);
+      const c = extractChart(res);
+      if (!c) { preset.error('No data returned'); return; }
+      preset.render(c);
+    } catch(e) {
+      preset.error(e.message || 'Failed to load');
+    }
+  }
+
+  // ── Count-up ───────────────────────────────────────────────
+  function countUp(el, target, formatter) {
+    if (!el) return;
+    el.classList.remove('loading');
+    const duration = 900;
+    const start = performance.now();
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const cur = target * eased;
+      el.textContent = formatter(cur);
+      if (t < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ── KPI computations ───────────────────────────────────────
+  function computeKPIsFromTrend() {
+    // Use cached trend data to compute MoM % and sparklines
+    if (!trendData || !trendData.values.length) return;
+
+    const vals = trendData.values;
+    const n = vals.length;
+    const lastMonth = vals[n - 1];
+    const prevMonth = vals[n - 2] || 0;
+
+    // Revenue MoM
+    if (prevMonth > 0) {
+      const pct = ((lastMonth - prevMonth) / prevMonth) * 100;
+      renderDelta('delta-revenue', pct);
+    } else {
+      renderDelta('delta-revenue', null);
+    }
+    // Sparkline: last 12 months
+    drawSparkline('spark-revenue', vals.slice(-12), '#E85A4F');
+  }
+
+  function renderDelta(elId, pct) {
+    const el = $(elId);
+    if (!el) return;
+    el.classList.remove('loading');
+    if (pct === null || !isFinite(pct)) {
+      el.className = 'kpi-delta flat';
+      el.innerHTML = '<i class="fa-solid fa-minus"></i> —';
+      return;
+    }
+    if (pct > 0.5) {
+      el.className = 'kpi-delta up';
+      el.innerHTML = '<i class="fa-solid fa-arrow-trend-up"></i> ' + fmtPct(pct);
+    } else if (pct < -0.5) {
+      el.className = 'kpi-delta down';
+      el.innerHTML = '<i class="fa-solid fa-arrow-trend-down"></i> ' + fmtPct(pct);
+    } else {
+      el.className = 'kpi-delta flat';
+      el.innerHTML = '<i class="fa-solid fa-minus"></i> ' + fmtPct(pct);
+    }
+  }
+
+  async function loadKPIs() {
+    ['kpi-revenue','kpi-orders','kpi-aov','kpi-customers'].forEach(id => {
+      $(id).classList.add('loading');
+      $(id).innerHTML = '&nbsp;';
+    });
+    ['delta-revenue','delta-orders','delta-aov','delta-customers'].forEach(id => {
+      const el = $(id);
+      if (el) { el.className = 'kpi-delta loading'; el.textContent = '…'; }
+    });
+
+    // First: get overall totals (fast, 4 parallel queries)
+    const [rTotalRev, rTotalOrd, rAvgOrd, rCust] = await Promise.allSettled([
+      ask("SELECT SUM(revenue) as total FROM sales"),
+      ask("SELECT COUNT(*) as total FROM sales"),
+      ask("SELECT AVG(revenue) as avg FROM sales"),
+      ask("SELECT COUNT(DISTINCT customer_id) as total FROM sales")
+    ]);
+
+    const parse = r => r.status === 'fulfilled' ? extractSingleValue(r.value) : null;
+    const totalRev = parse(rTotalRev);
+    const totalOrd = parse(rTotalOrd);
+    const avgOrd   = parse(rAvgOrd);
+    const cust     = parse(rCust);
+
+    if (totalRev !== null) countUp($('kpi-revenue'), totalRev, v => fmtMoney(v));
+    else { $('kpi-revenue').classList.remove('loading'); $('kpi-revenue').textContent = '—'; }
+
+    if (totalOrd !== null) countUp($('kpi-orders'), totalOrd, v => fmtNum(Math.round(v)));
+    else { $('kpi-orders').classList.remove('loading'); $('kpi-orders').textContent = '—'; }
+
+    if (avgOrd !== null) countUp($('kpi-aov'), avgOrd, v => fmtMoney(v));
+    else { $('kpi-aov').classList.remove('loading'); $('kpi-aov').textContent = '—'; }
+
+    if (cust !== null) countUp($('kpi-customers'), cust, v => fmtNum(Math.round(v)));
+    else { $('kpi-customers').classList.remove('loading'); $('kpi-customers').textContent = '—'; }
+
+    // Second: compute MoM deltas by fetching last 2 months for each metric
+    computeMoMDeltas();
+
+    $('kpi-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  }
+
+  async function computeMoMDeltas() {
+    // Get last 2 months present in data
+    try {
+      const monthRes = await ask("SELECT strftime('%Y-%m', sale_date) as m FROM sales GROUP BY m ORDER BY m DESC LIMIT 2");
+      const c = extractChart(monthRes);
+      if (!c || c.labels.length < 2) {
+        ['delta-revenue','delta-orders','delta-aov','delta-customers'].forEach(id => renderDelta(id, null));
+        return;
+      }
+      const lastM = c.labels[0];
+      const prevM = c.labels[1];
+
+      // Fetch 8 metrics in parallel
+      const queries = [
+        `SELECT SUM(revenue) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${lastM}'`,
+        `SELECT SUM(revenue) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${prevM}'`,
+        `SELECT COUNT(*) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${lastM}'`,
+        `SELECT COUNT(*) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${prevM}'`,
+        `SELECT AVG(revenue) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${lastM}'`,
+        `SELECT AVG(revenue) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${prevM}'`,
+        `SELECT COUNT(DISTINCT customer_id) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${lastM}'`,
+        `SELECT COUNT(DISTINCT customer_id) as v FROM sales WHERE strftime('%Y-%m', sale_date) = '${prevM}'`
+      ];
+
+      const results = await Promise.allSettled(queries.map(q => ask(q)));
+      const vals = results.map(r => r.status === 'fulfilled' ? extractSingleValue(r.value) : null);
+      const [revNow, revPrev, ordNow, ordPrev, aovNow, aovPrev, custNow, custPrev] = vals;
+
+      const calcPct = (now, prev) => {
+        if (now === null || prev === null || prev === 0) return null;
+        return ((now - prev) / prev) * 100;
+      };
+
+      renderDelta('delta-revenue',   calcPct(revNow, revPrev));
+      renderDelta('delta-orders',    calcPct(ordNow, ordPrev));
+      renderDelta('delta-aov',       calcPct(aovNow, aovPrev));
+      renderDelta('delta-customers', calcPct(custNow, custPrev));
+
+      // Update sub-text with month labels
+      $('kpi-revenue-sub').textContent = `vs ${prevM}`;
+      $('kpi-orders-sub').textContent = `vs ${prevM}`;
+      $('kpi-aov-sub').textContent = `vs ${prevM}`;
+      $('kpi-customers-sub').textContent = `vs ${prevM}`;
+
+      // Build sparklines from trend data if available
+      if (trendData) {
+        drawSparkline('spark-revenue', trendData.values.slice(-12), '#E85A4F');
+      }
+      // Fetch orders per month for sparkline
+      try {
+        const ordersMonth = await ask("SELECT strftime('%Y-%m', sale_date) as m, COUNT(*) as v FROM sales GROUP BY m ORDER BY m");
+        const oc = extractChart(ordersMonth);
+        if (oc) drawSparkline('spark-orders', oc.values.slice(-12), '#8AB4D6');
+      } catch(e) {}
+      try {
+        const aovMonth = await ask("SELECT strftime('%Y-%m', sale_date) as m, AVG(revenue) as v FROM sales GROUP BY m ORDER BY m");
+        const ac = extractChart(aovMonth);
+        if (ac) drawSparkline('spark-aov', ac.values.slice(-12), '#6FB8B2');
+      } catch(e) {}
+      try {
+        const custMonth = await ask("SELECT strftime('%Y-%m', sale_date) as m, COUNT(DISTINCT customer_id) as v FROM sales GROUP BY m ORDER BY m");
+        const cc = extractChart(custMonth);
+        if (cc) drawSparkline('spark-customers', cc.values.slice(-12), '#E5B15C');
+      } catch(e) {}
+
+    } catch(e) {
+      console.warn('MoM error:', e);
+      ['delta-revenue','delta-orders','delta-aov','delta-customers'].forEach(id => renderDelta(id, null));
+    }
+  }
+
+  // ── Workbench ──────────────────────────────────────────────
+  async function runWorkbench(question) {
+    if (!question.trim()) return;
+    const result = $('wb-result');
+    const badges = $('wb-badges');
+    const echo = $('wb-echo');
+    const analysisText = $('wb-analysis-text');
+    const chartPanel = $('wb-chart-panel');
+    const tablePanel = $('wb-table-panel');
+    const bodyGrid = $('wb-result-body');
+    const sqlSection = $('wb-sql-section');
+    const btn = $('wb-send');
+    const icon = $('wb-send-icon');
+
+    btn.disabled = true;
+    icon.className = '';
+    icon.innerHTML = '<div class="spin sm white"></div>';
+
+    result.classList.add('show');
+    badges.innerHTML = '<span class="badge time"><i class="fa-solid fa-hourglass-half"></i> Running...</span>';
+    echo.textContent = '"' + question + '"';
+    analysisText.innerHTML = '<div style="display:flex;align-items:center;gap:12px;color:var(--ink-muted)"><div class="spin sm"></div> Lumina is analyzing your question and generating results...</div>';
+    chartPanel.style.display = 'none';
+    tablePanel.style.display = 'none';
+    sqlSection.style.display = 'none';
+
+    result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    const start = Date.now();
+    try {
+      const res = await ask(question);
+      const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+      currentResult = res;
+
+      const routeMap = {
+        sql_only: { label: 'SQL', icon: 'fa-code' },
+        rag_only: { label: 'RAG', icon: 'fa-book' },
+        both:     { label: 'SQL + RAG', icon: 'fa-layer-group' },
+        hitl:     { label: 'HITL Review', icon: 'fa-user-check' }
+      };
+      const rt = routeMap[res.route] || routeMap['sql_only'];
+      badges.innerHTML = `
+        <span class="badge route"><i class="fa-solid ${rt.icon}"></i> ${rt.label}</span>
+        <span class="badge rows"><i class="fa-solid fa-table"></i> ${res.row_count ?? 0} rows</span>
+        <span class="badge time"><i class="fa-regular fa-clock"></i> ${elapsed}s</span>
+      `;
+      analysisText.textContent = res.analysis || 'Query executed successfully.';
+
+      const c = extractChart(res);
+      if (c && c.labels.length > 1) {
+        chartPanel.style.display = 'block';
+        tablePanel.style.display = 'flex';
+        bodyGrid.classList.remove('no-table');
+        setTimeout(() => {
+          let finalType = c.type || 'bar';
+          if (c.labels.length > 12) finalType = 'line';
+          drawChart('wb-chart', finalType, c.labels, c.values, c.label);
+        }, 40);
+
+        const tbl = $('wb-table');
+        tbl.innerHTML = `
+          <thead><tr><th>Label</th><th class="num">${c.label || 'Value'}</th></tr></thead>
+          <tbody>
+            ${c.labels.map((l, i) => `<tr><td class="text" title="${l}">${l}</td><td class="num">${fmtCell('revenue', c.values[i])}</td></tr>`).join('')}
+          </tbody>
+        `;
+      } else {
+        chartPanel.style.display = 'none';
+        tablePanel.style.display = 'none';
+        bodyGrid.classList.add('no-table');
+      }
+
+      if (res.sql) {
+        sqlSection.style.display = 'block';
+        sqlSection.classList.remove('collapsed');
+        $('wb-sql-code').innerHTML = hlSQL(res.sql);
+        $('wb-sql-meta').textContent = res.sql.length + ' chars';
+      }
+    } catch(e) {
+      badges.innerHTML = '<span class="badge err"><i class="fa-solid fa-triangle-exclamation"></i> Error</span>';
+      analysisText.innerHTML = '<span style="color:var(--red)"><i class="fa-solid fa-circle-xmark" style="margin-right:6px"></i>' + (e.message || 'Analysis failed. Please try again.') + '</span>';
+      chartPanel.style.display = 'none';
+      tablePanel.style.display = 'none';
+      sqlSection.style.display = 'none';
+    } finally {
+      btn.disabled = false;
+      icon.className = 'fa-solid fa-arrow-right';
+      icon.innerHTML = '';
+    }
+  }
+
+  async function checkBackend() {
+    const dot = $('backend-status').querySelector('.status-dot');
+    const txt = $('backend-status-text');
+    try {
+      const t0 = Date.now();
+      const r = await fetch('http://127.0.0.1:8081/health');
+      if (!r.ok) throw new Error();
+      const ms = Date.now() - t0;
+      dot.style.background = 'var(--green)';
+      txt.textContent = 'API · ' + ms + 'ms';
+    } catch {
+      dot.style.background = 'var(--red)';
+      txt.textContent = 'API Offline';
+    }
+  }
+
+  function downloadChart(canvasId) {
+    const chart = charts[canvasId];
+    if (!chart) { LuminaApp.showError('Chart not ready'); return; }
+    const url = chart.canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'lumina-' + canvasId + '-' + Date.now() + '.png';
+    a.click();
+    LuminaApp.showSuccess('Chart exported');
+  }
+
+  function loadAll() {
+    loadKPIs();
+    // Load trend first (KPIs depend on it), then others staggered
+    loadPreset('trend');
+    setTimeout(() => loadPreset('region'), 200);
+    setTimeout(() => loadPreset('category'), 400);
+    setTimeout(() => loadPreset('segment'), 600);
+    setTimeout(() => loadPreset('products'), 800);
+    setTimeout(() => loadPreset('company'), 1000);
+  }
+
+  function initEvents() {
+    document.addEventListener('click', e => {
+      const retry = e.target.closest('[data-retry]');
+      if (retry) loadPreset(retry.dataset.retry);
+      const dl = e.target.closest('[data-download]');
+      if (dl) downloadChart(dl.dataset.download);
+    });
+
+    $('btn-refresh-all').addEventListener('click', loadAll);
+
+    document.addEventListener('keydown', e => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea') {
+        if (e.key === 'Escape' && e.target.id === 'wb-input') e.target.value = '';
+        return;
+      }
+      if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        loadAll();
+      }
+    });
+
+    $('wb-send').addEventListener('click', () => runWorkbench($('wb-input').value));
+    $('wb-input').addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runWorkbench($('wb-input').value);
+      }
+    });
+
+    document.querySelectorAll('.chip[data-q]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        $('wb-input').value = chip.dataset.q;
+        runWorkbench(chip.dataset.q);
+      });
+    });
+
+    $('btn-copy-sql').addEventListener('click', () => {
+      const sql = $('wb-sql-code').textContent;
+      navigator.clipboard.writeText(sql)
+        .then(() => LuminaApp.showSuccess('SQL copied'))
+        .catch(() => LuminaApp.showError('Copy failed'));
+    });
+
+    $('btn-rerun-sql').addEventListener('click', () => {
+      const sql = $('wb-sql-code').textContent;
+      if (sql) runWorkbench(sql);
+    });
+
+    $('btn-wb-csv').addEventListener('click', () => {
+      if (!currentResult) return;
+      const c = extractChart(currentResult);
+      if (!c) { LuminaApp.showError('No data'); return; }
+      const csv = 'Label,Value\n' + c.labels.map((l, i) => `"${String(l).replace(/"/g,'""')}",${c.values[i]}`).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'lumina-data-' + Date.now() + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      LuminaApp.showSuccess('CSV exported');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initEvents();
+    checkBackend();
+    setInterval(checkBackend, 30000);
+    setTimeout(loadAll, 300);
+  });
+
+})();
+</script>
+</body>
+</html>
+

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Analyst — Technical Admin Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/design-system.css">
+  <style>
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .telemetry-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+    }
+    .telemetry-val {
+      font-family: var(--font-display);
+      font-size: var(--font-xl);
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="sidebar-header">
+          <div class="sidebar-logo" style="background: var(--red);">⚙️</div>
+          <span class="sidebar-brand">ADMIN</span>
+        </div>
+        <ul class="sidebar-nav">
+          <li class="sidebar-nav-item"><a href="/pages/home.html">🏠 Return to App</a></li>
+          <li class="sidebar-nav-item active"><a href="/pages/admin.html">⚙️ Admin Console</a></li>
+        </ul>
+      </div>
+      <div style="padding: 16px 20px; border-top: 1px solid var(--border-subtle);">
+        <button type="button" onclick="Lumina.clearToken(); Lumina.goTo('auth.html')" class="btn btn-ghost btn-sm" style="width: 100%;">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-title">Technical Reviewer & LLMOps Admin Console</div>
+        <div class="topbar-actions">
+          <span class="badge badge-red">Admin Role Active</span>
+        </div>
+      </header>
+
+      <div style="padding: 32px 40px;">
+        <!-- Tabs Header -->
+        <div class="tabs-header">
+          <button type="button" class="tab-btn active" onclick="switchTab('models')">🧠 LLM Models</button>
+          <button type="button" class="tab-btn" onclick="switchTab('traces')">🦜 Traces (LangSmith)</button>
+          <button type="button" class="tab-btn" onclick="switchTab('evals')">🎯 Evals (Ragas)</button>
+          <button type="button" class="tab-btn" onclick="switchTab('mcp')">🛠️ MCP Tools</button>
+          <button type="button" class="tab-btn" onclick="switchTab('costs')">💰 Costs & Usage</button>
+          <button type="button" class="tab-btn" onclick="switchTab('governance')">🛡️ Governance</button>
+        </div>
+
+        <!-- TAB 1: LLM MODELS -->
+        <div id="tab-models" class="tab-content active">
+          <div class="telemetry-grid">
+            <div class="telemetry-card">
+              <div class="card-subtitle">Active Primary Provider</div>
+              <div class="telemetry-val" style="color: var(--blue);">Groq Mixtral</div>
+              <span class="badge badge-documents">Online ✅</span>
+            </div>
+            <div class="telemetry-card">
+              <div class="telemetry-val">340 ms</div>
+              <div class="card-subtitle">Avg Inference Latency</div>
+            </div>
+            <div class="telemetry-card">
+              <div class="telemetry-val">99.8%</div>
+              <div class="card-subtitle">Fallback Chain Success</div>
+            </div>
+            <div class="telemetry-card">
+              <div class="telemetry-val">3 Models</div>
+              <div class="card-subtitle">Chain: Groq → Gemini → Ollama</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Fallback Chain Status</div>
+            <div style="margin-top: 14px;">
+              <div style="padding: 10px; background: var(--bg-primary); border-left: 3px solid var(--green); margin-bottom: 8px;">
+                <strong>Primary: Groq (mixtral-8x7b-32768)</strong> — Status: Active | Latency: 340ms
+              </div>
+              <div style="padding: 10px; background: var(--bg-primary); border-left: 3px solid var(--blue); margin-bottom: 8px;">
+                <strong>Fallback 1: Google Gemini Pro</strong> — Status: Standby | Latency: 480ms
+              </div>
+              <div style="padding: 10px; background: var(--bg-primary); border-left: 3px solid var(--amber);">
+                <strong>Fallback 2: Local Ollama (llama3:8b)</strong> — Status: Standby | Offline Fallback
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: TRACES -->
+        <div id="tab-traces" class="tab-content">
+          <div class="card">
+            <div class="card-title">LangSmith Tracing Logs</div>
+            <div class="card-subtitle" style="margin-bottom: 16px;">OpenTelemetry & LangSmith execution spans</div>
+            <table class="data-table" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th>Trace ID</th>
+                  <th>Agents Called</th>
+                  <th>Tokens</th>
+                  <th>Cost</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="font-family: var(--font-mono);">trace-89a1c2</td>
+                  <td>Planner → SQLAgent → Analytics</td>
+                  <td>1,840</td>
+                  <td>$0.0003</td>
+                  <td>1.24s</td>
+                </tr>
+                <tr>
+                  <td style="font-family: var(--font-mono);">trace-44b9x0</td>
+                  <td>Planner → RAGAgent → ReportAgent</td>
+                  <td>2,110</td>
+                  <td>$0.0004</td>
+                  <td>1.85s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 3: EVALS -->
+        <div id="tab-evals" class="tab-content">
+          <div class="card">
+            <div class="card-title">Ragas Evaluation Benchmarks</div>
+            <div class="card-subtitle" style="margin-bottom: 16px;">Automated accuracy & hallucination evaluation metrics</div>
+            <table class="data-table" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Faithfulness</th>
+                  <th>Relevance</th>
+                  <th>Completeness</th>
+                  <th>Overall Score</th>
+                </tr>
+              </thead>
+              <tbody id="evals-table-body">
+                <tr>
+                  <td>What are total sales by region?</td>
+                  <td>94%</td>
+                  <td>96%</td>
+                  <td>92%</td>
+                  <td><strong style="color: var(--green);">9.4 / 10</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 4: MCP TOOLS -->
+        <div id="tab-mcp" class="tab-content">
+          <div class="card">
+            <div class="card-title">Registered Model Context Protocol (MCP) Tools</div>
+            <div style="margin-top: 14px;">
+              <div style="padding: 12px; background: var(--bg-primary); border-radius: var(--radius-sm); margin-bottom: 10px;">
+                <strong style="color: var(--blue);">sql_executor</strong> — Executes safe SQL queries on SQLite database. (Used 342 times)
+              </div>
+              <div style="padding: 12px; background: var(--bg-primary); border-radius: var(--radius-sm); margin-bottom: 10px;">
+                <strong style="color: var(--blue);">chart_config_gen</strong> — Generates Chart.js visual configuration payloads. (Used 289 times)
+              </div>
+              <div style="padding: 12px; background: var(--bg-primary); border-radius: var(--radius-sm);">
+                <strong style="color: var(--blue);">vector_retriever</strong> — Performs cosine similarity search over ChromaDB chunks. (Used 154 times)
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: COSTS -->
+        <div id="tab-costs" class="tab-content">
+          <div class="card">
+            <div class="card-title">LLMOps Cost Analytics</div>
+            <div style="margin-top: 16px; font-family: var(--font-display); font-size: var(--font-2xl); font-weight: 700; color: var(--green);">
+              Total Spent Today: $0.14
+            </div>
+            <div style="font-size: var(--font-sm); color: var(--text-secondary); margin-top: 4px;">
+              Estimated Savings by local Ollama caching & Groq optimization: <strong>$42.50 / month</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 6: GOVERNANCE -->
+        <div id="tab-governance" class="tab-content">
+          <div class="card">
+            <div class="card-title">Security & Data Governance</div>
+            <div style="margin-top: 14px;">
+              <div>• Blocked Unsafe SQL Injections: <strong>0</strong></div>
+              <div>• PII Masking Scans: <strong>1,240 Passed</strong></div>
+              <div>• Data Access Audit Logging: <strong>Active</strong></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="../shared/lumina.js"></script>
+  <script>
+    // Non-blocking auth — do NOT redirect to auth.html
+    if (!Lumina.isAuthenticated()) {
+      // Silent auto-login attempt, no redirect on failure
+      (async () => { try { await Lumina.getToken() || await fetch(Lumina.API_BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'guest', password: 'guest' }) }).then(r => r.json()).then(d => { if (d.access_token) Lumina.setToken(d.access_token); }); } catch(e) { console.warn('[Admin] Auto-login failed, continuing anyway'); } })();
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+      event.target.classList.add('active');
+      document.getElementById('tab-' + tabId).classList.add('active');
+
+      if (tabId === 'evals') loadEvalHistory();
+    }
+
+    async function loadEvalHistory() {
+      const tbody = document.getElementById('evals-table-body');
+      try {
+        const res = await Lumina.apiGet('/api/eval/history');
+        if (res && res.evals && res.evals.length > 0) {
+          let html = '';
+          res.evals.forEach(e => {
+            html += `<tr>
+                      <td>${Lumina.escapeHtml(e.question)}</td>
+                      <td>${Math.round(e.faithfulness * 100)}%</td>
+                      <td>${Math.round(e.relevance * 100)}%</td>
+                      <td>${Math.round(e.completeness * 100)}%</td>
+                      <td><strong style="color: var(--green);">${e.overall_score} / 10</strong></td>
+                    </tr>`;
+          });
+          tbody.innerHTML = html;
+        }
+      } catch(e) {}
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCP Tools — Lumina AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    /* ── Page ── */
+    .page { padding: 0 2rem 3rem; }
+
+    /* ── Hero ── */
+    .page-hero {
+      padding: 2rem 0 1.5rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .page-hero h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--white);
+      margin: 0 0 0.3rem;
+    }
+    .page-hero p { color: var(--ink-muted); font-size: 0.9rem; margin: 0; }
+    .hero-badges { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.28rem 0.75rem;
+      border-radius: 20px;
+      font-size: 0.73rem;
+      font-weight: 500;
+    }
+    .badge-purple { background: rgba(160,153,217,0.12); color: var(--purple); border: 1px solid rgba(160,153,217,0.22); }
+    .badge-teal   { background: rgba(111,184,178,0.12); color: var(--teal);   border: 1px solid rgba(111,184,178,0.22); }
+    .badge-amber  { background: rgba(229,177,92,0.12);  color: var(--amber);  border: 1px solid rgba(229,177,92,0.22); }
+    .badge-blue   { background: rgba(138,180,214,0.12); color: var(--blue);   border: 1px solid rgba(138,180,214,0.22); }
+
+    /* ── Tab Nav ── */
+    .mcp-tabs {
+      display: flex;
+      gap: 0.25rem;
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 14px;
+      padding: 0.35rem;
+      margin-bottom: 2rem;
+      width: fit-content;
+    }
+    .mcp-tab {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1.4rem;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .mcp-tab:hover  { background: rgba(138,180,214,0.08); color: var(--ink); }
+    .mcp-tab.active {
+      background: var(--navy-elev);
+      color: var(--white);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    }
+
+    /* ── Panels ── */
+    .mcp-panel { display: none; }
+    .mcp-panel.active { display: block; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      transition: border-color 0.25s;
+    }
+    .card:hover { border-color: rgba(138,180,214,0.2); }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--white);
+      margin-bottom: 1.25rem;
+    }
+    .card-title-icon {
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .ci-purple { background: rgba(160,153,217,0.18); color: var(--purple); }
+    .ci-teal   { background: rgba(111,184,178,0.18); color: var(--teal); }
+    .ci-amber  { background: rgba(229,177,92,0.18);  color: var(--amber); }
+    .ci-blue   { background: rgba(138,180,214,0.18); color: var(--blue); }
+    .ci-green  { background: rgba(127,176,138,0.18); color: var(--green); }
+    .ci-red    { background: rgba(232,90,79,0.18);   color: var(--red); }
+
+    /* ── Stat cards ── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(138,180,214,0.22); }
+    .stat-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-bottom: 0.4rem;
+    }
+    .stat-val {
+      font-size: 1.5rem;
+      font-weight: 700;
+      font-family: 'Space Grotesk', sans-serif;
+      color: var(--white);
+    }
+    .stat-sub {
+      font-size: 0.75rem;
+      color: var(--ink-faint);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 0.2rem;
+    }
+
+    /* ── Tool Grid ── */
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1.25rem;
+    }
+    .tool-card {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 14px;
+      padding: 1.25rem 1.4rem;
+      cursor: pointer;
+      transition: all 0.22s;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .tool-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      padding: 1px;
+      background: linear-gradient(135deg, transparent, rgba(160,153,217,0.25));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .tool-card:hover::before { opacity: 1; }
+    .tool-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    }
+    .tool-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 0.65rem;
+    }
+    .tool-icon {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      background: rgba(160,153,217,0.15);
+      color: var(--purple);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+    .tool-name {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--white);
+      margin: 0 0 0.2rem;
+      word-break: break-word;
+    }
+    .tool-desc {
+      font-size: 0.83rem;
+      color: var(--ink-muted);
+      line-height: 1.5;
+      flex: 1;
+    }
+    .tool-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 0.9rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid rgba(138,180,214,0.07);
+    }
+    .tool-params-count {
+      font-size: 0.72rem;
+      color: var(--ink-faint);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .btn-execute {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.35rem 0.85rem;
+      border-radius: 7px;
+      border: none;
+      background: rgba(160,153,217,0.15);
+      color: var(--purple);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: all 0.15s;
+    }
+    .btn-execute:hover { background: rgba(160,153,217,0.28); }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10,24,40,0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      animation: fadeIn 0.2s ease;
+    }
+    .modal-backdrop.visible { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .modal {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.22);
+      border-radius: 16px;
+      width: min(640px, 92vw);
+      max-height: 88vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      animation: slideUp 0.25s ease;
+    }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: none; } }
+    .modal::-webkit-scrollbar { width: 6px; }
+    .modal::-webkit-scrollbar-thumb { background: rgba(138,180,214,0.2); border-radius: 4px; }
+
+    .modal-header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid rgba(138,180,214,0.10);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-title {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--white);
+    }
+    .modal-title-icon {
+      width: 34px; height: 34px;
+      border-radius: 9px;
+      background: rgba(160,153,217,0.18);
+      color: var(--purple);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.95rem;
+    }
+    .btn-close {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(138,180,214,0.06);
+      color: var(--ink-muted);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.85rem;
+      transition: all 0.15s;
+    }
+    .btn-close:hover { background: rgba(232,90,79,0.12); color: var(--red); }
+
+    .modal-body { padding: 1.5rem; }
+    .modal-desc {
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      line-height: 1.55;
+      margin: 0 0 1.25rem;
+      padding: 0.85rem 1rem;
+      background: rgba(138,180,214,0.05);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+    }
+
+    /* ── Form Elements ── */
+    .form-row { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
+    .form-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .form-label .req { color: var(--red); margin-left: 3px; }
+    .form-hint {
+      font-size: 0.72rem;
+      color: var(--ink-faint);
+      font-family: 'Inter', sans-serif;
+      margin-top: 0.15rem;
+    }
+    .form-input,
+    .form-select,
+    .form-textarea {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+      color: var(--ink);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: rgba(138,180,214,0.45); }
+    .form-select option { background: var(--navy-deep); }
+    .form-textarea { resize: vertical; min-height: 80px; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .form-input[type="number"] { font-family: 'JetBrains Mono', monospace; }
+
+    /* Type badge on form row */
+    .form-type-badge {
+      display: inline-block;
+      background: rgba(138,180,214,0.08);
+      border: 1px solid rgba(138,180,214,0.15);
+      border-radius: 4px;
+      padding: 0.05rem 0.35rem;
+      font-size: 0.65rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--blue);
+      margin-left: 0.4rem;
+      text-transform: lowercase;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.6rem 1.4rem;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--purple), #7B6FC4); color: var(--white); }
+    .btn-teal    { background: linear-gradient(135deg, var(--teal),   #5AA8A2); color: var(--white); }
+    .btn-ghost   { background: transparent; border: 1px solid rgba(138,180,214,0.2); color: var(--ink-muted); }
+    .btn:hover:not(:disabled) { opacity: 0.85; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.6rem;
+      padding-top: 1rem;
+      border-top: 1px solid rgba(138,180,214,0.08);
+      margin-top: 1rem;
+    }
+
+    /* ── Execution Result ── */
+    .exec-result {
+      margin-top: 1.25rem;
+      padding: 1rem 1.2rem;
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 10px;
+      display: none;
+    }
+    .exec-result.visible { display: block; }
+    .exec-result.success { border-left: 3px solid var(--green); }
+    .exec-result.error   { border-left: 3px solid var(--red); }
+
+    .exec-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.6rem;
+    }
+    .exec-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.77rem;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 0.2rem 0.65rem;
+      border-radius: 6px;
+    }
+    .exec-status.ok  { background: rgba(127,176,138,0.15); color: var(--green); }
+    .exec-status.err { background: rgba(232,90,79,0.15);   color: var(--red); }
+    .exec-time {
+      font-size: 0.72rem;
+      color: var(--ink-faint);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .exec-output {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.08);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--ink);
+      max-height: 280px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.5;
+    }
+    .exec-output::-webkit-scrollbar { width: 6px; }
+    .exec-output::-webkit-scrollbar-thumb { background: rgba(138,180,214,0.2); border-radius: 4px; }
+
+    /* ── History table ── */
+    .history-table-wrap { overflow-x: auto; }
+    table.hist-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    .hist-table th {
+      text-align: left;
+      padding: 0.65rem 1rem;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      border-bottom: 1px solid rgba(138,180,214,0.10);
+    }
+    .hist-table td {
+      padding: 0.75rem 1rem;
+      color: var(--ink);
+      border-bottom: 1px solid rgba(138,180,214,0.06);
+    }
+    .hist-table tr:last-child td { border-bottom: none; }
+    .hist-table tr { transition: background 0.15s; }
+    .hist-table tr:hover td { background: rgba(138,180,214,0.04); }
+    .hist-table .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--ink-muted); }
+    .hist-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 0.15rem 0.55rem;
+      border-radius: 5px;
+    }
+    .hist-badge.ok  { background: rgba(127,176,138,0.15); color: var(--green); }
+    .hist-badge.err { background: rgba(232,90,79,0.15);   color: var(--red); }
+    .btn-view-args {
+      background: transparent;
+      border: 1px solid rgba(138,180,214,0.15);
+      color: var(--ink-muted);
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+      cursor: pointer;
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      transition: all 0.15s;
+    }
+    .btn-view-args:hover { border-color: rgba(138,180,214,0.35); color: var(--ink); }
+
+    /* ── Register form ── */
+    .register-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 900px) { .register-grid { grid-template-columns: 1fr; } }
+
+    .params-builder { display: flex; flex-direction: column; gap: 0.5rem; }
+    .param-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr 1.5fr auto;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .param-row input,
+    .param-row select {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 7px;
+      padding: 0.5rem 0.75rem;
+      color: var(--ink);
+      font-size: 0.82rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .btn-remove {
+      width: 30px; height: 30px;
+      border-radius: 7px;
+      border: none;
+      background: rgba(232,90,79,0.12);
+      color: var(--red);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.75rem;
+      transition: background 0.15s;
+    }
+    .btn-remove:hover { background: rgba(232,90,79,0.22); }
+    .btn-add-param {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.4rem 0.9rem;
+      border-radius: 7px;
+      border: 1px dashed rgba(138,180,214,0.25);
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: 'Inter', sans-serif;
+      margin-top: 0.35rem;
+      align-self: flex-start;
+    }
+    .btn-add-param:hover { border-color: rgba(138,180,214,0.5); color: var(--ink); }
+
+    /* ── Empty ── */
+    .empty-state {
+      text-align: center;
+      padding: 3rem 1.5rem;
+      color: var(--ink-faint);
+    }
+    .empty-state i { font-size: 2.2rem; opacity: 0.3; margin-bottom: 0.6rem; display: block; }
+    .empty-state p { font-size: 0.9rem; margin: 0; }
+
+    /* ── Loading ── */
+    .loading-overlay {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+      color: var(--ink-faint);
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Search ── */
+    .search-bar {
+      position: relative;
+      max-width: 400px;
+      margin-bottom: 1.25rem;
+    }
+    .search-input {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.15);
+      border-radius: 10px;
+      padding: 0.65rem 1rem 0.65rem 2.4rem;
+      color: var(--ink);
+      font-size: 0.88rem;
+      width: 100%;
+      box-sizing: border-box;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .search-input:focus { border-color: rgba(138,180,214,0.35); }
+    .search-input::placeholder { color: var(--ink-faint); }
+    .search-icon {
+      position: absolute;
+      left: 0.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-faint);
+      font-size: 0.85rem;
+    }
+
+    /* ── Preview code ── */
+    .preview-block {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.08);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 200px;
+      overflow-y: auto;
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body data-require-auth="true" data-page="mcp">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- ── Hero ── -->
+      <div class="page-hero">
+        <div>
+          <h1><i class="fa-solid fa-plug" style="color:var(--purple);margin-right:.5rem;"></i>MCP Tools</h1>
+          <p>Model Context Protocol — discover, execute, and register tools available to the AI</p>
+          <div class="hero-badges">
+            <span class="hero-badge badge-purple"><i class="fa-solid fa-toolbox"></i> Tool Registry</span>
+            <span class="hero-badge badge-teal"><i class="fa-solid fa-bolt"></i> Live Execution</span>
+            <span class="hero-badge badge-amber"><i class="fa-solid fa-clock-rotate-left"></i> History Log</span>
+            <span class="hero-badge badge-blue"><i class="fa-solid fa-plus"></i> Custom Tools</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-ghost" onclick="loadTools(); loadHistory();">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stat-grid" id="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Available Tools</div>
+          <div class="stat-val" id="s-tools">—</div>
+          <div class="stat-sub">registered in MCP</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Executions</div>
+          <div class="stat-val" id="s-execs">—</div>
+          <div class="stat-sub">total historical</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Success Rate</div>
+          <div class="stat-val" id="s-rate">—</div>
+          <div class="stat-sub">of last 100</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Last Call</div>
+          <div class="stat-val" id="s-last">—</div>
+          <div class="stat-sub" id="s-last-sub">no calls yet</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="mcp-tabs" role="tablist">
+        <button class="mcp-tab active" data-panel="tools" onclick="switchTab('tools')" role="tab">
+          <i class="fa-solid fa-toolbox"></i> Tools
+        </button>
+        <button class="mcp-tab" data-panel="history" onclick="switchTab('history')" role="tab">
+          <i class="fa-solid fa-clock-rotate-left"></i> History
+        </button>
+        <button class="mcp-tab" data-panel="register" onclick="switchTab('register')" role="tab">
+          <i class="fa-solid fa-plus"></i> Register Tool
+        </button>
+      </div>
+
+      <!-- ══════════════════ TOOLS PANEL ══════════════════ -->
+      <div id="panel-tools" class="mcp-panel active">
+        <!-- Search -->
+        <div class="search-bar">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" class="search-input" id="tool-search" placeholder="Search tools by name or description…" oninput="filterTools()" />
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-icon ci-purple"><i class="fa-solid fa-toolbox"></i></span>
+            Registered Tools
+          </div>
+          <div id="tool-grid-wrap">
+            <div class="loading-overlay">
+              <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--purple);"></i>
+              <span style="font-size:.85rem;">Loading tools…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════ HISTORY PANEL ══════════════════ -->
+      <div id="panel-history" class="mcp-panel">
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-icon ci-amber"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            Execution History
+          </div>
+          <div id="history-wrap">
+            <div class="loading-overlay">
+              <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--amber);"></i>
+              <span style="font-size:.85rem;">Loading history…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════ REGISTER PANEL ══════════════════ -->
+      <div id="panel-register" class="mcp-panel">
+        <div class="register-grid">
+          <!-- Left: form -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-teal"><i class="fa-solid fa-plus"></i></span>
+              Register New Tool
+            </div>
+
+            <div style="font-size:.82rem;color:var(--ink-muted);line-height:1.55;margin-bottom:1.25rem;padding:.85rem 1rem;background:rgba(138,180,214,.05);border-left:3px solid var(--blue);border-radius:8px;">
+              <i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:.4rem;"></i>
+              Define a new callable tool that the AI can invoke. Provide a unique name,
+              a clear description, and typed parameters.
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">Tool Name <span class="req">*</span></label>
+              <input type="text" class="form-input" id="reg-name" placeholder="e.g. calculate_tax" pattern="[a-zA-Z_][a-zA-Z0-9_]*" />
+              <div class="form-hint">Snake_case, no spaces, must start with a letter</div>
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">Description <span class="req">*</span></label>
+              <textarea class="form-textarea" id="reg-desc" rows="3" placeholder="Describes what the tool does. AI uses this to decide when to call it." style="font-family:'Inter',sans-serif;font-size:.86rem;min-height:70px;"></textarea>
+            </div>
+
+            <div class="form-row" style="margin-bottom:.35rem;">
+              <label class="form-label">Parameters</label>
+            </div>
+            <div class="params-builder" id="params-builder"></div>
+            <button class="btn-add-param" onclick="addParamRow()">
+              <i class="fa-solid fa-plus"></i> Add Parameter
+            </button>
+
+            <div style="margin-top:1.5rem;display:flex;gap:.6rem;">
+              <button class="btn btn-teal" id="btn-register" onclick="registerTool()">
+                <i class="fa-solid fa-check"></i> Register Tool
+              </button>
+              <button class="btn btn-ghost" onclick="clearRegisterForm()">
+                <i class="fa-solid fa-xmark"></i> Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: preview -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-blue"><i class="fa-solid fa-code"></i></span>
+              JSON Preview
+            </div>
+            <div style="font-size:.78rem;color:var(--ink-muted);margin-bottom:.75rem;font-family:'JetBrains Mono',monospace;">
+              // This payload will be POSTed to /api/mcp/register
+            </div>
+            <div class="preview-block" id="reg-preview">{
+  "name": "",
+  "description": "",
+  "parameters": {}
+}</div>
+
+            <div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid rgba(138,180,214,.08);">
+              <div style="font-size:.75rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.6rem;">Tips</div>
+              <ul style="font-size:.82rem;color:var(--ink-muted);line-height:1.65;padding-left:1.1rem;margin:0;">
+                <li>Use clear, verb-first names like <code style="color:var(--blue);">get_weather</code></li>
+                <li>Descriptions should tell the AI WHEN to call the tool</li>
+                <li>Mark parameters required to enforce validation</li>
+                <li>Supported types: string, number, integer, boolean, object, array</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- ══════════════════ EXECUTE MODAL ══════════════════ -->
+<div class="modal-backdrop" id="exec-modal" onclick="if(event.target===this)closeExecModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">
+        <span class="modal-title-icon"><i class="fa-solid fa-play"></i></span>
+        <span id="exec-modal-title">Execute Tool</span>
+      </div>
+      <button class="btn-close" onclick="closeExecModal()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-desc" id="exec-modal-desc">Tool description…</div>
+
+      <div id="exec-form-fields"></div>
+
+      <!-- Result -->
+      <div class="exec-result" id="exec-result">
+        <div class="exec-header">
+          <span class="exec-status" id="exec-status">
+            <i class="fa-solid fa-check"></i> Success
+          </span>
+          <span class="exec-time" id="exec-time"></span>
+        </div>
+        <div class="exec-output" id="exec-output"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeExecModal()">Close</button>
+        <button class="btn btn-primary" id="btn-run-tool" onclick="executeTool()">
+          <i class="fa-solid fa-play"></i> Execute
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ ARGS MODAL (for history view) ══════════════════ -->
+<div class="modal-backdrop" id="args-modal" onclick="if(event.target===this)document.getElementById('args-modal').classList.remove('visible')">
+  <div class="modal" style="width:min(560px,92vw);">
+    <div class="modal-header">
+      <div class="modal-title">
+        <span class="modal-title-icon" style="background:rgba(229,177,92,.18);color:var(--amber);"><i class="fa-solid fa-code"></i></span>
+        <span>Execution Details</span>
+      </div>
+      <button class="btn-close" onclick="document.getElementById('args-modal').classList.remove('visible')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-muted);font-family:'JetBrains Mono',monospace;margin-bottom:.4rem;">Arguments</div>
+      <div class="preview-block" id="args-preview-body"></div>
+
+      <div style="font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-muted);font-family:'JetBrains Mono',monospace;margin:1rem 0 .4rem;">Result</div>
+      <div class="preview-block" id="args-result-body"></div>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/app.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════
+   MCP TOOLS PAGE
+═══════════════════════════════════════════════════════ */
+
+let ALL_TOOLS   = [];
+let HISTORY     = [];
+let ACTIVE_TOOL = null;
+
+/* ── Tabs ── */
+function switchTab(name) {
+  document.querySelectorAll('.mcp-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.mcp-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`[data-panel="${name}"]`).classList.add('active');
+  document.getElementById(`panel-${name}`).classList.add('active');
+
+  if (name === 'history') loadHistory();
+}
+
+/* ═══════════════ LOAD TOOLS ═══════════════ */
+async function loadTools() {
+  const wrap = document.getElementById('tool-grid-wrap');
+  wrap.innerHTML = `<div class="loading-overlay">
+    <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--purple);"></i>
+    <span style="font-size:.85rem;">Loading tools…</span>
+  </div>`;
+
+  try {
+    const data = await LuminaApp.apiGet('/api/mcp/tools');
+    /* Response: { total_tools, tools: [{name, description, parameters}] } */
+    ALL_TOOLS = Array.isArray(data.tools) ? data.tools : (Array.isArray(data) ? data : []);
+
+    /* Update stat */
+    LuminaApp.countUp(document.getElementById('s-tools'), ALL_TOOLS.length, 0, 700);
+
+    renderToolGrid(ALL_TOOLS);
+  } catch(e) {
+    wrap.innerHTML = `<div class="empty-state">
+      <i class="fa-solid fa-triangle-exclamation" style="color:var(--red);"></i>
+      <p>${LuminaApp.escapeHtml(e.message)}</p>
+    </div>`;
+    document.getElementById('s-tools').textContent = '0';
+  }
+}
+
+function renderToolGrid(tools) {
+  const wrap = document.getElementById('tool-grid-wrap');
+
+  if (!tools.length) {
+    wrap.innerHTML = `<div class="empty-state">
+      <i class="fa-solid fa-toolbox"></i>
+      <p>No tools registered yet</p>
+    </div>`;
+    return;
+  }
+
+  wrap.innerHTML = `<div class="tool-grid" id="tool-grid"></div>`;
+  const grid = document.getElementById('tool-grid');
+
+  tools.forEach(t => {
+    const name    = t.name || 'unnamed';
+    const desc    = t.description || 'No description provided.';
+    const params  = t.parameters || t.args || {};
+    const paramCount = Object.keys(params.properties || params || {}).length;
+    const icon    = pickIconForTool(name);
+
+    const card = document.createElement('div');
+    card.className = 'tool-card';
+    card.onclick = () => openExecModal(t);
+    card.innerHTML = `
+      <div class="tool-header">
+        <div class="tool-icon"><i class="fa-solid ${icon}"></i></div>
+        <div style="flex:1;min-width:0;">
+          <h3 class="tool-name">${LuminaApp.escapeHtml(name)}</h3>
+        </div>
+      </div>
+      <div class="tool-desc">${LuminaApp.escapeHtml(desc)}</div>
+      <div class="tool-footer">
+        <span class="tool-params-count">
+          <i class="fa-solid fa-sliders" style="margin-right:.3rem;"></i>${paramCount} param${paramCount === 1 ? '' : 's'}
+        </span>
+        <button class="btn-execute" onclick="event.stopPropagation();openExecModal(${JSON.stringify(name)}, true)">
+          <i class="fa-solid fa-play"></i> Execute
+        </button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function pickIconForTool(name) {
+  const n = name.toLowerCase();
+  if (n.includes('sql') || n.includes('query'))    return 'fa-database';
+  if (n.includes('forecast') || n.includes('predict')) return 'fa-chart-line';
+  if (n.includes('customer'))                       return 'fa-users';
+  if (n.includes('anomaly') || n.includes('outlier')) return 'fa-triangle-exclamation';
+  if (n.includes('report'))                         return 'fa-file-lines';
+  if (n.includes('search') || n.includes('find'))   return 'fa-magnifying-glass';
+  if (n.includes('email') || n.includes('notify'))  return 'fa-envelope';
+  if (n.includes('calc') || n.includes('compute'))  return 'fa-calculator';
+  if (n.includes('weather'))                        return 'fa-cloud-sun';
+  if (n.includes('http') || n.includes('web') || n.includes('fetch')) return 'fa-globe';
+  if (n.includes('file') || n.includes('doc'))      return 'fa-file';
+  if (n.includes('chart') || n.includes('graph'))   return 'fa-chart-column';
+  if (n.includes('translate'))                      return 'fa-language';
+  return 'fa-wrench';
+}
+
+/* ── Search filter ── */
+function filterTools() {
+  const q = document.getElementById('tool-search').value.trim().toLowerCase();
+  if (!q) { renderToolGrid(ALL_TOOLS); return; }
+  const filtered = ALL_TOOLS.filter(t =>
+    (t.name || '').toLowerCase().includes(q) ||
+    (t.description || '').toLowerCase().includes(q)
+  );
+  renderToolGrid(filtered);
+}
+
+/* ═══════════════ EXECUTE MODAL ═══════════════ */
+function openExecModal(toolOrName, byName) {
+  let tool = toolOrName;
+  if (byName) {
+    tool = ALL_TOOLS.find(t => t.name === toolOrName);
+    if (!tool) return;
+  }
+  ACTIVE_TOOL = tool;
+
+  document.getElementById('exec-modal-title').textContent = `Execute: ${tool.name}`;
+  document.getElementById('exec-modal-desc').textContent  = tool.description || 'No description.';
+
+  /* Build form fields from parameters schema */
+  const fieldsWrap = document.getElementById('exec-form-fields');
+  fieldsWrap.innerHTML = '';
+
+  /* Normalize parameters: could be JSON Schema {properties:{...},required:[...]} or a plain dict */
+  const params   = tool.parameters || tool.args || {};
+  const props    = params.properties || params;
+  const required = Array.isArray(params.required) ? params.required : [];
+
+  if (!Object.keys(props).length) {
+    fieldsWrap.innerHTML = `<div style="text-align:center;padding:1rem;color:var(--ink-faint);font-size:.85rem;">
+      <i class="fa-solid fa-check-circle" style="color:var(--green);margin-right:.4rem;"></i>
+      This tool takes no parameters
+    </div>`;
+  } else {
+    Object.entries(props).forEach(([key, spec]) => {
+      const type    = spec.type || 'string';
+      const desc    = spec.description || '';
+      const dflt    = spec.default;
+      const enumVals = spec.enum;
+      const isReq   = required.includes(key);
+
+      const row = document.createElement('div');
+      row.className = 'form-row';
+
+      let inputHtml = '';
+      if (enumVals && Array.isArray(enumVals)) {
+        inputHtml = `<select class="form-select" data-key="${key}" data-type="${type}">
+          ${enumVals.map(v => `<option value="${LuminaApp.escapeHtml(String(v))}" ${dflt === v ? 'selected' : ''}>${LuminaApp.escapeHtml(String(v))}</option>`).join('')}
+        </select>`;
+      } else if (type === 'boolean') {
+        inputHtml = `<select class="form-select" data-key="${key}" data-type="boolean">
+          <option value="true"  ${dflt === true  ? 'selected' : ''}>true</option>
+          <option value="false" ${dflt === false ? 'selected' : ''}>false</option>
+        </select>`;
+      } else if (type === 'number' || type === 'integer') {
+        inputHtml = `<input type="number" class="form-input" data-key="${key}" data-type="${type}"
+          value="${dflt != null ? dflt : ''}" step="${type === 'integer' ? '1' : 'any'}"
+          placeholder="Numeric value" />`;
+      } else if (type === 'object' || type === 'array') {
+        inputHtml = `<textarea class="form-textarea" data-key="${key}" data-type="${type}" rows="3"
+          placeholder="${type === 'array' ? '[…]' : '{ … }'} (JSON)">${dflt != null ? JSON.stringify(dflt, null, 2) : ''}</textarea>`;
+      } else {
+        inputHtml = `<input type="text" class="form-input" data-key="${key}" data-type="string"
+          value="${dflt != null ? LuminaApp.escapeHtml(String(dflt)) : ''}"
+          placeholder="${LuminaApp.escapeHtml(desc || 'String value')}" />`;
+      }
+
+      row.innerHTML = `
+        <label class="form-label">
+          ${LuminaApp.escapeHtml(key)}${isReq ? '<span class="req">*</span>' : ''}
+          <span class="form-type-badge">${type}</span>
+        </label>
+        ${inputHtml}
+        ${desc ? `<div class="form-hint">${LuminaApp.escapeHtml(desc)}</div>` : ''}
+      `;
+      fieldsWrap.appendChild(row);
+    });
+  }
+
+  /* Reset result area */
+  document.getElementById('exec-result').classList.remove('visible', 'success', 'error');
+
+  document.getElementById('exec-modal').classList.add('visible');
+}
+
+function closeExecModal() {
+  document.getElementById('exec-modal').classList.remove('visible');
+  ACTIVE_TOOL = null;
+}
+
+async function executeTool() {
+  if (!ACTIVE_TOOL) return;
+  const btn = document.getElementById('btn-run-tool');
+  LuminaApp.setButtonLoading(btn, 'Executing…');
+
+  /* Collect args from form */
+  const inputs = document.querySelectorAll('#exec-form-fields [data-key]');
+  const args = {};
+  try {
+    inputs.forEach(el => {
+      const key  = el.dataset.key;
+      const type = el.dataset.type;
+      let val    = el.value;
+
+      if (val === '' || val == null) return; // skip empty optional
+
+      if (type === 'number')  args[key] = parseFloat(val);
+      else if (type === 'integer') args[key] = parseInt(val, 10);
+      else if (type === 'boolean') args[key] = (val === 'true');
+      else if (type === 'object' || type === 'array') {
+        try { args[key] = JSON.parse(val); }
+        catch { throw new Error(`Invalid JSON in field "${key}"`); }
+      } else {
+        args[key] = val;
+      }
+    });
+  } catch(e) {
+    LuminaApp.showError(e.message);
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Execute');
+    return;
+  }
+
+  const startTime = performance.now();
+
+  try {
+    const payload = {
+      tool_name: ACTIVE_TOOL.name,
+      arguments: args
+    };
+    const resp = await LuminaApp.apiPost('/api/mcp/execute', payload);
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+
+    /* Render result */
+    const resultBox = document.getElementById('exec-result');
+    resultBox.classList.add('visible', 'success');
+    resultBox.classList.remove('error');
+
+    document.getElementById('exec-status').innerHTML = `<i class="fa-solid fa-check"></i> Success`;
+    document.getElementById('exec-status').className = 'exec-status ok';
+    document.getElementById('exec-time').textContent = `Completed in ${elapsed}s`;
+
+    /* Output — pretty-print if JSON */
+    let outText;
+    if (typeof resp === 'object') {
+      outText = JSON.stringify(resp, null, 2);
+    } else {
+      outText = String(resp);
+    }
+    document.getElementById('exec-output').textContent = outText;
+
+    LuminaApp.showSuccess(`Tool "${ACTIVE_TOOL.name}" executed`);
+
+    /* Refresh history + stats */
+    loadHistory();
+  } catch(e) {
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+
+    const resultBox = document.getElementById('exec-result');
+    resultBox.classList.add('visible', 'error');
+    resultBox.classList.remove('success');
+
+    document.getElementById('exec-status').innerHTML = `<i class="fa-solid fa-xmark"></i> Failed`;
+    document.getElementById('exec-status').className = 'exec-status err';
+    document.getElementById('exec-time').textContent = `Failed after ${elapsed}s`;
+    document.getElementById('exec-output').textContent = e.message || String(e);
+
+    LuminaApp.showError(e.message || 'Execution failed');
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Execute');
+  }
+}
+
+/* ═══════════════ HISTORY ═══════════════ */
+async function loadHistory() {
+  const wrap = document.getElementById('history-wrap');
+  wrap.innerHTML = `<div class="loading-overlay">
+    <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--amber);"></i>
+    <span style="font-size:.85rem;">Loading history…</span>
+  </div>`;
+
+  try {
+    const data = await LuminaApp.apiGet('/api/mcp/history?limit=20');
+    /* Various backend shapes: {entries:[...], history:[...], calls:[...]} or raw array */
+    HISTORY = data.entries || data.history || data.calls || (Array.isArray(data) ? data : []);
+    renderHistory();
+    updateHistoryStats();
+  } catch(e) {
+    wrap.innerHTML = `<div class="empty-state">
+      <i class="fa-solid fa-triangle-exclamation" style="color:var(--red);"></i>
+      <p>${LuminaApp.escapeHtml(e.message)}</p>
+    </div>`;
+  }
+}
+
+function renderHistory() {
+  const wrap = document.getElementById('history-wrap');
+  if (!HISTORY.length) {
+    wrap.innerHTML = `<div class="empty-state">
+      <i class="fa-solid fa-clock-rotate-left"></i>
+      <p>No executions yet — try running a tool</p>
+    </div>`;
+    return;
+  }
+
+  const rowsHtml = HISTORY.map((h, idx) => {
+    const toolName = h.tool_name || h.name || h.tool || '—';
+    const args     = h.arguments || h.args || h.input || {};
+    const result   = h.result || h.output || h.response || '';
+    const ok       = h.success !== false && !h.error;
+    const ts       = h.timestamp || h.ts || h.created_at || h.time;
+    const duration = h.duration_ms || h.duration;
+
+    const dateObj  = ts ? new Date(ts) : null;
+    const timeStr  = dateObj && !isNaN(dateObj) ? LuminaApp.timeAgo(dateObj) : '—';
+    const argsShort = Object.keys(args).length
+      ? Object.keys(args).slice(0, 3).join(', ') + (Object.keys(args).length > 3 ? '…' : '')
+      : '(none)';
+
+    return `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:.55rem;">
+            <div style="width:26px;height:26px;border-radius:6px;background:rgba(160,153,217,.12);color:var(--purple);display:flex;align-items:center;justify-content:center;font-size:.72rem;">
+              <i class="fa-solid ${pickIconForTool(toolName)}"></i>
+            </div>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:.83rem;color:var(--white);">${LuminaApp.escapeHtml(toolName)}</span>
+          </div>
+        </td>
+        <td class="mono">${LuminaApp.escapeHtml(argsShort)}</td>
+        <td>
+          <span class="hist-badge ${ok ? 'ok' : 'err'}">
+            <i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i>${ok ? 'success' : 'failed'}
+          </span>
+        </td>
+        <td class="mono">${duration != null ? Number(duration).toFixed(0) + 'ms' : '—'}</td>
+        <td class="mono">${timeStr}</td>
+        <td>
+          <button class="btn-view-args" onclick='showArgsModal(${JSON.stringify(idx)})'>
+            <i class="fa-solid fa-eye"></i> View
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  wrap.innerHTML = `
+    <div class="history-table-wrap">
+      <table class="hist-table">
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Arguments</th>
+            <th>Status</th>
+            <th>Duration</th>
+            <th>When</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function updateHistoryStats() {
+  const total = HISTORY.length;
+  const okCount = HISTORY.filter(h => h.success !== false && !h.error).length;
+  const rate = total ? Math.round((okCount / total) * 100) : 0;
+
+  LuminaApp.countUp(document.getElementById('s-execs'), total, 0, 800);
+  document.getElementById('s-rate').textContent = total ? `${rate}%` : '—';
+
+  if (total > 0) {
+    const latest = HISTORY[0];
+    const latestName = latest.tool_name || latest.name || latest.tool || 'unknown';
+    const latestTs   = latest.timestamp || latest.ts || latest.created_at || latest.time;
+    document.getElementById('s-last').textContent = latestName;
+    if (latestTs) {
+      document.getElementById('s-last-sub').textContent = LuminaApp.timeAgo(new Date(latestTs));
+    }
+  }
+}
+
+function showArgsModal(idx) {
+  const h = HISTORY[idx];
+  if (!h) return;
+
+  const args   = h.arguments || h.args || h.input || {};
+  const result = h.result || h.output || h.response || '(no output)';
+
+  document.getElementById('args-preview-body').textContent =
+    Object.keys(args).length ? JSON.stringify(args, null, 2) : '(no arguments)';
+
+  document.getElementById('args-result-body').textContent =
+    typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result);
+
+  document.getElementById('args-modal').classList.add('visible');
+}
+
+/* ═══════════════ REGISTER TOOL ═══════════════ */
+function addParamRow(name, type, desc, req) {
+  const wrap = document.getElementById('params-builder');
+  const row = document.createElement('div');
+  row.className = 'param-row';
+  const types = ['string', 'number', 'integer', 'boolean', 'object', 'array'];
+
+  row.innerHTML = `
+    <input type="text" placeholder="param_name" value="${name || ''}" oninput="updatePreview()" />
+    <select oninput="updatePreview()">
+      ${types.map(t => `<option value="${t}" ${t === (type || 'string') ? 'selected' : ''}>${t}</option>`).join('')}
+    </select>
+    <input type="text" placeholder="description" value="${desc || ''}" oninput="updatePreview()" />
+    <div style="display:flex;gap:.35rem;align-items:center;">
+      <label style="display:flex;align-items:center;gap:.3rem;font-size:.72rem;color:var(--ink-muted);cursor:pointer;user-select:none;">
+        <input type="checkbox" ${req ? 'checked' : ''} oninput="updatePreview()" style="cursor:pointer;" />
+        req
+      </label>
+      <button class="btn-remove" onclick="this.closest('.param-row').remove();updatePreview();">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+  `;
+  wrap.appendChild(row);
+  updatePreview();
+}
+
+function buildRegisterPayload() {
+  const name = document.getElementById('reg-name').value.trim();
+  const desc = document.getElementById('reg-desc').value.trim();
+
+  const props    = {};
+  const required = [];
+  document.querySelectorAll('#params-builder .param-row').forEach(row => {
+    const [nameEl, typeEl, descEl] = row.querySelectorAll('input, select');
+    const cbEl = row.querySelector('input[type="checkbox"]');
+    const paramName = nameEl.value.trim();
+    if (!paramName) return;
+    props[paramName] = { type: typeEl.value };
+    if (descEl.value.trim()) props[paramName].description = descEl.value.trim();
+    if (cbEl && cbEl.checked) required.push(paramName);
+  });
+
+  const parameters = { type: 'object', properties: props };
+  if (required.length) parameters.required = required;
+
+  return { name, description: desc, parameters };
+}
+
+function updatePreview() {
+  const payload = buildRegisterPayload();
+  document.getElementById('reg-preview').textContent = JSON.stringify(payload, null, 2);
+}
+
+async function registerTool() {
+  const payload = buildRegisterPayload();
+  if (!payload.name) {
+    LuminaApp.showWarning('Tool name is required');
+    return;
+  }
+  if (!payload.description) {
+    LuminaApp.showWarning('Description is required');
+    return;
+  }
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(payload.name)) {
+    LuminaApp.showWarning('Name must be snake_case, no spaces');
+    return;
+  }
+
+  const btn = document.getElementById('btn-register');
+  LuminaApp.setButtonLoading(btn, 'Registering…');
+  try {
+    await LuminaApp.apiPost('/api/mcp/register', payload);
+    LuminaApp.showSuccess(`Tool "${payload.name}" registered`);
+    clearRegisterForm();
+    /* Refresh tools list */
+    await loadTools();
+    switchTab('tools');
+  } catch(e) {
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-check"></i> Register Tool');
+  }
+}
+
+function clearRegisterForm() {
+  document.getElementById('reg-name').value = '';
+  document.getElementById('reg-desc').value = '';
+  document.getElementById('params-builder').innerHTML = '';
+  updatePreview();
+}
+
+/* ═══════════════ INIT ═══════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  LuminaApp.buildSidebar();
+  LuminaApp.buildTopbar({ title: 'MCP Tools', icon: 'fa-plug' });
+
+  loadTools();
+  loadHistory();
+
+  /* Initial preview */
+  updatePreview();
+
+  /* Keyboard shortcuts */
+  document.addEventListener('keydown', e => {
+    if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      LuminaApp.openCommandPalette();
+    }
+    if (e.altKey) {
+      if (e.key === '1') switchTab('tools');
+      if (e.key === '2') switchTab('history');
+      if (e.key === '3') switchTab('register');
+    }
+    if (e.key === 'Escape') {
+      document.getElementById('exec-modal').classList.remove('visible');
+      document.getElementById('args-modal').classList.remove('visible');
+    }
+  });
+});
+</script>
+</body>
+</html>
+

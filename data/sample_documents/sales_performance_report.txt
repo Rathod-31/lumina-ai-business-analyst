@@ -1,0 +1,48 @@
+LUMINA AI - SALES PERFORMANCE REPORT Q2 2026
+============================================================
+
+EXECUTIVE SUMMARY
+----------------------------------------
+Total Revenue: $5,812,450.00
+Total Orders: 247
+Average Order Value: $23,531.37
+Active Customers: 50
+Customer Retention Rate: 94.2%
+Net Promoter Score: 72
+
+REGIONAL BREAKDOWN
+----------------------------------------
+East Region:    $1,906,483.60  |  81 orders  |  +28.4% YoY
+South Region:   $1,318,245.90  |  54 orders  |  +19.2% YoY
+West Region:    $987,320.50    |  42 orders  |  +15.8% YoY
+Central Region: $892,140.00    |  38 orders  |  +22.1% YoY
+North Region:   $708,260.00    |  32 orders  |  +11.3% YoY
+
+PRODUCT CATEGORY PERFORMANCE
+----------------------------------------
+Electronics: $2,324,980.00 (40.0%) - Margin: 45%
+Software:    $1,745,235.00 (30.0%) - Margin: 82%
+Hardware:    $1,044,441.00 (18.0%) - Margin: 38%
+Services:    $697,794.00   (12.0%) - Margin: 71%
+
+CUSTOMER SEGMENTS
+----------------------------------------
+Enterprise:  $3,198,847.50 (55%) - 12 customers - Avg deal $266,570
+SMB:         $1,743,735.00 (30%) - 28 customers - Avg deal $62,276
+Mid-Market:  $869,867.50   (15%) - 10 customers - Avg deal $86,986
+
+TOP CUSTOMERS
+----------------------------------------
+1. Brandon Davis    (Enterprise) - $342,890.00
+2. Sarah Mitchell   (Enterprise) - $318,450.00
+3. James Rodriguez  (Enterprise) - $298,120.00
+4. Emily Chen       (Mid-Market) - $187,340.00
+5. Michael Torres   (Enterprise) - $176,890.00
+
+RECOMMENDATIONS
+----------------------------------------
+1. Increase investment in East region - highest ROI per sales rep
+2. Accelerate Software growth - highest margin at 82%
+3. Focus Enterprise retention - 12 customers = 55% of revenue
+4. Launch Mid-Market expansion - underserved at 15% share
+5. Develop North region - lowest growth, highest opportunity

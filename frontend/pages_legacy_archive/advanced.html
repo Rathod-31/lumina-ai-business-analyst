@@ -1,0 +1,1153 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Advanced Analytics â€” Lumina AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    /* â”€â”€ Layout â”€â”€ */
+    .page { padding: 0 2rem 3rem; }
+
+    /* â”€â”€ Tab Nav â”€â”€ */
+    .adv-tabs {
+      display: flex;
+      gap: 0.25rem;
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 14px;
+      padding: 0.35rem;
+      margin-bottom: 2rem;
+      width: fit-content;
+    }
+    .adv-tab {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1.4rem;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .adv-tab:hover { background: rgba(138,180,214,0.08); color: var(--ink); }
+    .adv-tab.active {
+      background: var(--navy-elev);
+      color: var(--white);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    }
+    .adv-tab i { font-size: 0.9rem; }
+
+    /* â”€â”€ Tab Panels â”€â”€ */
+    .adv-panel { display: none; }
+    .adv-panel.active { display: block; }
+
+    /* â”€â”€ Cards â”€â”€ */
+    .adv-card {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 16px;
+      padding: 1.75rem;
+      margin-bottom: 1.5rem;
+      transition: border-color 0.25s;
+    }
+    .adv-card:hover { border-color: rgba(138,180,214,0.22); }
+
+    .adv-card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--white);
+      margin-bottom: 1.25rem;
+    }
+    .adv-card-title i {
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .icon-purple { background: rgba(160,153,217,0.18); color: var(--purple); }
+    .icon-teal   { background: rgba(111,184,178,0.18); color: var(--teal); }
+    .icon-amber  { background: rgba(229,177,92,0.18);  color: var(--amber); }
+
+    /* â”€â”€ Two-col layout â”€â”€ */
+    .adv-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    @media (max-width: 900px) { .adv-grid-2 { grid-template-columns: 1fr; } }
+
+    /* â”€â”€ Form Elements â”€â”€ */
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-bottom: 1rem;
+    }
+    .form-row label {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .form-row input,
+    .form-row select,
+    .form-row textarea {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+      color: var(--ink);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .form-row input:focus,
+    .form-row select:focus,
+    .form-row textarea:focus {
+      border-color: rgba(138,180,214,0.45);
+    }
+    .form-row select option { background: var(--navy-deep); }
+
+    /* â”€â”€ Mode Toggle â”€â”€ */
+    .mode-toggle {
+      display: flex;
+      gap: 0.25rem;
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 8px;
+      padding: 0.2rem;
+      width: fit-content;
+      margin-bottom: 1rem;
+    }
+    .mode-btn {
+      padding: 0.35rem 1rem;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: 'Inter', sans-serif;
+    }
+    .mode-btn.active { background: var(--navy-elev); color: var(--white); }
+
+    /* â”€â”€ Action Buttons â”€â”€ */
+    .btn-run {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.6rem;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-purple {
+      background: linear-gradient(135deg, var(--purple), #7B6FC4);
+      color: var(--white);
+    }
+    .btn-purple:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(160,153,217,0.35); }
+    .btn-teal {
+      background: linear-gradient(135deg, var(--teal), #5AA8A2);
+      color: var(--white);
+    }
+    .btn-teal:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(111,184,178,0.35); }
+    .btn-amber {
+      background: linear-gradient(135deg, var(--amber), #CC9C47);
+      color: var(--navy-deep);
+    }
+    .btn-amber:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(229,177,92,0.35); }
+    .btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* â”€â”€ Results â”€â”€ */
+    .result-section {
+      margin-top: 1.5rem;
+      display: none;
+    }
+    .result-section.visible { display: block; }
+
+    .stat-row {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+    .stat-chip {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 10px;
+      padding: 0.75rem 1.1rem;
+      flex: 1;
+      min-width: 120px;
+    }
+    .stat-chip-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-bottom: 0.3rem;
+    }
+    .stat-chip-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      font-family: 'Space Grotesk', sans-serif;
+      color: var(--white);
+    }
+    .stat-chip-value.positive { color: var(--teal); }
+    .stat-chip-value.negative { color: var(--red); }
+
+    /* â”€â”€ Chart Wrapper â”€â”€ */
+    .chart-wrap {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-top: 1rem;
+    }
+    .chart-wrap canvas { max-height: 280px; }
+
+    /* â”€â”€ Method Trail â”€â”€ */
+    .method-trail {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-top: 1rem;
+    }
+    .trail-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(138,180,214,0.08);
+      color: var(--ink-muted);
+      border: 1px solid rgba(138,180,214,0.12);
+    }
+    .trail-badge.ok { background: rgba(127,176,138,0.10); color: var(--green); border-color: rgba(127,176,138,0.2); }
+    .trail-badge.err { background: rgba(232,90,79,0.10); color: var(--red); border-color: rgba(232,90,79,0.2); }
+
+    /* â”€â”€ Importance Table â”€â”€ */
+    .importance-list { list-style: none; padding: 0; margin: 0; }
+    .importance-item {
+      display: grid;
+      grid-template-columns: 140px 1fr 60px;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(138,180,214,0.06);
+    }
+    .importance-item:last-child { border-bottom: none; }
+    .imp-name {
+      font-size: 0.82rem;
+      color: var(--ink);
+      font-family: 'JetBrains Mono', monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .imp-bar-wrap {
+      background: rgba(138,180,214,0.06);
+      border-radius: 4px;
+      height: 6px;
+      overflow: hidden;
+    }
+    .imp-bar {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--amber), var(--red));
+      transition: width 0.6s ease;
+    }
+    .imp-val {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      text-align: right;
+    }
+
+    /* â”€â”€ Custom data section â”€â”€ */
+    .custom-section {
+      display: none;
+      margin-top: 0.75rem;
+      padding: 1rem;
+      background: rgba(138,180,214,0.04);
+      border: 1px dashed rgba(138,180,214,0.2);
+      border-radius: 10px;
+    }
+    .custom-section.visible { display: block; }
+    .custom-note {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-bottom: 0.75rem;
+      font-style: italic;
+    }
+
+    /* â”€â”€ Page Header â”€â”€ */
+    .page-hero {
+      padding: 2rem 0 1.5rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .page-hero-left h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--white);
+      margin: 0 0 0.3rem;
+    }
+    .page-hero-left p {
+      color: var(--ink-muted);
+      font-size: 0.9rem;
+      margin: 0;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      background: rgba(160,153,217,0.12);
+      color: var(--purple);
+      border: 1px solid rgba(160,153,217,0.2);
+      margin-top: 0.4rem;
+    }
+
+    /* â”€â”€ WhatIf changes builder â”€â”€ */
+    .changes-builder { display: flex; flex-direction: column; gap: 0.5rem; }
+    .change-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .change-row select,
+    .change-row input {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      color: var(--ink);
+      font-size: 0.85rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+    }
+    .btn-remove-change {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(232,90,79,0.12);
+      color: var(--red);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.8rem;
+      transition: background 0.15s;
+    }
+    .btn-remove-change:hover { background: rgba(232,90,79,0.22); }
+    .btn-add-change {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.4rem 0.9rem;
+      border-radius: 7px;
+      border: 1px dashed rgba(138,180,214,0.25);
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: 'Inter', sans-serif;
+      margin-top: 0.4rem;
+    }
+    .btn-add-change:hover { border-color: rgba(138,180,214,0.5); color: var(--ink); }
+
+    /* â”€â”€ Note box â”€â”€ */
+    .info-note {
+      background: rgba(138,180,214,0.06);
+      border: 1px solid rgba(138,180,214,0.15);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin-bottom: 1rem;
+      line-height: 1.5;
+    }
+
+    /* â”€â”€ Delta display â”€â”€ */
+    .delta-display {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+      padding: 1.5rem;
+      background: var(--navy-deep);
+      border-radius: 12px;
+      margin-bottom: 1rem;
+    }
+    .delta-block { text-align: center; }
+    .delta-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-bottom: 0.4rem;
+    }
+    .delta-val {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: 'Space Grotesk', sans-serif;
+      color: var(--white);
+    }
+    .delta-val.up { color: var(--teal); }
+    .delta-val.down { color: var(--red); }
+    .delta-arrow {
+      font-size: 1.5rem;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body data-require-auth="true" data-page="advanced">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- Hero -->
+      <div class="page-hero">
+        <div class="page-hero-left">
+          <h1><i class="fa-solid fa-flask-vial" style="color:var(--purple);margin-right:.5rem;"></i>Advanced Analytics</h1>
+          <p>Causal inference, what-if scenario simulation, and feature importance explanation</p>
+          <div class="hero-badge"><i class="fa-solid fa-atom"></i> ML-Powered â€¢ Auto DB Mode</div>
+        </div>
+      </div>
+
+      <!-- Tab Nav -->
+      <div class="adv-tabs" role="tablist">
+        <button class="adv-tab active" data-panel="causal" onclick="switchTab('causal')" role="tab">
+          <i class="fa-solid fa-arrow-right-arrow-left"></i> Causal Inference
+        </button>
+        <button class="adv-tab" data-panel="whatif" onclick="switchTab('whatif')" role="tab">
+          <i class="fa-solid fa-sliders"></i> What-If Scenarios
+        </button>
+        <button class="adv-tab" data-panel="explain" onclick="switchTab('explain')" role="tab">
+          <i class="fa-solid fa-magnifying-glass-chart"></i> Feature Explainability
+        </button>
+      </div>
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• CAUSAL PANEL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <div id="panel-causal" class="adv-panel active">
+        <div class="adv-grid-2">
+          <!-- Config -->
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-purple"><i class="fa-solid fa-arrow-right-arrow-left"></i></span>
+              Causal Analysis Configuration
+            </div>
+
+            <div class="info-note">
+              <i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:.4rem;"></i>
+              Estimates the Average Treatment Effect (ATE) of a treatment variable on an outcome.
+              DB mode auto-loads treatment/outcome from the sales database.
+            </div>
+
+            <!-- Mode toggle -->
+            <div style="margin-bottom:1rem;">
+              <div style="font-size:.78rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.4rem;">Data Source</div>
+              <div class="mode-toggle">
+                <button class="mode-btn active" id="causal-mode-db" onclick="setCausalMode('db')">
+                  <i class="fa-solid fa-database"></i> DB Auto
+                </button>
+                <button class="mode-btn" id="causal-mode-custom" onclick="setCausalMode('custom')">
+                  <i class="fa-solid fa-code"></i> Custom Data
+                </button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>Treatment Label</label>
+              <input type="text" id="causal-treatment-label" value="Premium Pricing" placeholder="e.g. Premium Pricing" />
+            </div>
+            <div class="form-row">
+              <label>Outcome Label</label>
+              <input type="text" id="causal-outcome-label" value="Revenue (USD)" placeholder="e.g. Revenue (USD)" />
+            </div>
+
+            <!-- Custom data (only for custom mode) -->
+            <div class="custom-section" id="causal-custom">
+              <div class="custom-note">Provide parallel arrays. Treatment must be binary (0 or 1). Optionally include covariates as a 2D array.</div>
+              <div class="form-row">
+                <label>Treatment (JSON array of 0/1)</label>
+                <textarea id="causal-treatment" rows="2" placeholder="[1,0,1,0,1,1,0,0,1,0]"></textarea>
+              </div>
+              <div class="form-row">
+                <label>Outcome (JSON array of floats)</label>
+                <textarea id="causal-outcome" rows="2" placeholder="[120.5,88.2,135.0,90.1,...]"></textarea>
+              </div>
+              <div class="form-row">
+                <label>Covariates (JSON 2D array, optional)</label>
+                <textarea id="causal-covariates" rows="2" placeholder="[[1.2,3.4],[0.8,2.1],...]"></textarea>
+              </div>
+            </div>
+
+            <div style="margin-top:1rem;">
+              <button class="btn-run btn-purple" id="btn-causal" onclick="runCausal()">
+                <i class="fa-solid fa-play"></i> Run Causal Analysis
+              </button>
+            </div>
+          </div>
+
+          <!-- Result placeholder / stats -->
+          <div class="adv-card" id="causal-result-card" style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:280px;">
+            <div id="causal-placeholder" style="text-align:center;color:var(--ink-faint);">
+              <i class="fa-solid fa-arrow-right-arrow-left" style="font-size:2.5rem;margin-bottom:.75rem;opacity:.3;"></i>
+              <p style="font-size:.9rem;margin:0;">Configure and run analysis<br>to see causal estimates</p>
+            </div>
+            <div id="causal-stats" style="width:100%;display:none;">
+              <div class="adv-card-title" style="margin-bottom:1rem;">
+                <span class="icon-purple"><i class="fa-solid fa-chart-bar"></i></span>
+                Treatment Effect Results
+              </div>
+              <div class="stat-row">
+                <div class="stat-chip">
+                  <div class="stat-chip-label">ATE</div>
+                  <div class="stat-chip-value" id="c-ate">â€”</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-chip-label">Sample Size</div>
+                  <div class="stat-chip-value" id="c-n">â€”</div>
+                </div>
+              </div>
+              <div class="stat-row">
+                <div class="stat-chip">
+                  <div class="stat-chip-label">Treated</div>
+                  <div class="stat-chip-value" id="c-treated">â€”</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-chip-label">Control</div>
+                  <div class="stat-chip-value" id="c-control">â€”</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-chip-label">Treated Mean</div>
+                  <div class="stat-chip-value" id="c-tmean">â€”</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-chip-label">Control Mean</div>
+                  <div class="stat-chip-value" id="c-cmean">â€”</div>
+                </div>
+              </div>
+              <div id="c-note" style="font-size:.8rem;color:var(--ink-muted);margin-top:.5rem;font-style:italic;"></div>
+              <div class="method-trail" id="c-trail"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Causal Chart -->
+        <div class="result-section" id="causal-chart-section">
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-purple"><i class="fa-solid fa-chart-column"></i></span>
+              Causal Effect Visualization
+            </div>
+            <div class="chart-wrap">
+              <canvas id="causal-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• WHATIF PANEL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <div id="panel-whatif" class="adv-panel">
+        <div class="adv-grid-2">
+          <!-- Config -->
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-teal"><i class="fa-solid fa-sliders"></i></span>
+              Scenario Configuration
+            </div>
+
+            <div class="info-note">
+              <i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:.4rem;"></i>
+              DB mode uses live averages from the sales table as baseline drivers:
+              <code style="font-size:.78rem;display:block;margin-top:.3rem;color:var(--blue);">avg_quantity Â· avg_unit_price Â· avg_revenue Â· order_count</code>
+            </div>
+
+            <!-- Mode -->
+            <div style="margin-bottom:1rem;">
+              <div style="font-size:.78rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.4rem;">Data Source</div>
+              <div class="mode-toggle">
+                <button class="mode-btn active" id="whatif-mode-db" onclick="setWhatifMode('db')">
+                  <i class="fa-solid fa-database"></i> DB Auto
+                </button>
+                <button class="mode-btn" id="whatif-mode-custom" onclick="setWhatifMode('custom')">
+                  <i class="fa-solid fa-code"></i> Custom
+                </button>
+              </div>
+            </div>
+
+            <!-- Custom baseline (hidden by default) -->
+            <div class="custom-section" id="whatif-custom">
+              <div class="custom-note">Provide baseline drivers as a JSON object with numeric values.</div>
+              <div class="form-row">
+                <label>Baseline Drivers (JSON object)</label>
+                <textarea id="whatif-baseline" rows="3" placeholder='{"avg_quantity":5.2,"avg_unit_price":185.0,"avg_revenue":960.0,"order_count":200}'></textarea>
+              </div>
+            </div>
+
+            <!-- Delta mode -->
+            <div class="form-row">
+              <label>Change Mode</label>
+              <div class="mode-toggle" style="margin-bottom:0;">
+                <button class="mode-btn active" id="pct-btn-true" onclick="setPctMode(true)">% Change</button>
+                <button class="mode-btn" id="pct-btn-false" onclick="setPctMode(false)">Absolute</button>
+              </div>
+            </div>
+
+            <!-- Changes builder -->
+            <div style="font-size:.78rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.5rem;">Driver Changes</div>
+            <div class="changes-builder" id="changes-builder">
+              <!-- rows injected by JS -->
+            </div>
+            <button class="btn-add-change" onclick="addChangeRow()">
+              <i class="fa-solid fa-plus"></i> Add Driver
+            </button>
+
+            <div style="margin-top:1.25rem;">
+              <button class="btn-run btn-teal" id="btn-whatif" onclick="runWhatif()">
+                <i class="fa-solid fa-play"></i> Run Scenario
+              </button>
+            </div>
+          </div>
+
+          <!-- Result -->
+          <div class="adv-card" id="whatif-result-card" style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:300px;">
+            <div id="whatif-placeholder" style="text-align:center;color:var(--ink-faint);">
+              <i class="fa-solid fa-sliders" style="font-size:2.5rem;margin-bottom:.75rem;opacity:.3;"></i>
+              <p style="font-size:.9rem;margin:0;">Configure driver changes<br>and run to see impact</p>
+            </div>
+            <div id="whatif-stats" style="width:100%;display:none;">
+              <div class="adv-card-title" style="margin-bottom:1rem;">
+                <span class="icon-teal"><i class="fa-solid fa-arrow-trend-up"></i></span>
+                Scenario Impact
+              </div>
+              <div class="delta-display">
+                <div class="delta-block">
+                  <div class="delta-label">Baseline</div>
+                  <div class="delta-val" id="wi-baseline">â€”</div>
+                </div>
+                <div class="delta-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+                <div class="delta-block">
+                  <div class="delta-label">Scenario</div>
+                  <div class="delta-val" id="wi-scenario">â€”</div>
+                </div>
+                <div class="delta-block">
+                  <div class="delta-label">Change</div>
+                  <div class="delta-val" id="wi-pct">â€”</div>
+                </div>
+              </div>
+              <div class="stat-row" id="wi-drivers-row"></div>
+              <div class="method-trail" id="wi-trail"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WhatIf chart -->
+        <div class="result-section" id="whatif-chart-section">
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-teal"><i class="fa-solid fa-chart-bar"></i></span>
+              Baseline vs Scenario Comparison
+            </div>
+            <div class="chart-wrap">
+              <canvas id="whatif-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• EXPLAIN PANEL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+      <div id="panel-explain" class="adv-panel">
+        <div class="adv-grid-2">
+          <!-- Config -->
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-amber"><i class="fa-solid fa-magnifying-glass-chart"></i></span>
+              Explainability Configuration
+            </div>
+
+            <div class="info-note">
+              <i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:.4rem;"></i>
+              Uses SHAP or permutation importance to rank which features drive revenue predictions.
+              DB mode trains on the sales table automatically.
+            </div>
+
+            <!-- Mode -->
+            <div style="margin-bottom:1rem;">
+              <div style="font-size:.78rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.4rem;">Data Source</div>
+              <div class="mode-toggle">
+                <button class="mode-btn active" id="explain-mode-db" onclick="setExplainMode('db')">
+                  <i class="fa-solid fa-database"></i> DB Auto
+                </button>
+                <button class="mode-btn" id="explain-mode-custom" onclick="setExplainMode('custom')">
+                  <i class="fa-solid fa-code"></i> Custom
+                </button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>Top N Features</label>
+              <input type="number" id="explain-topn" value="10" min="1" max="50" />
+            </div>
+
+            <!-- Custom data -->
+            <div class="custom-section" id="explain-custom">
+              <div class="custom-note">Provide X as 2D array (rows=samples, cols=features), y as 1D array, and feature_names as string array.</div>
+              <div class="form-row">
+                <label>X â€” Feature Matrix (JSON 2D array)</label>
+                <textarea id="explain-X" rows="3" placeholder="[[1.2,3.4,5.0],[0.8,2.1,4.5],...]"></textarea>
+              </div>
+              <div class="form-row">
+                <label>y â€” Target (JSON array of floats)</label>
+                <textarea id="explain-y" rows="2" placeholder="[120.5,88.2,...]"></textarea>
+              </div>
+              <div class="form-row">
+                <label>Feature Names (JSON string array)</label>
+                <textarea id="explain-names" rows="2" placeholder='["quantity","unit_price","region"]'></textarea>
+              </div>
+            </div>
+
+            <div style="margin-top:1.25rem;">
+              <button class="btn-run btn-amber" id="btn-explain" onclick="runExplain()">
+                <i class="fa-solid fa-play"></i> Run Explainability
+              </button>
+            </div>
+          </div>
+
+          <!-- Importance list -->
+          <div class="adv-card" id="explain-result-card" style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:300px;">
+            <div id="explain-placeholder" style="text-align:center;color:var(--ink-faint);">
+              <i class="fa-solid fa-magnifying-glass-chart" style="font-size:2.5rem;margin-bottom:.75rem;opacity:.3;"></i>
+              <p style="font-size:.9rem;margin:0;">Run analysis to see<br>feature importance rankings</p>
+            </div>
+            <div id="explain-list-wrap" style="width:100%;display:none;">
+              <div class="adv-card-title" style="margin-bottom:1rem;">
+                <span class="icon-amber"><i class="fa-solid fa-ranking-star"></i></span>
+                Feature Importances
+              </div>
+              <ul class="importance-list" id="explain-list"></ul>
+              <div class="method-trail" id="explain-trail"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Explain chart -->
+        <div class="result-section" id="explain-chart-section">
+          <div class="adv-card">
+            <div class="adv-card-title">
+              <span class="icon-amber"><i class="fa-solid fa-chart-bar"></i></span>
+              Feature Importance Chart
+            </div>
+            <div class="chart-wrap">
+              <canvas id="explain-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /page -->
+  </main>
+</div>
+<script src="../shared/app.js" defer></script>
+<script>
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   ADVANCED ANALYTICS â€” Session 5 fixed payloads
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+
+/* â”€â”€ State â”€â”€ */
+let causalMode   = 'db';
+let whatifMode   = 'db';
+let explainMode  = 'db';
+let pctMode      = true;
+const DB_DRIVERS = ['avg_quantity','avg_unit_price','avg_revenue','order_count'];
+
+/* â”€â”€ Tab switching â”€â”€ */
+function switchTab(name) {
+  document.querySelectorAll('.adv-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.adv-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`[data-panel="${name}"]`).classList.add('active');
+  document.getElementById(`panel-${name}`).classList.add('active');
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• CAUSAL â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function setCausalMode(mode) {
+  causalMode = mode;
+  document.getElementById('causal-mode-db').classList.toggle('active', mode === 'db');
+  document.getElementById('causal-mode-custom').classList.toggle('active', mode === 'custom');
+  document.getElementById('causal-custom').classList.toggle('visible', mode === 'custom');
+}
+
+async function runCausal() {
+  const btn = document.getElementById('btn-causal');
+  LuminaApp.setButtonLoading(btn, 'Analyzingâ€¦');
+  try {
+    const payload = {
+      mode: causalMode,
+      treatment_label: document.getElementById('causal-treatment-label').value.trim() || 'Premium Pricing',
+      outcome_label:   document.getElementById('causal-outcome-label').value.trim()   || 'Revenue (USD)'
+    };
+
+    if (causalMode === 'custom') {
+      const treatRaw = document.getElementById('causal-treatment').value.trim();
+      const outRaw   = document.getElementById('causal-outcome').value.trim();
+      const covRaw   = document.getElementById('causal-covariates').value.trim();
+      if (!treatRaw || !outRaw) throw new Error('Treatment and Outcome arrays are required for custom mode');
+      payload.treatment = JSON.parse(treatRaw);
+      payload.outcome   = JSON.parse(outRaw);
+      if (covRaw) payload.covariates = JSON.parse(covRaw);
+    }
+
+    const data = await LuminaApp.apiPost('/api/analytics/causal', payload);
+    renderCausal(data);
+    LuminaApp.showSuccess('Causal analysis complete');
+  } catch(e) {
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Run Causal Analysis');
+  }
+}
+
+function renderCausal(d) {
+  /* Stats card */
+  const placeholder = document.getElementById('causal-placeholder');
+  const stats       = document.getElementById('causal-stats');
+  placeholder.style.display = 'none';
+  stats.style.display = 'block';
+  document.getElementById('causal-result-card').style.cssText = '';
+
+  const ate = d.ate ?? 0;
+  const ateEl = document.getElementById('c-ate');
+  ateEl.textContent = LuminaApp.formatNumber(ate);
+  ateEl.className = 'stat-chip-value ' + (ate >= 0 ? 'positive' : 'negative');
+
+  document.getElementById('c-n').textContent       = LuminaApp.formatNumber(d.sample_size ?? 0);
+  document.getElementById('c-treated').textContent = LuminaApp.formatNumber(d.treated_count ?? 0);
+  document.getElementById('c-control').textContent = LuminaApp.formatNumber(d.control_count ?? 0);
+  document.getElementById('c-tmean').textContent   = d.treated_mean_outcome != null ? LuminaApp.formatNumber(d.treated_mean_outcome) : 'â€”';
+  document.getElementById('c-cmean').textContent   = d.control_mean_outcome != null ? LuminaApp.formatNumber(d.control_mean_outcome) : 'â€”';
+  document.getElementById('c-note').textContent    = d.note || '';
+
+  /* Method trail */
+  renderTrail('c-trail', d.method_trail || [d.method_used]);
+
+  /* Chart */
+  if (d.chart) {
+    renderAdvChart('causal-chart', d.chart, 'causal-chart-section');
+  }
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• WHATIF â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function setWhatifMode(mode) {
+  whatifMode = mode;
+  document.getElementById('whatif-mode-db').classList.toggle('active', mode === 'db');
+  document.getElementById('whatif-mode-custom').classList.toggle('active', mode === 'custom');
+  document.getElementById('whatif-custom').classList.toggle('visible', mode === 'custom');
+}
+
+function setPctMode(v) {
+  pctMode = v;
+  document.getElementById('pct-btn-true').classList.toggle('active', v === true);
+  document.getElementById('pct-btn-false').classList.toggle('active', v === false);
+}
+
+/* â”€â”€ Changes builder â”€â”€ */
+function addChangeRow(key, val) {
+  const builder = document.getElementById('changes-builder');
+  const row = document.createElement('div');
+  row.className = 'change-row';
+
+  const driverOpts = DB_DRIVERS.map(d =>
+    `<option value="${d}" ${d === key ? 'selected' : ''}>${d}</option>`
+  ).join('');
+
+  row.innerHTML = `
+    <select>${driverOpts}</select>
+    <input type="number" value="${val ?? 10}" step="any" placeholder="Value" />
+    <button class="btn-remove-change" onclick="this.closest('.change-row').remove()">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  `;
+  builder.appendChild(row);
+}
+
+async function runWhatif() {
+  const btn = document.getElementById('btn-whatif');
+  LuminaApp.setButtonLoading(btn, 'Simulatingâ€¦');
+  try {
+    /* Build changes object from rows */
+    const rows = document.querySelectorAll('#changes-builder .change-row');
+    if (rows.length === 0) throw new Error('Add at least one driver change');
+
+    const changes = {};
+    rows.forEach(row => {
+      const sel = row.querySelector('select').value;
+      const val = parseFloat(row.querySelector('input').value);
+      if (!isNaN(val)) changes[sel] = val;
+    });
+    if (Object.keys(changes).length === 0) throw new Error('All change values must be numeric');
+
+    const payload = {
+      mode:    whatifMode,
+      changes: changes,
+      pct:     pctMode
+    };
+
+    if (whatifMode === 'custom') {
+      const baseRaw = document.getElementById('whatif-baseline').value.trim();
+      if (!baseRaw) throw new Error('Baseline drivers JSON required for custom mode');
+      payload.baseline_drivers = JSON.parse(baseRaw);
+    }
+
+    const data = await LuminaApp.apiPost('/api/analytics/whatif', payload);
+    renderWhatif(data);
+    LuminaApp.showSuccess('Scenario simulation complete');
+  } catch(e) {
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Run Scenario');
+  }
+}
+
+function renderWhatif(d) {
+  document.getElementById('whatif-placeholder').style.display = 'none';
+  const stats = document.getElementById('whatif-stats');
+  stats.style.display = 'block';
+  document.getElementById('whatif-result-card').style.cssText = '';
+
+  const pctChange = d.pct_change ?? 0;
+  const isUp      = pctChange >= 0;
+
+  document.getElementById('wi-baseline').textContent = LuminaApp.formatCurrency(d.baseline ?? 0);
+  document.getElementById('wi-scenario').textContent = LuminaApp.formatCurrency(d.scenario ?? 0);
+
+  const pctEl = document.getElementById('wi-pct');
+  pctEl.textContent = (isUp ? '+' : '') + LuminaApp.formatPercent(pctChange / 100);
+  pctEl.className = 'delta-val ' + (isUp ? 'up' : 'down');
+
+  /* Driver chips */
+  const driversRow = document.getElementById('wi-drivers-row');
+  driversRow.innerHTML = '';
+  const baseline = d.baseline_drivers || {};
+  const scenario = d.scenario_drivers || {};
+  Object.keys(baseline).slice(0, 4).forEach(k => {
+    const bv = baseline[k];
+    const sv = scenario[k] ?? bv;
+    const changed = sv !== bv;
+    driversRow.innerHTML += `
+      <div class="stat-chip">
+        <div class="stat-chip-label">${k}</div>
+        <div class="stat-chip-value ${changed ? (sv > bv ? 'positive' : 'negative') : ''}">
+          ${LuminaApp.formatNumber(sv)}
+        </div>
+      </div>
+    `;
+  });
+
+  renderTrail('wi-trail', d.method_trail || []);
+
+  if (d.chart) {
+    renderAdvChart('whatif-chart', d.chart, 'whatif-chart-section');
+  }
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• EXPLAIN â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function setExplainMode(mode) {
+  explainMode = mode;
+  document.getElementById('explain-mode-db').classList.toggle('active', mode === 'db');
+  document.getElementById('explain-mode-custom').classList.toggle('active', mode === 'custom');
+  document.getElementById('explain-custom').classList.toggle('visible', mode === 'custom');
+}
+
+async function runExplain() {
+  const btn = document.getElementById('btn-explain');
+  LuminaApp.setButtonLoading(btn, 'Computingâ€¦');
+  try {
+    const topN = parseInt(document.getElementById('explain-topn').value) || 10;
+    const payload = { mode: explainMode, top_n: topN };
+
+    if (explainMode === 'custom') {
+      const xRaw     = document.getElementById('explain-X').value.trim();
+      const yRaw     = document.getElementById('explain-y').value.trim();
+      const namesRaw = document.getElementById('explain-names').value.trim();
+      if (!xRaw || !yRaw) throw new Error('X and y are required for custom mode');
+      payload.X = JSON.parse(xRaw);
+      payload.y = JSON.parse(yRaw);
+      if (namesRaw) payload.feature_names = JSON.parse(namesRaw);
+    }
+
+    const data = await LuminaApp.apiPost('/api/analytics/explain', payload);
+    renderExplain(data);
+    LuminaApp.showSuccess('Explainability analysis complete');
+  } catch(e) {
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Run Explainability');
+  }
+}
+
+function renderExplain(d) {
+  document.getElementById('explain-placeholder').style.display = 'none';
+  const wrap = document.getElementById('explain-list-wrap');
+  wrap.style.display = 'block';
+  document.getElementById('explain-result-card').style.cssText = '';
+
+  const importances = d.importances || [];
+  const maxVal = importances.length ? Math.max(...importances.map(i => Math.abs(i.importance))) : 1;
+
+  const list = document.getElementById('explain-list');
+  list.innerHTML = importances.map(item => {
+    const pct = maxVal > 0 ? (Math.abs(item.importance) / maxVal * 100).toFixed(1) : 0;
+    return `
+      <li class="importance-item">
+        <span class="imp-name" title="${LuminaApp.escapeHtml(item.feature)}">#${item.rank} ${LuminaApp.escapeHtml(item.feature)}</span>
+        <div class="imp-bar-wrap">
+          <div class="imp-bar" style="width:${pct}%"></div>
+        </div>
+        <span class="imp-val">${item.importance.toFixed(4)}</span>
+      </li>
+    `;
+  }).join('');
+
+  renderTrail('explain-trail', d.method_trail || [d.method_used]);
+
+  if (d.chart) {
+    renderAdvChart('explain-chart', d.chart, 'explain-chart-section');
+  }
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• HELPERS â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function renderTrail(elId, trail) {
+  const el = document.getElementById(elId);
+  if (!el || !trail) return;
+  el.innerHTML = (Array.isArray(trail) ? trail : [trail]).map(t => {
+    const isOk  = String(t).includes(':ok') || String(t).includes('ok');
+    const isErr = String(t).includes('Error') || String(t).includes('error');
+    const cls   = isErr ? 'err' : (isOk ? 'ok' : '');
+    const icon  = isErr ? 'fa-xmark' : 'fa-check';
+    return `<span class="trail-badge ${cls}"><i class="fa-solid ${icon}"></i>${LuminaApp.escapeHtml(String(t))}</span>`;
+  }).join('');
+}
+
+function renderAdvChart(canvasId, chartData, sectionId) {
+  if (!chartData) return;
+  const section = document.getElementById(sectionId);
+  if (section) section.classList.add('visible');
+
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+
+  /* Destroy previous instance */
+  const existing = Chart.getChart(canvas);
+  if (existing) existing.destroy();
+
+  /* chart object from backend has labels + datasets or type+data */
+  if (chartData.type && chartData.data) {
+    /* Backend returns Chart.js-compatible object */
+    new Chart(canvas, {
+      type: chartData.type,
+      data: chartData.data,
+      options: mergeChartOptions(chartData.options || {}, chartData.type)
+    });
+  } else if (chartData.labels && chartData.datasets) {
+    /* Direct Chart.js data object */
+    new Chart(canvas, {
+      type: chartData.chart_type || 'bar',
+      data: { labels: chartData.labels, datasets: chartData.datasets },
+      options: mergeChartOptions({}, chartData.chart_type || 'bar')
+    });
+  }
+}
+
+function mergeChartOptions(base, type) {
+  const palette = ['#E85A4F','#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#7FB08A'];
+  return {
+    ...base,
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      ...(base.plugins || {}),
+      legend: { labels: { color: '#8A9BB0', font: { family: 'Inter', size: 12 } } },
+      tooltip: {
+        backgroundColor: '#1A3252',
+        borderColor: 'rgba(138,180,214,0.2)',
+        borderWidth: 1,
+        titleColor: '#F0F2E9',
+        bodyColor: '#8A9BB0',
+        padding: 10
+      }
+    },
+    scales: type !== 'pie' && type !== 'doughnut' ? {
+      x: { ticks: { color: '#8A9BB0', font: { family: 'JetBrains Mono', size: 11 } }, grid: { color: 'rgba(138,180,214,0.07)' } },
+      y: { ticks: { color: '#8A9BB0', font: { family: 'JetBrains Mono', size: 11 } }, grid: { color: 'rgba(138,180,214,0.07)' } }
+    } : {}
+  };
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• INIT â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+document.addEventListener('DOMContentLoaded', () => {
+  LuminaApp.buildSidebar();
+  LuminaApp.buildTopbar({ title: 'Advanced Analytics', icon: 'fa-flask-vial' });
+
+  /* Default: one change row for whatif */
+  addChangeRow('avg_unit_price', 10);
+
+  /* Keyboard shortcuts */
+  document.addEventListener('keydown', e => {
+    if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      LuminaApp.openCommandPalette();
+    }
+    if (e.key === '1' && e.altKey) switchTab('causal');
+    if (e.key === '2' && e.altKey) switchTab('whatif');
+    if (e.key === '3' && e.altKey) switchTab('explain');
+  });
+});
+</script>
+</body>
+</html>
+
+

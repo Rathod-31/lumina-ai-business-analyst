@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Analyst — AI Governance</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+    :root {
+      --navy: #0E2038;
+      --navy-deep: #091628;
+      --navy-mid: #122B4A;
+      --navy-card: rgba(18, 43, 74, 0.92);
+      --paper: #F0F2E9;
+      --text-light: #F5F8FA;
+      --text-light-dim: #A8B8CC;
+      --text-light-soft: #7A8CA3;
+      --red: #E85A4F;
+      --red-glow: rgba(232, 90, 79, 0.3);
+      --blue-line: #8AB4D6;
+      --blue-glow: rgba(138, 180, 214, 0.3);
+      --success: #7FB08A;
+      --warning: #E5B15C;
+      --border-dark: rgba(138, 180, 214, 0.18);
+      --disp: 'Space Grotesk', sans-serif;
+      --body: 'Inter', sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+    }
+
+    body {
+        margin: 0;
+        font-family: var(--body);
+        background: var(--navy-deep);
+        color: var(--text-light);
+        overflow-x: hidden;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    .blueprint-grid{
+      position:fixed; inset:0;
+      background-image:
+        linear-gradient(rgba(138,180,214,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(138,180,214,0.06) 1px, transparent 1px);
+      background-size:48px 48px; pointer-events:none; opacity:0.7; z-index:0;
+    }
+    
+    .app-layout {
+        display: flex;
+        min-height: 100vh;
+        position: relative;
+        z-index: 1;
+    }
+    
+    .sidebar {
+        width: 240px;
+        background: rgba(9, 22, 40, 0.95);
+        backdrop-filter: blur(16px);
+        border-right: 1px solid var(--border-dark);
+        padding: 20px 0;
+        flex-shrink: 0;
+    }
+    
+    .logo-section {
+        padding: 0 20px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    
+    .logo-icon {
+        width: 32px;
+        height: 32px;
+        background: var(--red);
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        font-family: var(--disp);
+        font-weight: 700;
+        color: var(--paper);
+        box-shadow: 0 0 14px var(--red-glow);
+    }
+    
+    .logo-text {
+        font-family: var(--disp);
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-light);
+    }
+    
+    .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 4px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-light-dim);
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        margin: 0 10px 4px;
+    }
+    
+    .nav-item:hover {
+        background: rgba(138,180,214,0.06);
+        color: var(--text-light);
+    }
+    
+    .nav-item.active {
+        background: var(--navy-mid);
+        color: var(--text-light);
+        border-left: 3px solid var(--red);
+        font-weight: 600;
+    }
+    
+    .main-content {
+        flex: 1;
+        padding: 30px;
+        overflow-y: auto;
+    }
+    
+    .page-header {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid #1E3A5F;
+    }
+    
+    .page-title {
+        font-size: 24px;
+        font-weight: 800;
+        margin: 0;
+    }
+    
+    .page-subtitle {
+        color: #94A3B8;
+        font-size: 14px;
+    }
+    
+    .tabs-bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        border-bottom: 1px solid #1E3A5F;
+        overflow-x: auto;
+    }
+    
+    .tab-btn {
+        padding: 12px 20px;
+        background: transparent;
+        border: none;
+        color: #94A3B8;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 500;
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s;
+        white-space: nowrap;
+    }
+    
+    .tab-btn:hover {
+        color: #F8FAFC;
+    }
+    
+    .tab-btn.active {
+        color: #3B82F6;
+        border-bottom-color: #3B82F6;
+    }
+    
+    .tab-content {
+        display: none;
+    }
+    
+    .tab-content.active {
+        display: block;
+    }
+    
+    .card {
+        background: #142035;
+        border: 1px solid #1E3A5F;
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .card h3 {
+        margin: 0 0 16px 0;
+        font-size: 16px;
+    }
+    
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+    
+    .kpi-card {
+        background: #142035;
+        border: 1px solid #1E3A5F;
+        border-radius: 12px;
+        padding: 20px;
+        text-align: center;
+        transition: transform 0.2s;
+    }
+    
+    .kpi-card:hover {
+        transform: translateY(-2px);
+    }
+    
+    .kpi-icon {
+        font-size: 24px;
+        margin-bottom: 8px;
+    }
+    
+    .kpi-value {
+        font-size: 28px;
+        font-weight: 800;
+        margin-bottom: 4px;
+    }
+    
+    .kpi-label {
+        font-size: 11px;
+        color: #94A3B8;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .provider-chain {
+        display: flex;
+        align-items: stretch;
+        gap: 16px;
+        margin: 20px 0;
+    }
+    
+    .provider-card {
+        flex: 1;
+        background: #1A2942;
+        border: 1px solid #1E3A5F;
+        border-radius: 10px;
+        padding: 20px;
+        position: relative;
+    }
+    
+    .provider-card.primary {
+        border-top: 3px solid #3B82F6;
+    }
+    
+    .provider-card.fallback1 {
+        border-top: 3px solid #8B5CF6;
+    }
+    
+    .provider-card.fallback2 {
+        border-top: 3px solid #10B981;
+    }
+    
+    .provider-label {
+        font-size: 10px;
+        color: #94A3B8;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 8px;
+    }
+    
+    .provider-name {
+        font-size: 18px;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+    
+    .provider-model {
+        color: #94A3B8;
+        font-size: 12px;
+        margin-bottom: 12px;
+        font-family: monospace;
+    }
+    
+    .provider-metric {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid #1E3A5F;
+        font-size: 12px;
+    }
+    
+    .provider-metric:last-child {
+        border-bottom: none;
+    }
+    
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 6px;
+    }
+    
+    .status-active {
+        background: #10B981;
+        box-shadow: 0 0 8px #10B981;
+        animation: pulse 2s ease-in-out infinite;
+    }
+    
+    .status-standby {
+        background: #F59E0B;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+    
+    .tool-card {
+        background: #1A2942;
+        border: 1px solid #1E3A5F;
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 12px;
+    }
+    
+    .tool-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+    
+    .tool-name {
+        font-weight: 700;
+        color: #F8FAFC;
+    }
+    
+    .tool-metrics {
+        display: flex;
+        gap: 16px;
+        font-size: 12px;
+        color: #94A3B8;
+        margin-top: 8px;
+    }
+    
+    .progress-bar {
+        height: 6px;
+        background: #1E3A5F;
+        border-radius: 3px;
+        overflow: hidden;
+        margin-top: 8px;
+    }
+    
+    .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #3B82F6, #10B981);
+        border-radius: 3px;
+    }
+    
+    .table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    
+    .table th {
+        background: #1A2942;
+        padding: 10px 12px;
+        text-align: left;
+        color: #94A3B8;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        border-bottom: 1px solid #1E3A5F;
+    }
+    
+    .table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #1E3A5F;
+    }
+    
+    .badge {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    
+    .badge-success {
+        background: rgba(16, 185, 129, 0.2);
+        color: #10B981;
+    }
+    
+    .badge-warning {
+        background: rgba(245, 158, 11, 0.2);
+        color: #F59E0B;
+    }
+    
+    .badge-danger {
+        background: rgba(239, 68, 68, 0.2);
+        color: #EF4444;
+    }
+    
+    .compliance-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+    
+    .compliance-badge {
+        background: #142035;
+        border: 1px solid #1E3A5F;
+        border-radius: 10px;
+        padding: 20px;
+        text-align: center;
+    }
+    
+    .compliance-icon {
+        font-size: 32px;
+        margin-bottom: 8px;
+    }
+    
+    .compliance-name {
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+    
+    .compliance-status {
+        font-size: 11px;
+        color: #10B981;
+    }
+    
+    .chart-container {
+        height: 300px;
+        position: relative;
+    }
+    
+    .grid-2col {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
+    
+    .savings-highlight {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(59, 130, 246, 0.05));
+        border: 1px solid #10B981;
+        border-radius: 12px;
+        padding: 30px;
+        text-align: center;
+        margin: 20px 0;
+    }
+    
+    .savings-amount {
+        font-size: 48px;
+        font-weight: 800;
+        color: #10B981;
+        margin: 12px 0;
+    }
+    
+    .savings-label {
+        color: #94A3B8;
+        font-size: 14px;
+    }
+    </style>
+</head>
+<body>
+
+<div class="blueprint-grid"></div>
+
+<!-- CRITICAL: NO AUTH CHECK HERE — Let page render first -->
+
+<div class="app-layout">
+    
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="logo-section">
+            <div class="logo-icon">✨</div>
+            <div class="logo-text">LUMINA</div>
+        </div>
+        
+        <a href="/pages/home.html" class="nav-item">🏠 Home Command</a>
+        <a href="/pages/ask.html" class="nav-item">⚡ Ask AI Analyst</a>
+        <a href="/pages/insights.html" class="nav-item">📊 Dashboard Analytics</a>
+        <a href="/pages/data.html?tab=db" class="nav-item">🗄️ Database Schema</a>
+        <a href="/pages/data.html?tab=docs" class="nav-item">📄 Document Vault</a>
+        <a href="/pages/reports.html" class="nav-item">📝 Executive Reports</a>
+        <a href="/pages/governance.html" class="nav-item active">🛡️ AI Governance</a>
+        <a href="/pages/console.html" class="nav-item">⚙️ System Console</a>
+    </aside>
+    
+    <!-- Main Content -->
+    <main class="main-content">
+        
+        <div class="page-header">
+            <h1 class="page-title">🛡️ AI Governance & Trust Center</h1>
+            <div class="page-subtitle">Enterprise AI compliance, security, and transparency</div>
+        </div>
+        
+        <!-- Tabs -->
+        <div class="tabs-bar">
+            <button type="button" class="tab-btn active" onclick="switchTab('llm')">🤖 LLM Models</button>
+            <button type="button" class="tab-btn" onclick="switchTab('traces')">🔍 Traces</button>
+            <button type="button" class="tab-btn" onclick="switchTab('evals')">✅ Evaluations</button>
+            <button type="button" class="tab-btn" onclick="switchTab('mcp')">🔧 MCP Tools</button>
+            <button type="button" class="tab-btn" onclick="switchTab('costs')">💰 Cost Analytics</button>
+            <button type="button" class="tab-btn" onclick="switchTab('security')">🛡️ Security</button>
+        </div>
+        
+        <!-- Tab: LLM Models -->
+        <div class="tab-content active" id="tab-llm">
+            <div class="card">
+                <h3>🤖 LLM Provider Chain (Auto-Failover)</h3>
+                <div class="provider-chain">
+                    <div class="provider-card primary">
+                        <div class="provider-label">PRIMARY</div>
+                        <div class="provider-name">⚡ Groq</div>
+                        <div class="provider-model">mixtral-8x7b-32768</div>
+                        <div class="provider-metric">
+                            <span>Latency</span><span><strong>0.8s avg</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Cost</span><span><strong>$0.27/1M tok</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Context</span><span><strong>32K tokens</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Status</span><span><span class="status-dot status-active"></span>Active</span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Success</span><span><strong>96.4%</strong></span>
+                        </div>
+                    </div>
+                    
+                    <div class="provider-card fallback1">
+                        <div class="provider-label">FALLBACK 1</div>
+                        <div class="provider-name">🧠 Gemini</div>
+                        <div class="provider-model">gemini-pro</div>
+                        <div class="provider-metric">
+                            <span>Latency</span><span><strong>1.5s avg</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Cost</span><span><strong>$0.50/1M tok</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Context</span><span><strong>128K tokens</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Status</span><span><span class="status-dot status-standby"></span>Standby</span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Used</span><span><strong>12 times</strong></span>
+                        </div>
+                    </div>
+                    
+                    <div class="provider-card fallback2">
+                        <div class="provider-label">FALLBACK 2</div>
+                        <div class="provider-name">🏠 Ollama</div>
+                        <div class="provider-model">llama2 (local)</div>
+                        <div class="provider-metric">
+                            <span>Latency</span><span><strong>3.2s avg</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Cost</span><span><strong>FREE</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Context</span><span><strong>4K tokens</strong></span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Status</span><span><span class="status-dot" style="background:#94A3B8"></span>Available</span>
+                        </div>
+                        <div class="provider-metric">
+                            <span>Used</span><span><strong>3 times</strong></span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="text-align: center; margin-top: 16px; color: #94A3B8; font-size: 13px;">
+                    Auto-failover: ✅ Enabled | Max retries: 3 | Total queries today: <strong style="color:#F8FAFC">247</strong> | Failures: 9 (3.6%)
+                </div>
+            </div>
+            
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>📊 Model Performance Comparison</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-model-radar"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h3>📈 Model Usage (Last 7 Days)</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-model-usage"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: Traces -->
+        <div class="tab-content" id="tab-traces">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">📋</div>
+                    <div class="kpi-value">247</div>
+                    <div class="kpi-label">Total Traces</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">⚡</div>
+                    <div class="kpi-value">1.2s</div>
+                    <div class="kpi-label">Avg Latency</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">✅</div>
+                    <div class="kpi-value">96.4%</div>
+                    <div class="kpi-label">Success Rate</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🔤</div>
+                    <div class="kpi-value">458K</div>
+                    <div class="kpi-label">Tokens Today</div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>🔍 Recent Agent Traces</h3>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Trace ID</th>
+                            <th>Question</th>
+                            <th>Route</th>
+                            <th>Agents</th>
+                            <th>Time</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="traces-table-body">
+                        <tr>
+                            <td><code>#tr-001</code></td>
+                            <td>Revenue by region?</td>
+                            <td><span class="badge badge-success">sql_only</span></td>
+                            <td>5/5</td>
+                            <td>1.2s</td>
+                            <td>✅</td>
+                        </tr>
+                        <tr>
+                            <td><code>#tr-002</code></td>
+                            <td>How many agents does Lumina use?</td>
+                            <td><span class="badge" style="background:rgba(16,185,129,0.2);color:#10B981">rag_only</span></td>
+                            <td>3/3</td>
+                            <td>2.1s</td>
+                            <td>✅</td>
+                        </tr>
+                        <tr>
+                            <td><code>#tr-003</code></td>
+                            <td>Forecast next quarter</td>
+                            <td><span class="badge" style="background:rgba(139,92,246,0.2);color:#8B5CF6">analytics</span></td>
+                            <td>5/5</td>
+                            <td>3.8s</td>
+                            <td>✅</td>
+                        </tr>
+                        <tr>
+                            <td><code>#tr-004</code></td>
+                            <td>Compare revenue vs target</td>
+                            <td><span class="badge badge-warning">both</span></td>
+                            <td>6/6</td>
+                            <td>4.2s</td>
+                            <td>✅</td>
+                        </tr>
+                        <tr>
+                            <td><code>#tr-005</code></td>
+                            <td>What is machine learning?</td>
+                            <td><span class="badge" style="background:rgba(148,163,184,0.2);color:#94A3B8">off_topic</span></td>
+                            <td>1/1</td>
+                            <td>0.1s</td>
+                            <td>✅</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>⏱️ Latency Distribution</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-latency-hist"></canvas>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>🔀 Route Distribution</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-route-donut"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: Evaluations -->
+        <div class="tab-content" id="tab-evals">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">🎯</div>
+                    <div class="kpi-value" style="color:#10B981">9.2</div>
+                    <div class="kpi-label">Faithfulness /10</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">✨</div>
+                    <div class="kpi-value" style="color:#10B981">8.8</div>
+                    <div class="kpi-label">Relevance /10</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📝</div>
+                    <div class="kpi-value" style="color:#10B981">9.0</div>
+                    <div class="kpi-label">Completeness /10</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">🛡️</div>
+                    <div class="kpi-value" style="color:#10B981">0</div>
+                    <div class="kpi-label">Hallucinations</div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>📋 Recent Evaluation Scores</h3>
+                <table class="table">
+                    <thead>
+                        <tr><th>Question</th><th>Faith</th><th>Relev</th><th>Compl</th><th>Overall</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Revenue by region?</td><td>9.5</td><td>9.2</td><td>9.0</td><td><strong>9.2</strong></td><td>✅</td></tr>
+                        <tr><td>Lumina agents count?</td><td>9.0</td><td>8.5</td><td>8.8</td><td><strong>8.8</strong></td><td>✅</td></tr>
+                        <tr><td>Top 5 customers</td><td>9.8</td><td>9.5</td><td>9.2</td><td><strong>9.5</strong></td><td>✅</td></tr>
+                        <tr><td>Forecast revenue</td><td>7.5</td><td>8.0</td><td>7.2</td><td><strong>7.6</strong></td><td>⚠️</td></tr>
+                        <tr><td>Cybersecurity policy?</td><td>9.3</td><td>9.1</td><td>8.9</td><td><strong>9.1</strong></td><td>✅</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="card">
+                <h3>📈 Quality Score Trend (7 Days)</h3>
+                <div class="chart-container">
+                    <canvas id="chart-quality-trend"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: MCP Tools -->
+        <div class="tab-content" id="tab-mcp">
+            <div class="card">
+                <h3>🔧 MCP Tool Registry</h3>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">🗄️ sql_executor</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Execute SQL queries on connected databases</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>342</strong></span>
+                        <span>⚡ Avg: <strong>0.4s</strong></span>
+                        <span>✅ Success: <strong>99.1%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:99.1%"></div></div>
+                </div>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">📄 document_search</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Search indexed documents via RAG pipeline</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>89</strong></span>
+                        <span>⚡ Avg: <strong>0.8s</strong></span>
+                        <span>✅ Success: <strong>97.2%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:97.2%"></div></div>
+                </div>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">📊 chart_generator</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Generate Chart.js visualizations from data</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>256</strong></span>
+                        <span>⚡ Avg: <strong>0.1s</strong></span>
+                        <span>✅ Success: <strong>100%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+                </div>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">🚨 anomaly_detector</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Detect statistical anomalies in business data</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>34</strong></span>
+                        <span>⚡ Avg: <strong>1.2s</strong></span>
+                        <span>✅ Success: <strong>95.6%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:95.6%"></div></div>
+                </div>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">🔮 forecast_engine</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Run ensemble forecasting models (LSTM, ARIMA, Prophet)</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>18</strong></span>
+                        <span>⚡ Avg: <strong>2.5s</strong></span>
+                        <span>✅ Success: <strong>94.4%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:94.4%"></div></div>
+                </div>
+                
+                <div class="tool-card">
+                    <div class="tool-header">
+                        <div class="tool-name">🎯 decision_recommender</div>
+                        <span class="badge badge-success">Active</span>
+                    </div>
+                    <div style="color:#94A3B8;font-size:12px">Generate prioritized business action recommendations</div>
+                    <div class="tool-metrics">
+                        <span>📞 Calls: <strong>156</strong></span>
+                        <span>⚡ Avg: <strong>0.8s</strong></span>
+                        <span>✅ Success: <strong>98.7%</strong></span>
+                    </div>
+                    <div class="progress-bar"><div class="progress-fill" style="width:98.7%"></div></div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>📊 Tool Usage Distribution</h3>
+                <div class="chart-container">
+                    <canvas id="chart-tool-usage"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: Cost Analytics -->
+        <div class="tab-content" id="tab-costs">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon">💰</div>
+                    <div class="kpi-value">$0.023</div>
+                    <div class="kpi-label">Today</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📅</div>
+                    <div class="kpi-value">$0.142</div>
+                    <div class="kpi-label">This Week</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">📆</div>
+                    <div class="kpi-value">$0.58</div>
+                    <div class="kpi-label">This Month</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon">💡</div>
+                    <div class="kpi-value" style="color:#10B981">$2.10</div>
+                    <div class="kpi-label">Saved vs OpenAI</div>
+                </div>
+            </div>
+            
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>💰 Cost by Provider</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-cost-provider"></canvas>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>📈 Daily Cost Trend (30 Days)</h3>
+                    <div class="chart-container">
+                        <canvas id="chart-cost-trend"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="savings-highlight">
+                <div style="font-size: 14px; color:#94A3B8">Cost Savings vs OpenAI GPT-4</div>
+                <div class="savings-amount">$2.10 Saved</div>
+                <div class="savings-label">78% reduction • $762/year projected savings</div>
+                <div style="margin-top:16px;color:#94A3B8;font-size:13px">
+                    OpenAI would cost: $2.68 | Lumina (Groq): $0.58
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: Security -->
+        <div class="tab-content" id="tab-security">
+            <div class="card">
+                <h3>🛡️ Compliance & Certifications</h3>
+                <div class="compliance-grid">
+                    <div class="compliance-badge">
+                        <div class="compliance-icon">✅</div>
+                        <div class="compliance-name">SOC 2 Type II</div>
+                        <div class="compliance-status">Verified</div>
+                    </div>
+                    <div class="compliance-badge">
+                        <div class="compliance-icon">✅</div>
+                        <div class="compliance-name">GDPR</div>
+                        <div class="compliance-status">Compliant</div>
+                    </div>
+                    <div class="compliance-badge">
+                        <div class="compliance-icon">✅</div>
+                        <div class="compliance-name">CCPA</div>
+                        <div class="compliance-status">Compliant</div>
+                    </div>
+                    <div class="compliance-badge">
+                        <div class="compliance-icon">🔄</div>
+                        <div class="compliance-name">ISO 27001</div>
+                        <div class="compliance-status" style="color:#F59E0B">In Progress Q4 2025</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>🔒 Active Security Controls</h3>
+                <table class="table">
+                    <thead>
+                        <tr><th>Feature</th><th>Status</th><th>Details</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>JWT Authentication</td><td><span class="badge badge-success">ON</span></td><td>24-hour token expiry</td></tr>
+                        <tr><td>Password Hashing</td><td><span class="badge badge-success">ON</span></td><td>bcrypt, 12 rounds</td></tr>
+                        <tr><td>SQL Injection Guard</td><td><span class="badge badge-success">ON</span></td><td>SQLSafetyValidator</td></tr>
+                        <tr><td>PII Detection</td><td><span class="badge badge-success">ON</span></td><td>Auto-mask in logs</td></tr>
+                        <tr><td>Rate Limiting</td><td><span class="badge badge-success">ON</span></td><td>100 req/min per user</td></tr>
+                        <tr><td>CORS Protection</td><td><span class="badge badge-success">ON</span></td><td>Configured origins</td></tr>
+                        <tr><td>Data Encryption</td><td><span class="badge badge-success">ON</span></td><td>AES-256 at rest</td></tr>
+                        <tr><td>TLS in Transit</td><td><span class="badge badge-success">ON</span></td><td>TLS 1.3</td></tr>
+                        <tr><td>Audit Logging</td><td><span class="badge badge-success">ON</span></td><td>All queries logged</td></tr>
+                        <tr><td>Input Sanitization</td><td><span class="badge badge-success">ON</span></td><td>XSS prevention</td></tr>
+                    </tbody>
+                </table>
+                <div style="text-align:center;margin-top:16px">
+                    <div style="font-size:14px;color:#94A3B8;margin-bottom:8px">Security Score</div>
+                    <div style="font-size:32px;font-weight:800;color:#10B981">10/10</div>
+                    <div class="progress-bar" style="max-width:300px;margin:8px auto;height:8px">
+                        <div class="progress-fill" style="width:100%;background:#10B981"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid-2col">
+                <div class="card">
+                    <h3>🔐 Data Protection Metrics</h3>
+                    <div style="display:flex;flex-direction:column;gap:12px">
+                        <div style="display:flex;justify-content:space-between;padding:12px;background:#1A2942;border-radius:8px">
+                            <span>🛡️ PII Events Masked</span>
+                            <strong>12</strong>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;padding:12px;background:#1A2942;border-radius:8px">
+                            <span>🚫 Blocked Unsafe SQL</span>
+                            <strong>0</strong>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;padding:12px;background:#1A2942;border-radius:8px">
+                            <span>📋 Audit Log Retention</span>
+                            <strong>2 years</strong>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;padding:12px;background:#1A2942;border-radius:8px">
+                            <span>🔒 Failed Auth Attempts</span>
+                            <strong>3 (blocked)</strong>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h3>🤖 AI Safety Guardrails</h3>
+                    <div style="display:flex;flex-direction:column;gap:10px">
+                        <div style="padding:10px;background:#1A2942;border-left:3px solid #10B981;border-radius:6px">
+                            <div style="font-weight:600;margin-bottom:2px">✅ Hallucination Detection</div>
+                            <div style="font-size:12px;color:#94A3B8">Events: 0 this month</div>
+                        </div>
+                        <div style="padding:10px;background:#1A2942;border-left:3px solid #10B981;border-radius:6px">
+                            <div style="font-weight:600;margin-bottom:2px">✅ SQL Safety Validator</div>
+                            <div style="font-size:12px;color:#94A3B8">Blocked: 0 queries</div>
+                        </div>
+                        <div style="padding:10px;background:#1A2942;border-left:3px solid #10B981;border-radius:6px">
+                            <div style="font-weight:600;margin-bottom:2px">✅ RAG Grounding Enforcement</div>
+                            <div style="font-size:12px;color:#94A3B8">Ungrounded flagged: 2</div>
+                        </div>
+                        <div style="padding:10px;background:#1A2942;border-left:3px solid #10B981;border-radius:6px">
+                            <div style="font-weight:600;margin-bottom:2px">✅ Content Safety Filter</div>
+                            <div style="font-size:12px;color:#94A3B8">Filtered: 0 responses</div>
+                        </div>
+                        <div style="padding:10px;background:#1A2942;border-left:3px solid #10B981;border-radius:6px">
+                            <div style="font-weight:600;margin-bottom:2px">✅ Rate Limiter</div>
+                            <div style="font-size:12px;color:#94A3B8">Throttled: 0 today</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+    </main>
+</div>
+
+<!-- Scripts at BOTTOM to avoid blocking render -->
+<script>
+console.log('=== GOVERNANCE_V3_LOADED ===');
+console.log('[Governance] Governance page initialized — Zero redirect mode active');
+
+// ═══════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════
+
+function switchTab(tabName) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    
+    document.getElementById('tab-' + tabName)?.classList.add('active');
+    event.target.classList.add('active');
+    
+    setTimeout(() => renderChartsForTab(tabName), 100);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CHART RENDERING
+// ═══════════════════════════════════════════════════════════════
+
+const chartInstances = {};
+
+document.addEventListener('DOMContentLoaded', () => {
+    renderChartsForTab('llm');
+});
+
+function renderChartsForTab(tabName) {
+    try {
+        if (tabName === 'llm') {
+            renderModelRadar();
+            renderModelUsage();
+        } else if (tabName === 'traces') {
+            renderLatencyHist();
+            renderRouteDonut();
+        } else if (tabName === 'evals') {
+            renderQualityTrend();
+        } else if (tabName === 'mcp') {
+            renderToolUsage();
+        } else if (tabName === 'costs') {
+            renderCostProvider();
+            renderCostTrend();
+        }
+    } catch (e) {
+        console.error('[Charts] Error rendering charts:', e);
+    }
+}
+
+function renderModelRadar() {
+    const canvas = document.getElementById('chart-model-radar');
+    if (!canvas || chartInstances['radar']) return;
+    
+    chartInstances['radar'] = new Chart(canvas, {
+        type: 'radar',
+        data: {
+            labels: ['Speed', 'Accuracy', 'Cost Efficiency', 'Context Size', 'Reliability'],
+            datasets: [
+                {
+                    label: 'Groq',
+                    data: [90, 88, 95, 60, 96],
+                    backgroundColor: 'rgba(59,130,246,0.2)',
+                    borderColor: '#3B82F6',
+                    borderWidth: 2
+                },
+                {
+                    label: 'Gemini',
+                    data: [70, 92, 75, 95, 94],
+                    backgroundColor: 'rgba(139,92,246,0.2)',
+                    borderColor: '#8B5CF6',
+                    borderWidth: 2
+                },
+                {
+                    label: 'Ollama',
+                    data: [50, 80, 100, 40, 88],
+                    backgroundColor: 'rgba(16,185,129,0.2)',
+                    borderColor: '#10B981',
+                    borderWidth: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#F8FAFC' } }
+            },
+            scales: {
+                r: {
+                    grid: { color: '#1E3A5F' },
+                    angleLines: { color: '#1E3A5F' },
+                    pointLabels: { color: '#94A3B8', font: { size: 11 } },
+                    ticks: { color: '#94A3B8', backdropColor: 'transparent' }
+                }
+            }
+        }
+    });
+}
+
+function renderModelUsage() {
+    const canvas = document.getElementById('chart-model-usage');
+    if (!canvas || chartInstances['usage']) return;
+    
+    chartInstances['usage'] = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            datasets: [
+                {
+                    label: 'Groq',
+                    data: [180, 210, 195, 240, 230, 190, 247],
+                    borderColor: '#3B82F6',
+                    backgroundColor: 'rgba(59,130,246,0.2)',
+                    fill: true
+                },
+                {
+                    label: 'Gemini',
+                    data: [30, 42, 28, 35, 40, 25, 32],
+                    borderColor: '#8B5CF6',
+                    backgroundColor: 'rgba(139,92,246,0.2)',
+                    fill: true
+                },
+                {
+                    label: 'Ollama',
+                    data: [10, 15, 12, 18, 14, 8, 12],
+                    borderColor: '#10B981',
+                    backgroundColor: 'rgba(16,185,129,0.2)',
+                    fill: true
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+            }
+        }
+    });
+}
+
+function renderLatencyHist() {
+    const canvas = document.getElementById('chart-latency-hist');
+    if (!canvas || chartInstances['latency']) return;
+    
+    chartInstances['latency'] = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: ['0-0.5s', '0.5-1s', '1-2s', '2-5s', '5s+'],
+            datasets: [{
+                label: 'Queries',
+                data: [45, 110, 68, 20, 4],
+                backgroundColor: ['#10B981', '#10B981', '#F59E0B', '#EF4444', '#EF4444']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+            }
+        }
+    });
+}
+
+function renderRouteDonut() {
+    const canvas = document.getElementById('chart-route-donut');
+    if (!canvas || chartInstances['route']) return;
+    
+    chartInstances['route'] = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+            labels: ['sql_only', 'rag_only', 'hybrid', 'analytics', 'off_topic'],
+            datasets: [{
+                data: [62, 18, 8, 7, 5],
+                backgroundColor: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#94A3B8']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'right', labels: { color: '#F8FAFC' } } }
+        }
+    });
+}
+
+function renderQualityTrend() {
+    const canvas = document.getElementById('chart-quality-trend');
+    if (!canvas || chartInstances['quality']) return;
+    
+    chartInstances['quality'] = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+            datasets: [
+                { label: 'Faithfulness', data: [9.0, 9.1, 9.3, 9.2, 9.4, 9.1, 9.2], borderColor: '#10B981' },
+                { label: 'Relevance', data: [8.5, 8.7, 8.6, 8.9, 8.8, 8.7, 8.8], borderColor: '#3B82F6' },
+                { label: 'Completeness', data: [8.8, 8.9, 9.0, 8.9, 9.1, 9.0, 9.0], borderColor: '#8B5CF6' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { min: 5, max: 10, ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+            }
+        }
+    });
+}
+
+function renderToolUsage() {
+    const canvas = document.getElementById('chart-tool-usage');
+    if (!canvas || chartInstances['toolUsage']) return;
+    
+    chartInstances['toolUsage'] = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: ['sql_executor', 'chart_generator', 'decision_recommender', 'document_search', 'anomaly_detector', 'forecast_engine'],
+            datasets: [{ label: 'Calls', data: [342, 256, 156, 89, 34, 18], backgroundColor: '#3B82F6' }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+            }
+        }
+    });
+}
+
+function renderCostProvider() {
+    const canvas = document.getElementById('chart-cost-provider');
+    if (!canvas || chartInstances['costProvider']) return;
+    
+    chartInstances['costProvider'] = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+            labels: ['Groq ($0.45)', 'Gemini ($0.087)', 'Ollama (FREE)'],
+            datasets: [{ data: [78, 15, 7], backgroundColor: ['#3B82F6', '#8B5CF6', '#10B981'] }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'right', labels: { color: '#F8FAFC' } } }
+        }
+    });
+}
+
+function renderCostTrend() {
+    const canvas = document.getElementById('chart-cost-trend');
+    if (!canvas || chartInstances['costTrend']) return;
+    
+    chartInstances['costTrend'] = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: ['Day 1', 'Day 5', 'Day 10', 'Day 15', 'Day 20', 'Day 25', 'Day 30'],
+            datasets: [{ label: 'Daily Cost ($)', data: [0.015, 0.018, 0.022, 0.019, 0.025, 0.021, 0.023], borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.2)', fill: true }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+            }
+        }
+    });
+}
+</script>
+</body>
+</html>

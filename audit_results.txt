@@ -1,0 +1,83 @@
+=== TEST 1 & 2: sentence-transformers & Embedding Function ===
+sentence-transformers installed: YES (all-MiniLM-L6-v2)
+Real 384-dim embeddings working. Dim: 384
+First 5 values: [-0.034477267414331436, 0.031023245304822922, 0.006735002622008324, 0.02610897272825241, -0.03936199098825455]
+
+=== TEST 3: RAG Pipeline Initialization ===
+RAG pipeline type: <class 'rag.pipeline.pipeline.RAGPipeline'>
+Vector store has 17 chunks indexed
+
+=== TEST 4 & 5: Uploading Test Document & Checking Store ===
+Upload Status: 200
+{
+  "doc_id": "513338ed-8971-4657-a7df-ef7acefad143",
+  "chunks": 3,
+  "status": "indexed",
+  "id": "513338ed-8971-4657-a7df-ef7acefad143",
+  "filename": "test_rag.txt",
+  "source_type": "text/plain",
+  "chunk_count": 3,
+  "indexed": true,
+  "index_error": null,
+  "size_bytes": 627,
+  "created_at": "2026-07-25T12:39:14.267271",
+  "user": "guest"
+}
+
+Total chunks in store after upload: 17
+  Chunk 1: LUMINA AI - TECHNOLOGY AND AI STRATEGY DOCUMENT
+===================================================...
+  Chunk 2: Chunker: RecursiveChunker with max_size=300 tokens
+  Overlap: 50 tokens between chunks
+
+Stage 2 -...
+  Chunk 3: Primary:   Qdrant (bolt://localhost:6333)
+  Mirror:    ChromaDB (async best-effort replication)
+  ...
+
+=== TEST 6: Test Retrieval Directly ===
+Answer: Transformers are a type of neural network architecture that use self-attention mechanisms instead of recurrence, introduced in the paper 'Attention Is All You Need' by Vaswani et al. in 2017.
+Citations count: 4
+Grounded: True
+Num chunks: 4
+  Source: test_rag.txt Score: 0.5784
+  Source: ai_technology_strategy.txt Score: 0.183
+  Source: ai_technology_strategy.txt Score: 0.1428
+
+=== TEST 7: PlannerAgent Routing ===
+Q: What are transformers in AI?                       -> Route: rag_only
+Q: What does the document say about LangChain?        -> Route: rag_only
+Q: Summarize the uploaded document                    -> Route: both
+Q: What is total revenue by region?                   -> Route: both
+Q: Tell me about the transformer architecture         -> Route: rag_only
+Q: According to the file, what is self-attention?     -> Route: rag_only
+
+=== TEST 8: Full /api/analysis RAG Question ===
+Route: rag_only
+Analysis: The uploaded document mentions that Transformers are a type of neural network architecture introduced in the paper 'Attention Is All You Need' by Vaswani et al. in 2017, and they use self-attention mechanisms instead of recurrence.
+Citations: [
+  {
+    "n": 1,
+    "source": "test_rag.txt",
+    "chunk_id": "af354b9a:recursive:0",
+    "score": 0.4742
+  },
+  {
+    "n": 2,
+    "source": "ai_technology_strategy.txt",
+    "chunk_id": "1e5b3c10:recursive:0",
+    "score": 0.2692
+  },
+  {
+    "n": 3,
+    "source": "ai_technology_strategy.txt",
+    "chunk_id": "1e5b3c10:recursive:7",
+    "score": 0.2238
+  },
+  {
+    "n": 4,
+    "source": "ai_technology_strategy.txt",
+    "chunk_id": "1e5b3c10:recursive:9",
+    "score": 0.1869
+  }
+]

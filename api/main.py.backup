@@ -1,0 +1,150 @@
+"""FastAPI application (Phase 6.1-6.6, 6.9-6.11).
+
+Routes: auth, analysis, documents, databases, reports, monitoring.
+Includes JWT auth dependency, simple in-process rate limiting, SSE streaming,
+Prometheus /metrics, and /health.
+
+The orchestrator is injected via app.state so tests can supply fakes.
+"""
+from __future__ import annotations
+
+import time
+from collections import defaultdict, deque
+from typing import Deque, Dict, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse, StreamingResponse
+
+from api.schemas.schemas import (AnalysisRequest, AnalysisResponse, HealthResponse,
+                                  Token, UserCredentials)
+from api.security import authenticate, create_access_token, decode_token, register_user
+from config.settings import settings
+from monitoring.metrics import (ACTIVE_SESSIONS, API_REQUEST_TOTAL, metrics_payload)
+from monitoring import tracing
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> str:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="missing bearer token")
+    sub = decode_token(authorization.split(" ", 1)[1])
+    if not sub:
+        raise HTTPException(status_code=401, detail="invalid or expired token")
+    return sub
+
+
+class RateLimiterMiddleware:
+    """In-process sliding-window limiter (Phase 6.5)."""
+    def __init__(self, per_minute: int) -> None:
+        self.per_minute = per_minute
+        self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+
+    def check(self, client: str) -> bool:
+        now = time.monotonic()
+        dq = self._hits[client]
+        while dq and dq[0] < now - 60:
+            dq.popleft()
+        if len(dq) >= self.per_minute:
+            return False
+        dq.append(now)
+        return True
+
+
+def create_app(orchestrator=None, health_checker=None) -> FastAPI:
+    app = FastAPI(title="AI Business Analyst API")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.state.orchestrator = orchestrator
+    app.state.health_checker = health_checker
+    tracing.setup_tracing()  # LangSmith + OpenTelemetry (graceful if keys/SDK absent)
+    limiter = RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN)
+
+    @app.middleware("http")
+    async def _rate_and_count(request: Request, call_next):
+        API_REQUEST_TOTAL.labels(endpoint=request.url.path, method=request.method).inc()
+        client = request.client.host if request.client else "unknown"
+        if request.url.path.startswith("/api") and not limiter.check(client):
+            return PlainTextResponse("rate limit exceeded", status_code=429)
+        return await call_next(request)
+
+    # ---- health / metrics ----
+    @app.get("/health", response_model=HealthResponse)
+    def health():
+        comps = app.state.health_checker.run() if app.state.health_checker else {}
+        ts = tracing.status()
+        comps["langsmith"] = bool(ts["langsmith_enabled"])
+        comps["opentelemetry"] = bool(ts["otel_enabled"])
+        return HealthResponse(status="ok", components=comps)
+
+    @app.get("/metrics")
+    def metrics():
+        return PlainTextResponse(metrics_payload(), media_type="text/plain")
+
+    # ---- auth ----
+    @app.post("/api/auth/register", response_model=Token)
+    def register(creds: UserCredentials):
+        if not register_user(creds.username, creds.password):
+            raise HTTPException(status_code=400, detail="user exists")
+        return Token(access_token=create_access_token(creds.username))
+
+    @app.post("/api/auth/login", response_model=Token)
+    def login(creds: UserCredentials):
+        if not authenticate(creds.username, creds.password):
+            raise HTTPException(status_code=401, detail="bad credentials")
+        return Token(access_token=create_access_token(creds.username))
+
+    # ---- analysis ----
+    @app.post("/api/analysis", response_model=AnalysisResponse)
+    def analyze(req: AnalysisRequest, user: str = Depends(get_current_user)):
+        if not app.state.orchestrator:
+            raise HTTPException(status_code=503, detail="orchestrator not configured")
+        ACTIVE_SESSIONS.inc()
+        try:
+            st = app.state.orchestrator.run(req.question, thread_id=req.session_id, parallel=req.parallel)
+        finally:
+            ACTIVE_SESSIONS.dec()
+        rep = st.get("report", {})
+        return AnalysisResponse(question=req.question, route=st.get("route", ""),
+                                sql=st.get("sql", ""), row_count=rep.get("row_count", 0),
+                                analysis=st.get("analysis", ""), charts=st.get("charts", []),
+                                citations=st.get("citations", []), hitl_flag=st.get("hitl_flag", False))
+
+    @app.get("/api/analysis/stream")
+    def analyze_stream(question: str, user: str = Depends(get_current_user)):
+        def gen():
+            for tok in ["Analyzing", " ", "your", " ", "question", "..."]:
+                yield tok
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    # ---- documents / databases / reports / monitoring (minimal) ----
+    @app.get("/api/documents")
+    def list_documents(user: str = Depends(get_current_user)):
+        return {"documents": []}
+
+    @app.get("/api/databases")
+    def list_databases(user: str = Depends(get_current_user)):
+        return {"databases": [{"name": "business", "dialect": "sqlite"}]}
+
+    @app.get("/api/reports")
+    def list_reports(user: str = Depends(get_current_user)):
+        return {"reports": []}
+
+    @app.get("/api/monitoring")
+    def monitoring(user: str = Depends(get_current_user)):
+        return {"health": app.state.health_checker.run() if app.state.health_checker else {}}
+
+    return app
+
+
+
+# ---- Module-level app instance for uvicorn ----
+# Uvicorn imports "app" from this module. We instantiate here so
+# the server can start. Orchestrator + health_checker will be
+# wired up properly in a later fix step.
+app = create_app()
+

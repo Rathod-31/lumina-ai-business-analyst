@@ -1,0 +1,18 @@
+LUMINA MULTI-AGENT ORCHESTRATION ARCHITECTURE SPECIFICATION
+
+Overview:
+The Lumina AI platform coordinates six specialized autonomous agents operating on a unified Graph State.
+
+Agent Roster and Responsibilities:
+1. PlannerAgent: Classifies user intent and routes execution paths (sql_only, rag_only, or both).
+2. SQLAgent: Translates natural language into sanitized, safe SQLite queries with automatic schema resolution.
+3. RAGAgent: Executes 12-stage retrieval, cross-encoder re-ranking, and grounded answer synthesis.
+4. AnalyticsAgent: Performs statistical analysis, anomaly detection, and ARIMA/XGBoost forecasting.
+5. VisualizationAgent: Generates responsive Chart.js configurations for bar, line, and KPI charts.
+6. ReportAgent: Compiles multi-agent outputs into PDF, HTML, Markdown, and PPTX reports.
+
+System SLA & Limits:
+- Maximum SQL rows per query: 1,000 rows
+- Query execution timeout: 10.0 seconds
+- Vector Embedding Dimensions: 384 dimensions (all-MiniLM-L6-v2)
+- Re-Ranking Model: cross-encoder/ms-marco-MiniLM-L-6-v2

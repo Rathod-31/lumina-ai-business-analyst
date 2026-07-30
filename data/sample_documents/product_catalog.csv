@@ -1,0 +1,21 @@
+product_id,name,category,unit_price,margin_pct,units_sold_ytd,stock_level,is_active,description
+1,Electronics Save 14,Electronics,1215.38,45.0,89,458,True,Electronics product with enterprise-grade features. Price: $1215.38. Margin: 45.0%.
+2,Electronics Pro 2,Electronics,2340.0,48.0,21,22,True,Electronics product with enterprise-grade features. Price: $2340.0. Margin: 48.0%.
+3,Electronics Ultra 8,Electronics,3120.5,42.0,129,415,True,Electronics product with enterprise-grade features. Price: $3120.5. Margin: 42.0%.
+4,Electronics Basic 6,Electronics,780.0,38.0,43,79,True,Electronics product with enterprise-grade features. Price: $780.0. Margin: 38.0%.
+5,Electronics Plus 11,Electronics,1650.75,44.0,148,293,False,Electronics product with enterprise-grade features. Price: $1650.75. Margin: 44.0%.
+6,Software Fall 7,Software,1890.0,82.0,35,298,True,Software product with enterprise-grade features. Price: $1890.0. Margin: 82.0%.
+7,Software Elite 5,Software,2750.0,85.0,32,35,True,Software product with enterprise-grade features. Price: $2750.0. Margin: 85.0%.
+8,Software Core 3,Software,950.0,78.0,152,115,True,Software product with enterprise-grade features. Price: $950.0. Margin: 78.0%.
+9,Software Pro 12,Software,3200.0,88.0,162,75,True,Software product with enterprise-grade features. Price: $3200.0. Margin: 88.0%.
+10,Software Lite 1,Software,450.0,75.0,20,313,True,Software product with enterprise-grade features. Price: $450.0. Margin: 75.0%.
+11,Hardware Spring 3,Hardware,1120.0,38.0,168,19,False,Hardware product with enterprise-grade features. Price: $1120.0. Margin: 38.0%.
+12,Hardware Pro 9,Hardware,1875.5,41.0,94,463,True,Hardware product with enterprise-grade features. Price: $1875.5. Margin: 41.0%.
+13,Hardware Basic 4,Hardware,680.0,32.0,186,205,True,Hardware product with enterprise-grade features. Price: $680.0. Margin: 32.0%.
+14,Hardware Ultra 16,Hardware,2890.0,43.0,114,446,True,Hardware product with enterprise-grade features. Price: $2890.0. Margin: 43.0%.
+15,Hardware Core 7,Hardware,940.0,36.0,166,153,True,Hardware product with enterprise-grade features. Price: $940.0. Margin: 36.0%.
+16,Services Summer 9,Services,1500.0,71.0,106,347,True,Services product with enterprise-grade features. Price: $1500.0. Margin: 71.0%.
+17,Services Fall 17,Services,2100.0,74.0,45,16,True,Services product with enterprise-grade features. Price: $2100.0. Margin: 74.0%.
+18,Services Basic 2,Services,750.0,68.0,162,127,True,Services product with enterprise-grade features. Price: $750.0. Margin: 68.0%.
+19,Services Pro 6,Services,3400.0,77.0,54,91,True,Services product with enterprise-grade features. Price: $3400.0. Margin: 77.0%.
+20,Services Lite 4,Services,520.0,65.0,115,56,True,Services product with enterprise-grade features. Price: $520.0. Margin: 65.0%.

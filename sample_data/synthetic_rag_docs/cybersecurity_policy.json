@@ -1,0 +1,27 @@
+{
+  "document_type": "Cybersecurity & Compliance Policy",
+  "version": "2.0",
+  "effective_date": "2025-07-01",
+  "review_cycle": "Annual",
+  "compliance_frameworks": [
+    "SOC 2 Type II",
+    "ISO 27001",
+    "GDPR",
+    "HIPAA"
+  ],
+  "incident_response_sla": {
+    "critical_severity": "15 minutes response time, 4 hours resolution SLA",
+    "high_severity": "1 hour response time, 12 hours resolution SLA",
+    "medium_severity": "4 hours response time, 48 hours resolution SLA",
+    "low_severity": "24 hours response time, 5 business days resolution SLA"
+  },
+  "encryption_standards": {
+    "data_at_rest": "AES-256-GCM encryption for disk and ChromaDB vector store",
+    "data_in_transit": "TLS 1.3 encryption across all internal and public API endpoints",
+    "key_management": "AWS KMS with automatic annual key rotation"
+  },
+  "access_controls": {
+    "authentication": "MFA mandatory for all access, JWT tokens with 24h expiration",
+    "authorization": "Role-Based Access Control (RBAC) with least-privilege principle"
+  }
+}

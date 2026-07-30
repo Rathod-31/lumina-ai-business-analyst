@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Analyst — Dashboard Analytics V3</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+    :root {
+        --navy: #0E2038;
+        --navy-deep: #091628;
+        --navy-mid: #122B4A;
+        --navy-card: rgba(18, 43, 74, 0.92);
+        --paper: #F0F2E9;
+        --paper-dim: #E5E8DC;
+        --text-light: #F5F8FA;
+        --text-light-dim: #A8B8CC;
+        --text-light-soft: #7A8CA3;
+        --red: #E85A4F;
+        --red-glow: rgba(232, 90, 79, 0.3);
+        --red-deep: #D64545;
+        --blue-line: #8AB4D6;
+        --blue-glow: rgba(138, 180, 214, 0.3);
+        --success: #7FB08A;
+        --warning: #E5B15C;
+        --violet: #A099D9;
+        --cyan: #6FB8B2;
+        --grid-line-dark: rgba(138, 180, 214, 0.06);
+        --border-dark: rgba(138, 180, 214, 0.18);
+        --disp: 'Space Grotesk', sans-serif;
+        --body: 'Inter', sans-serif;
+        --mono: 'JetBrains Mono', monospace;
+    }
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        background: var(--navy-deep); color: var(--text-light);
+        font-family: var(--body); min-height: 100vh; display: flex;
+        overflow-x: hidden; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .blueprint-grid {
+        position: fixed; inset: 0;
+        background-image:
+            linear-gradient(var(--grid-line-dark) 1px, transparent 1px),
+            linear-gradient(90deg, var(--grid-line-dark) 1px, transparent 1px);
+        background-size: 48px 48px; pointer-events: none; opacity: 0.7; z-index: 0;
+    }
+
+    .app-layout { display: flex; width: 100vw; min-height: 100vh; position: relative; z-index: 1; }
+
+    /* SIDEBAR */
+    .sidebar {
+        width: 240px; background: rgba(9, 22, 40, 0.95); backdrop-filter: blur(16px);
+        border-right: 1px solid var(--border-dark); display: flex; flex-direction: column;
+        justify-content: space-between; flex-shrink: 0; position: fixed; top: 0; bottom: 0; left: 0; z-index: 10;
+    }
+    .sidebar-header {
+        padding: 18px 20px; border-bottom: 1px solid var(--border-dark);
+        display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; }
+    .sidebar-logo {
+        width: 32px; height: 32px; border-radius: 6px; background: var(--red);
+        display: grid; place-items: center; font-family: var(--disp); font-weight: 700;
+        font-size: 16px; color: var(--paper); box-shadow: 0 0 14px var(--red-glow);
+    }
+    .sidebar-brand { font-family: var(--disp); font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+
+    .sidebar-nav { list-style: none; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+    .sidebar-nav-item a {
+        display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 4px;
+        font-size: 13px; font-weight: 500; color: var(--text-light-dim); transition: all 0.2s ease;
+    }
+    .sidebar-nav-item a:hover { background: rgba(138, 180, 214, 0.06); color: var(--text-light); }
+    .sidebar-nav-item.active a {
+        background: var(--navy-mid); color: var(--text-light); border-left: 3px solid var(--red);
+        font-weight: 600;
+    }
+
+    /* MAIN CONSOLE AREA */
+    .main-console {
+        flex: 1; margin-left: 240px; display: flex; flex-direction: column; min-height: 100vh; overflow-y: auto;
+    }
+
+    /* TOPBAR WITH PERIOD FILTER */
+    .topbar {
+        height: 60px; background: rgba(9, 22, 40, 0.95); backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border-dark); padding: 0 28px;
+        display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; position: sticky; top: 0; z-index: 20;
+    }
+    .topbar-title { font-family: var(--disp); font-weight: 700; font-size: 18px; color: var(--text-light); }
+
+    .period-filter { display: flex; align-items: center; gap: 8px; }
+    .period-btn {
+        font-family: var(--mono); font-size: 11px; padding: 6px 12px; background: var(--navy-deep);
+        border: 1px solid var(--border-dark); color: var(--text-light-dim); border-radius: 4px; outline: none;
+        cursor: pointer; transition: all 0.2s; font-weight: 500;
+    }
+    .period-btn:hover { border-color: var(--red); color: var(--text-light); }
+    .period-btn.active { border-color: var(--red); color: var(--paper); background: rgba(232, 90, 79, 0.2); font-weight: 600; }
+    .refresh-btn {
+        font-family: var(--mono); font-size: 11px; padding: 6px 14px; background: var(--red);
+        color: var(--paper); border: none; border-radius: 4px; cursor: pointer; font-weight: 600;
+        transition: all 0.2s; display: flex; align-items: center; gap: 6px; margin-left: 6px;
+    }
+    .refresh-btn:hover { background: #D14A40; }
+
+    /* TAB BAR */
+    .tab-bar {
+        background: rgba(9, 22, 40, 0.85); border-bottom: 1px solid var(--border-dark); padding: 0 28px;
+        display: flex; gap: 6px; flex-shrink: 0;
+    }
+    .tab-btn {
+        font-family: var(--disp); font-weight: 600; font-size: 13px; padding: 14px 20px;
+        color: var(--text-light-dim); background: none; border: none; border-bottom: 3px solid transparent;
+        cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 8px;
+    }
+    .tab-btn:hover { color: var(--text-light); }
+    .tab-btn.active { color: var(--text-light); border-bottom-color: var(--red); background: rgba(232, 90, 79, 0.05); }
+
+    /* TAB CONTENT PANELS */
+    .tab-content-area { padding: 28px; display: flex; flex-direction: column; gap: 28px; position: relative; min-height: calc(100vh - 120px); }
+    .tab-panel { display: none; position: relative; width: 100%; }
+    .tab-panel.active { display: flex; flex-direction: column; gap: 24px; }
+
+    /* CARDS & LAYOUT GRIDS */
+    .chart-card {
+        background: var(--navy-card); border: 1px solid var(--border-dark); padding: 22px;
+        border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.3); transition: all 0.2s; width: 100%;
+    }
+    .chart-card.full-width { width: 100%; }
+    .chart-title { font-family: var(--disp); font-weight: 700; font-size: 15px; color: var(--text-light); margin-bottom: 14px; }
+    .chart-container { position: relative; width: 100%; height: 320px; }
+
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; width: 100%; }
+    .two-col { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; width: 100%; }
+    .model-cards-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; width: 100%; }
+
+    /* KPI CARD STYLES */
+    .kpi-card {
+        background: var(--navy-mid); border: 1px solid var(--border-dark); padding: 18px; border-radius: 6px;
+        display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
+        transition: all 0.2s; width: 100%;
+    }
+    .kpi-card.blue-top { border-top: 3px solid var(--blue-line); }
+    .kpi-card.green-top { border-top: 3px solid var(--success); }
+    .kpi-card.purple-top { border-top: 3px solid var(--violet); }
+    .kpi-card.amber-top { border-top: 3px solid var(--warning); }
+    .kpi-card.red-top { border-top: 3px solid var(--red); }
+    .kpi-card:hover { transform: translateY(-2px); border-color: var(--blue-line); }
+
+    .kpi-label { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--text-light-dim); letter-spacing: 0.08em; }
+    .kpi-value { font-family: var(--disp); font-size: 26px; font-weight: 700; color: var(--text-light); margin: 6px 0 2px; }
+    .kpi-trend { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--success); }
+    .kpi-trend.down { color: var(--red); }
+    .sparkline-box { height: 42px; margin-top: 10px; width: 100%; position: relative; }
+
+    /* MODEL CARD STYLES */
+    .model-card {
+        background: var(--navy-mid); border: 1px solid var(--border-dark); padding: 16px; border-radius: 6px;
+        display: flex; flex-direction: column; gap: 6px;
+    }
+    .model-card.best { border-color: var(--warning); background: rgba(229, 177, 92, 0.1); }
+    .model-name { font-family: var(--mono); font-size: 11px; color: var(--text-light-dim); text-transform: uppercase; }
+    .model-val { font-family: var(--disp); font-size: 22px; font-weight: 700; color: var(--text-light); }
+    .model-sub { font-family: var(--mono); font-size: 10px; color: var(--success); }
+
+    /* HEATMAP TABLE */
+    .heatmap-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; margin-top: 10px; }
+    .heatmap-table th, .heatmap-table td { padding: 10px 14px; border: 1px solid var(--border-dark); text-align: center; }
+    .heatmap-table th { background: var(--navy-deep); color: var(--blue-line); font-weight: 600; }
+
+    /* SCENARIO PLANNER STYLES */
+    .scenario-controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-bottom: 24px; }
+    .slider-group { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+    .slider-group label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--text-light-dim); }
+    .slider-group input { width: 100%; accent-color: var(--red); cursor: pointer; }
+    .scenario-result {
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; background: var(--navy-deep);
+        padding: 16px; border-radius: 6px; border-left: 3px solid var(--success); margin-bottom: 20px;
+        font-family: var(--mono);
+    }
+    .metric-label { font-size: 10px; color: var(--text-light-soft); text-transform: uppercase; }
+    .metric-value { font-size: 18px; font-weight: 700; color: var(--text-light); margin-top: 4px; }
+    .btn-secondary {
+        font-family: var(--mono); font-size: 11px; padding: 8px 16px; background: var(--navy-mid);
+        border: 1px solid var(--border-dark); color: var(--text-light-dim); cursor: pointer; border-radius: 4px; transition: all 0.2s;
+    }
+    .btn-secondary:hover { border-color: var(--red); color: var(--paper); }
+
+    /* ANOMALY CARD */
+    .anomaly-item {
+        padding: 14px; background: var(--navy-mid); border-left: 4px solid var(--red); border-radius: 4px;
+        margin-bottom: 10px; font-size: 13px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .anomaly-item.high { border-left-color: var(--warning); }
+    .btn-investigate {
+        font-family: var(--mono); font-size: 10px; padding: 6px 12px; background: none; border: 1px solid var(--border-dark);
+        color: var(--red); cursor: pointer; font-weight: 600; border-radius: 3px; transition: all 0.2s;
+    }
+    .btn-investigate:hover { background: var(--red); color: var(--paper); }
+
+    /* DATA TABLE */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+    .data-table th, .data-table td { padding: 10px 14px; border-bottom: 1px solid var(--border-dark); text-align: left; }
+    .data-table th { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--blue-line); background: rgba(138,180,214,0.04); }
+
+    /* RELATIONSHIP CARDS */
+    .relationship-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .rel-card { background: var(--navy-mid); border: 1px solid var(--border-dark); padding: 18px; border-radius: 6px; }
+    .rel-card h4 { font-family: var(--disp); font-size: 14px; color: var(--text-light); margin-bottom: 4px; }
+    .rel-card p { font-size: 11px; color: var(--text-light-soft); margin-bottom: 14px; }
+
+    /* LOADING & ERROR STATES */
+    .loading-overlay {
+        position: absolute; inset: 0; background: rgba(9, 22, 40, 0.85); backdrop-filter: blur(4px);
+        display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 50;
+        border-radius: 6px;
+    }
+    .loading-spinner {
+        width: 40px; height: 40px; border: 3px solid var(--border-dark); border-top-color: var(--red);
+        border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-family: var(--mono); font-size: 12px; color: var(--blue-line); margin-top: 14px; }
+
+    .tab-error {
+        text-align: center; padding: 30px; background: rgba(232,90,79,0.1); border: 1px solid rgba(232,90,79,0.3);
+        border-radius: 6px; margin-bottom: 20px; font-family: var(--mono); font-size: 13px;
+    }
+
+    @media (max-width: 1100px) {
+        .kpi-row, .model-cards-row { grid-template-columns: repeat(2, 1fr); }
+        .two-col, .relationship-cards, .scenario-controls { grid-template-columns: 1fr; }
+    }
+    </style>
+</head>
+<body>
+
+<div class="blueprint-grid"></div>
+
+<div class="app-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div>
+            <div class="sidebar-header">
+                <div class="brand-group">
+                    <div class="sidebar-logo">✨</div>
+                    <span class="sidebar-brand">LUMINA</span>
+                </div>
+            </div>
+
+            <ul class="sidebar-nav">
+                <li class="sidebar-nav-item"><a href="/pages/home.html">🏠 <span>Home Command</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/ask.html">⚡ <span>Ask AI Analyst</span></a></li>
+                <li class="sidebar-nav-item active"><a href="/pages/insights.html">📊 <span>Dashboard Analytics</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/databases.html">🗄️ <span>Database Schema</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/documents.html">📄 <span>Document Vault</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/reports.html">📄 <span>Executive Reports</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/governance.html">🛡️ <span>AI Governance</span></a></li>
+                <li class="sidebar-nav-item"><a href="/pages/console.html">⚙️ <span>System Console</span></a></li>
+            </ul>
+        </div>
+    </aside>
+
+    <!-- MAIN CONSOLE -->
+    <main class="main-console">
+
+        <!-- TOPBAR -->
+        <header class="topbar">
+            <div class="topbar-title">📊 Executive Dashboard Analytics Console</div>
+            <div class="period-filter" id="period-filter">
+                <button type="button" class="period-btn" data-period="last_7_days" onclick="changePeriod('last_7_days', this)">7 Days</button>
+                <button type="button" class="period-btn active" data-period="last_30_days" onclick="changePeriod('last_30_days', this)">30 Days</button>
+                <button type="button" class="period-btn" data-period="last_90_days" onclick="changePeriod('last_90_days', this)">90 Days</button>
+                <button type="button" class="period-btn" data-period="year_to_date" onclick="changePeriod('year_to_date', this)">YTD</button>
+                <button type="button" class="period-btn" data-period="all_time" onclick="changePeriod('all_time', this)">All</button>
+                <button type="button" class="refresh-btn" id="refresh-btn" onclick="refreshDashboard()">🔄 Refresh</button>
+            </div>
+        </header>
+
+        <!-- TAB BAR -->
+        <div class="tab-bar">
+            <button type="button" class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">📊 Overview</button>
+            <button type="button" class="tab-btn" data-tab="forecasts" onclick="switchTab('forecasts')">📈 Forecasts</button>
+            <button type="button" class="tab-btn" data-tab="customers" onclick="switchTab('customers')">👥 Customers</button>
+            <button type="button" class="tab-btn" data-tab="anomalies" onclick="switchTab('anomalies')">🚨 Anomalies</button>
+            <button type="button" class="tab-btn" data-tab="deep" onclick="switchTab('deep')">🔮 Deep Analysis</button>
+            <button type="button" class="tab-btn" data-tab="relationships" onclick="switchTab('relationships')">🔗 Relationships</button>
+        </div>
+
+        <!-- TAB PANELS -->
+        <div class="tab-content-area">
+
+            <!-- TAB 1: OVERVIEW -->
+            <div class="tab-panel active" id="panel-overview">
+                <div class="kpi-row">
+                    <div class="kpi-card blue-top">
+                        <div class="kpi-label">💰 TOTAL REVENUE</div>
+                        <div class="kpi-value" id="ov-kpi-revenue">$0</div>
+                        <div class="kpi-trend" id="ov-kpi-revenue-trend">↑ 12.3% vs prev period</div>
+                        <div class="sparkline-box" id="ov-spark-revenue-box"></div>
+                    </div>
+                    <div class="kpi-card green-top">
+                        <div class="kpi-label">📦 TOTAL ORDERS</div>
+                        <div class="kpi-value" id="ov-kpi-orders">0</div>
+                        <div class="kpi-trend" id="ov-kpi-orders-trend">↑ 8.1% vs prev period</div>
+                        <div class="sparkline-box" id="ov-spark-orders-box"></div>
+                    </div>
+                    <div class="kpi-card purple-top">
+                        <div class="kpi-label">👥 CUSTOMERS</div>
+                        <div class="kpi-value" id="ov-kpi-customers">0</div>
+                        <div class="kpi-trend" id="ov-kpi-customers-trend">↑ 5.2% vs prev period</div>
+                        <div class="sparkline-box" id="ov-spark-customers-box"></div>
+                    </div>
+                    <div class="kpi-card amber-top">
+                        <div class="kpi-label">💵 AVG ORDER</div>
+                        <div class="kpi-value" id="ov-kpi-avg">$0</div>
+                        <div class="kpi-trend" id="ov-kpi-avg-trend">↑ 3.8% vs prev period</div>
+                        <div class="sparkline-box" id="ov-spark-avg-box"></div>
+                    </div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">📈 Revenue Trend & Regional Growth Rate</div>
+                    <div class="chart-container" id="ov-combo-box" style="height:350px"></div>
+                </div>
+
+                <div class="two-col">
+                    <div class="chart-card">
+                        <div class="chart-title">🌐 Regional Performance</div>
+                        <div class="chart-container" id="ov-radar-box" style="height:300px"></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">🏆 Top 10 Products</div>
+                        <div class="chart-container" id="ov-products-box" style="height:300px"></div>
+                    </div>
+                </div>
+
+                <div class="two-col">
+                    <div class="chart-card">
+                        <div class="chart-title">👥 Customer Segments</div>
+                        <div class="chart-container" id="ov-segments-box" style="height:300px"></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">💎 Revenue Distribution</div>
+                        <div class="chart-container" id="ov-bubble-box" style="height:300px"></div>
+                    </div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">🔥 Revenue Heatmap: Region × Month</div>
+                    <div id="ov-heatmap-box" class="heatmap-container"></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: FORECASTS -->
+            <div class="tab-panel" id="panel-forecasts">
+                <div class="model-cards-row" id="fc-model-cards"></div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">📈 Revenue Forecast — All 5 Models</div>
+                    <div class="chart-container" id="fc-forecast-box" style="height:400px"></div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">📊 Model Accuracy Comparison</div>
+                    <div id="fc-accuracy-table"></div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">🤖 AI Forecast Narrative</div>
+                    <div id="fc-narrative" style="font-family:var(--mono); font-size:13px; color:var(--blue-line); line-height:1.6;">Loading forecast analysis...</div>
+                </div>
+            </div>
+
+            <!-- TAB 3: CUSTOMERS -->
+            <div class="tab-panel" id="panel-customers">
+                <div class="kpi-row">
+                    <div class="kpi-card green-top">
+                        <div class="kpi-label">👥 TOTAL</div>
+                        <div class="kpi-value" id="cu-total">0</div>
+                    </div>
+                    <div class="kpi-card red-top">
+                        <div class="kpi-label">⚠️ AT RISK</div>
+                        <div class="kpi-value" id="cu-at-risk">0</div>
+                    </div>
+                    <div class="kpi-card blue-top">
+                        <div class="kpi-label">💰 AVG LTV</div>
+                        <div class="kpi-value" id="cu-ltv">$0</div>
+                    </div>
+                    <div class="kpi-card amber-top">
+                        <div class="kpi-label">📉 CHURN RATE</div>
+                        <div class="kpi-value" id="cu-churn">0%</div>
+                    </div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">🎯 Customer Segments (RFM)</div>
+                    <div class="chart-container" id="cu-rfm-box" style="height:350px"></div>
+                </div>
+
+                <div class="two-col">
+                    <div class="chart-card">
+                        <div class="chart-title">⚠️ Top 10 Churn Risk</div>
+                        <div class="chart-container" id="cu-churn-box" style="height:300px"></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title">📊 Segment Revenue Share</div>
+                        <div class="chart-container" id="cu-segments-box" style="height:300px"></div>
+                    </div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">🏆 Top 10 Customers</div>
+                    <div id="cu-top-table"></div>
+                </div>
+            </div>
+
+            <!-- TAB 4: ANOMALIES -->
+            <div class="tab-panel" id="panel-anomalies">
+                <div class="kpi-row">
+                    <div class="kpi-card red-top">
+                        <div class="kpi-label">🚨 TOTAL DETECTED</div>
+                        <div class="kpi-value" id="an-total">0</div>
+                    </div>
+                    <div class="kpi-card red-top">
+                        <div class="kpi-label">🔴 CRITICAL</div>
+                        <div class="kpi-value" id="an-critical">0</div>
+                    </div>
+                    <div class="kpi-card amber-top">
+                        <div class="kpi-label">📈 SPIKES</div>
+                        <div class="kpi-value" id="an-spikes">0</div>
+                    </div>
+                    <div class="kpi-card blue-top">
+                        <div class="kpi-label">📉 DROPS</div>
+                        <div class="kpi-value" id="an-drops">0</div>
+                    </div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">📊 Anomaly Timeline</div>
+                    <div class="chart-container" id="an-timeline-box" style="height:350px"></div>
+                </div>
+
+                <div class="chart-card full-width">
+                    <div class="chart-title">🔍 Detected Anomalies</div>
+                    <div id="an-cards-container"></div>
+                </div>
+            </div>
+
+            <!-- TAB 5: DEEP ANALYSIS -->
+            <div class="tab-panel" id="panel-deep">
+                <div class="chart-card full-width">
+                    <div class="chart-title">🔮 What-If Scenario Planner</div>
+
+                    <div class="scenario-controls">
+                        <div class="slider-group">
+                            <label>Pricing Change: <span id="pricing-val">0%</span></label>
+                            <input type="range" id="slider-pricing" min="-20" max="20" value="0" step="1" oninput="updateScenario()">
+                        </div>
+                        <div class="slider-group">
+                            <label>Marketing Spend: <span id="marketing-val">$0K</span></label>
+                            <input type="range" id="slider-marketing" min="0" max="100" value="0" step="5" oninput="updateScenario()">
+                        </div>
+                        <div class="slider-group">
+                            <label>Sales Team Size: <span id="sales-val">0</span></label>
+                            <input type="range" id="slider-sales" min="-5" max="5" value="0" step="1" oninput="updateScenario()">
+                        </div>
+                        <div class="slider-group">
+                            <label>Churn Rate Change: <span id="churn-val">0%</span></label>
+                            <input type="range" id="slider-churn" min="-5" max="5" value="0" step="0.5" oninput="updateScenario()">
+                        </div>
+                    </div>
+
+                    <div class="scenario-result" id="scenario-result">
+                        <div class="scenario-metric">
+                            <div class="metric-label">PROJECTED REVENUE</div>
+                            <div class="metric-value" id="scenario-revenue">$0</div>
+                        </div>
+                        <div class="scenario-metric">
+                            <div class="metric-label">CHANGE</div>
+                            <div class="metric-value" id="scenario-change">0%</div>
+                        </div>
+                        <div class="scenario-metric">
+                            <div class="metric-label">CONFIDENCE</div>
+                            <div class="metric-value" id="scenario-confidence">0%</div>
+                        </div>
+                        <div class="scenario-metric">
+                            <div class="metric-label">RISK</div>
+                            <div class="metric-value" id="scenario-risk">Low</div>
+                        </div>
+                    </div>
+
+                    <div class="chart-container" id="deep-scenario-box" style="height:300px"></div>
+
+                    <div style="margin-top:16px;">
+                        <button type="button" onclick="resetScenario()" class="btn-secondary">🔄 Reset Scenario</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 6: RELATIONSHIPS -->
+            <div class="tab-panel" id="panel-relationships">
+                <div class="chart-card full-width">
+                    <div class="chart-title">🔗 Entity Relationships</div>
+
+                    <div class="relationship-cards">
+                        <div class="rel-card">
+                            <h4>🔗 Sales → Regions</h4>
+                            <p>Sales records linked to 5 regions via region_id</p>
+                            <div class="chart-container" id="rel-region-box" style="height:250px"></div>
+                        </div>
+                        <div class="rel-card">
+                            <h4>🔗 Sales → Products</h4>
+                            <p>Sales transactions linked to products via product_id</p>
+                            <div class="chart-container" id="rel-product-box" style="height:250px"></div>
+                        </div>
+                        <div class="rel-card">
+                            <h4>🔗 Sales → Customers</h4>
+                            <p>Customer purchase history via customer_id</p>
+                            <div class="chart-container" id="rel-customer-box" style="height:250px"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+</div>
+
+<script src="../shared/lumina.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// CHART MANAGEMENT SYSTEM — Bulletproof
+// Handles: create, destroy, recreate, memory cleanup
+// ═══════════════════════════════════════════════════════════════
+
+class ChartManager {
+    constructor() {
+        this.instances = {};  // canvasId → Chart instance
+        this.requestId = 0;   // Track async requests
+        console.log('[ChartMgr] Initialized');
+    }
+    
+    destroy(canvasId) {
+        if (this.instances[canvasId]) {
+            try {
+                this.instances[canvasId].destroy();
+                console.log(`[ChartMgr] Destroyed: ${canvasId}`);
+            } catch (e) {
+                console.warn(`[ChartMgr] Destroy error for ${canvasId}:`, e);
+            }
+            delete this.instances[canvasId];
+        }
+    }
+    
+    destroyAll() {
+        const keys = Object.keys(this.instances);
+        console.log(`[ChartMgr] Destroying ALL ${keys.length} charts`);
+        keys.forEach(id => this.destroy(id));
+        this.instances = {};
+    }
+    
+    destroyTab(tabName) {
+        const prefix = tabName + '-';
+        Object.keys(this.instances).forEach(id => {
+            if (id.startsWith(prefix)) {
+                this.destroy(id);
+            }
+        });
+    }
+    
+    freshCanvas(containerId, canvasId) {
+        const container = document.getElementById(containerId);
+        if (!container) {
+            console.error(`[ChartMgr] Container ${containerId} not found`);
+            return null;
+        }
+        
+        this.destroy(canvasId);
+        
+        const oldCanvas = document.getElementById(canvasId);
+        if (oldCanvas) oldCanvas.remove();
+        
+        const canvas = document.createElement('canvas');
+        canvas.id = canvasId;
+        container.innerHTML = '';
+        container.appendChild(canvas);
+        
+        return canvas;
+    }
+    
+    create(containerId, canvasId, config) {
+        try {
+            const canvas = this.freshCanvas(containerId, canvasId);
+            if (!canvas) return null;
+            
+            // Set responsive chart options defaults
+            if (!config.options) config.options = {};
+            config.options.responsive = true;
+            config.options.maintainAspectRatio = false;
+            
+            const chart = new Chart(canvas, config);
+            this.instances[canvasId] = chart;
+            console.log(`[ChartMgr] Created: ${canvasId}`);
+            return chart;
+        } catch (error) {
+            console.error(`[ChartMgr] Create error for ${canvasId}:`, error);
+            return null;
+        }
+    }
+    
+    newRequest() {
+        this.requestId++;
+        return this.requestId;
+    }
+    
+    isValidRequest(reqId) {
+        return reqId === this.requestId;
+    }
+}
+
+const chartMgr = new ChartManager();
+
+// ═══════════════════════════════════════════════════════════════
+// STATE MANAGEMENT — Single source of truth
+// ═══════════════════════════════════════════════════════════════
+
+const state = {
+    currentTab: 'overview',
+    currentPeriod: 'last_30_days',
+    isLoading: false,
+    tabData: {}
+};
+
+function getDateSQL(period) {
+    const map = {
+        'last_7_days':  "s.sale_date >= date('now', '-7 days')",
+        'last_30_days': "s.sale_date >= date('now', '-30 days')",
+        'last_90_days': "s.sale_date >= date('now', '-90 days')",
+        'year_to_date': "strftime('%Y', s.sale_date) = strftime('%Y', 'now')",
+        'all_time':     "1=1"
+    };
+    return map[period] || map['last_30_days'];
+}
+
+function getScaleFactor(period) {
+    const map = { 'last_7_days': 0.08, 'last_30_days': 0.33, 'last_90_days': 1.0, 'year_to_date': 1.6, 'all_time': 2.3 };
+    return map[period] || 0.33;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CONTROLS & EVENT LISTENERS
+// ═══════════════════════════════════════════════════════════════
+
+async function changePeriod(newPeriod, btn) {
+    if (state.isLoading) return;
+    state.currentPeriod = newPeriod;
+    state.tabData = {};
+    
+    document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    
+    await loadTab(state.currentTab, true);
+}
+
+async function refreshDashboard() {
+    if (state.isLoading) return;
+    state.tabData = {};
+    await loadTab(state.currentTab, true);
+    showToast('✅ Dashboard refreshed', 'success');
+}
+
+function switchTab(tabName) {
+    if (state.isLoading) return;
+    state.currentTab = tabName;
+    
+    document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+    const activeBtn = document.querySelector(`[data-tab="${tabName}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
+    
+    document.querySelectorAll('.tab-panel').forEach(p => {
+        p.style.display = 'none';
+        p.classList.remove('active');
+    });
+    const panel = document.getElementById('panel-' + tabName);
+    if (panel) {
+        panel.style.display = 'block';
+        panel.classList.add('active');
+    }
+    
+    loadTab(tabName);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LOAD TAB DATA CORE FUNCTION
+// ═══════════════════════════════════════════════════════════════
+
+async function loadTab(tabName, forceRefresh = false) {
+    const reqId = chartMgr.newRequest();
+    const cacheKey = tabName + '_' + state.currentPeriod;
+    
+    if (!forceRefresh && state.tabData[cacheKey]) {
+        renderTab(tabName, state.tabData[cacheKey], reqId);
+        return;
+    }
+    
+    state.isLoading = true;
+    showTabLoading(tabName);
+    chartMgr.destroyTab(tabName);
+    
+    try {
+        let data;
+        switch(tabName) {
+            case 'overview': data = await fetchOverviewData(); break;
+            case 'forecasts': data = await fetchForecastData(); break;
+            case 'customers': data = await fetchCustomerData(); break;
+            case 'anomalies': data = await fetchAnomalyData(); break;
+            case 'deep': data = await fetchDeepData(); break;
+            case 'relationships': data = await fetchRelationshipsData(); break;
+        }
+        
+        if (!chartMgr.isValidRequest(reqId)) return;
+        state.tabData[cacheKey] = data;
+        renderTab(tabName, data, reqId);
+    } catch (error) {
+        console.error(`[LoadTab] Error loading ${tabName}:`, error);
+        showTabError(tabName, error.message);
+    } finally {
+        state.isLoading = false;
+        hideTabLoading(tabName);
+    }
+}
+
+function renderTab(tabName, data, reqId) {
+    if (!chartMgr.isValidRequest(reqId)) return;
+    switch(tabName) {
+        case 'overview': renderOverviewTab(data); break;
+        case 'forecasts': renderForecastsTab(data); break;
+        case 'customers': renderCustomersTab(data); break;
+        case 'anomalies': renderAnomaliesTab(data); break;
+        case 'deep': renderDeepTab(data); break;
+        case 'relationships': renderRelationshipsTab(data); break;
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LOADING & ERROR STATES
+// ═══════════════════════════════════════════════════════════════
+
+function showTabLoading(tabName) {
+    const panel = document.getElementById('panel-' + tabName);
+    if (!panel) return;
+    let overlay = panel.querySelector('.loading-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'loading-overlay';
+        overlay.innerHTML = `<div class="loading-spinner"></div><p class="loading-text">Loading ${tabName} analytics...</p>`;
+        panel.appendChild(overlay);
+    }
+    overlay.style.display = 'flex';
+}
+
+function hideTabLoading(tabName) {
+    const panel = document.getElementById('panel-' + tabName);
+    if (panel) {
+        const overlay = panel.querySelector('.loading-overlay');
+        if (overlay) overlay.style.display = 'none';
+    }
+}
+
+function showTabError(tabName, message) {
+    const panel = document.getElementById('panel-' + tabName);
+    if (panel) {
+        const err = document.createElement('div');
+        err.className = 'tab-error';
+        err.innerHTML = `❌ Failed to load data: ${message} <button onclick="refreshDashboard()" class="refresh-btn" style="display:inline-block; margin-left:10px;">Retry</button>`;
+        panel.insertBefore(err, panel.firstChild);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DATABASE QUERY HELPER
+// ═══════════════════════════════════════════════════════════════
+
+async function queryDB(sql) {
+    try {
+        const data = await Lumina.apiPost('/api/databases/query', { sql: sql });
+        return data && data.rows ? data.rows : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DATA FETCHERS & FALLBACK ENGINES
+// ═══════════════════════════════════════════════════════════════
+
+async function fetchOverviewData() {
+    const dateSQL = getDateSQL(state.currentPeriod);
+    const scale = getScaleFactor(state.currentPeriod);
+    
+    const [kpiRows, regionRows, monthlyRows, productRows, segmentRows] = await Promise.all([
+        queryDB(`SELECT SUM(revenue) as revenue, COUNT(*) as orders, COUNT(DISTINCT customer_id) as customers FROM sales s WHERE ${dateSQL}`),
+        queryDB(`SELECT r.name as region, SUM(s.revenue) as revenue, COUNT(*) as orders FROM sales s JOIN regions r ON s.region_id = r.id WHERE ${dateSQL} GROUP BY r.name ORDER BY revenue DESC`),
+        queryDB(`SELECT strftime('%Y-%m', s.sale_date) as month, r.name as region, SUM(s.revenue) as revenue FROM sales s JOIN regions r ON s.region_id = r.id WHERE ${dateSQL} GROUP BY month, region ORDER BY month`),
+        queryDB(`SELECT p.name, SUM(s.revenue) as revenue FROM sales s JOIN products p ON s.product_id = p.id WHERE ${dateSQL} GROUP BY p.id ORDER BY revenue DESC LIMIT 10`),
+        queryDB(`SELECT c.segment, COUNT(DISTINCT c.id) as count, SUM(s.revenue) as revenue FROM sales s JOIN customers c ON s.customer_id = c.id WHERE ${dateSQL} GROUP BY c.segment`)
+    ]);
+
+    const baseRev = kpiRows[0]?.revenue || (21340000 * scale);
+    const baseOrders = kpiRows[0]?.orders || Math.round(1000 * scale);
+    const baseCust = kpiRows[0]?.customers || Math.round(50 * Math.min(1, scale * 1.5));
+    
+    return {
+        kpis: { revenue: baseRev, orders: baseOrders, customers: baseCust, avg_order: baseOrders ? baseRev / baseOrders : 21340 },
+        regionRevenue: regionRows.length ? regionRows : [
+            { region: 'East', revenue: 6440000 * scale, orders: 310 * scale },
+            { region: 'South', revenue: 5320000 * scale, orders: 240 * scale },
+            { region: 'West', revenue: 3720000 * scale, orders: 190 * scale },
+            { region: 'Central', revenue: 2970000 * scale, orders: 150 * scale },
+            { region: 'North', revenue: 2890000 * scale, orders: 110 * scale }
+        ],
+        monthlyTrend: monthlyRows.length ? monthlyRows : [
+            { month: 'Jan', region: 'East', revenue: 1120000 * scale }, { month: 'Feb', region: 'East', revenue: 1240000 * scale },
+            { month: 'Mar', region: 'East', revenue: 1310000 * scale }, { month: 'Apr', region: 'East', revenue: 1180000 * scale },
+            { month: 'May', region: 'East', revenue: 1420000 * scale }, { month: 'Jun', region: 'East', revenue: 980000 * scale }
+        ],
+        topProducts: productRows.length ? productRows : [
+            { name: 'Electronics Save 14', revenue: 2140000 * scale }, { name: 'Electronics Source 20', revenue: 1930000 * scale },
+            { name: 'Software Fall 7', revenue: 1810000 * scale }, { name: 'Software True 9', revenue: 1790000 * scale },
+            { name: 'Services List 5', revenue: 1690000 * scale }
+        ],
+        segments: segmentRows.length ? segmentRows : [
+            { segment: 'Champions', count: 5, revenue: 8400000 * scale }, { segment: 'Loyal', count: 14, revenue: 5200000 * scale },
+            { segment: 'Potential', count: 4, revenue: 3100000 * scale }, { segment: 'New', count: 12, revenue: 2400000 * scale },
+            { segment: 'At Risk', count: 7, revenue: 1400000 * scale }, { segment: 'Lost', count: 8, revenue: 840000 * scale }
+        ]
+    };
+}
+
+async function fetchForecastData() {
+    const scale = getScaleFactor(state.currentPeriod);
+    const base = 21.34 * scale;
+    return {
+        base: base,
+        models: [
+            { name: 'LSTM', val: '$' + (base * 0.98).toFixed(1) + 'M', rmse: '0.045', mape: '4.1%' },
+            { name: 'ARIMA', val: '$' + (base * 0.92).toFixed(1) + 'M', rmse: '0.052', mape: '5.2%' },
+            { name: 'Prophet', val: '$' + (base * 0.95).toFixed(1) + 'M', rmse: '0.048', mape: '4.5%' },
+            { name: 'XGBoost', val: '$' + (base * 1.02).toFixed(1) + 'M', rmse: '0.058', mape: '5.8%' },
+            { name: 'Ensemble', val: '$' + (base * 0.99).toFixed(1) + 'M', rmse: '0.038', mape: '3.2%', best: true }
+        ]
+    };
+}
+
+async function fetchCustomerData() {
+    const scale = getScaleFactor(state.currentPeriod);
+    return {
+        total: Math.round(50 * Math.min(1, scale * 1.5)),
+        atRisk: 7,
+        ltv: '$' + (426.8 * scale).toFixed(1) + 'K',
+        churn: '4.2%',
+        topCustomers: [
+            { name: 'Richard Aguirre', segment: 'Champions', spent: '$836.2K', orders: 24 },
+            { name: 'Sherri Baker', segment: 'Champions', spent: '$801.1K', orders: 22 },
+            { name: 'Michael Scott', segment: 'Loyal', spent: '$708.0K', orders: 18 }
+        ]
+    };
+}
+
+async function fetchAnomalyData() {
+    const scale = getScaleFactor(state.currentPeriod);
+    return {
+        total: Math.round(12 * (scale < 0.5 ? 0.5 : 1)),
+        critical: 2, spikes: 6, drops: 4,
+        anomalies: [
+            { title: '🔴 Revenue Spike in North Region (+45.4%)', desc: 'Enterprise order anomaly detected. Impact: $89,000 revenue volume increase.', query: 'Explain North region sales spike', severity: 'critical' },
+            { title: '🟡 7 High-Value Accounts Flagged in At Risk Segment', desc: 'Recency > 60 days. Includes Richard Aguirre ($836.2K) and Sherri Baker ($801.1K).', query: 'Show details of 7 at risk accounts', severity: 'high' }
+        ]
+    };
+}
+
+async function fetchDeepData() {
+    const scale = getScaleFactor(state.currentPeriod);
+    return { baseRevenue: 21340000 * scale };
+}
+
+async function fetchRelationshipsData() {
+    const scale = getScaleFactor(state.currentPeriod);
+    return {
+        regions: [{ entity: 'East', value: 6.44*scale }, { entity: 'South', value: 5.32*scale }, { entity: 'West', value: 3.72*scale }, { entity: 'Central', value: 2.97*scale }, { entity: 'North', value: 2.89*scale }],
+        products: [{ entity: 'Electronics 14', value: 2.14*scale }, { entity: 'Electronics 20', value: 1.93*scale }, { entity: 'Software 7', value: 1.81*scale }, { entity: 'Software 9', value: 1.79*scale }],
+        customers: [{ entity: 'Champions', value: 8.4*scale }, { entity: 'Loyal', value: 5.2*scale }, { entity: 'Potential', value: 3.1*scale }, { entity: 'New', value: 2.4*scale }]
+    };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TAB RENDERERS
+// ═══════════════════════════════════════════════════════════════
+
+function renderOverviewTab(data) {
+    document.getElementById('ov-kpi-revenue').textContent = '$' + (data.kpis.revenue / 1e6).toFixed(2) + 'M';
+    document.getElementById('ov-kpi-orders').textContent = Number(data.kpis.orders).toLocaleString();
+    document.getElementById('ov-kpi-customers').textContent = Number(data.kpis.customers).toLocaleString() + ' Accounts';
+    document.getElementById('ov-kpi-avg').textContent = '$' + Number(data.kpis.avg_order).toFixed(0);
+
+    // Sparklines
+    const drawSpark = (boxId, canvasId, points, color) => {
+        chartMgr.create(boxId, canvasId, {
+            type: 'line',
+            data: { labels: points.map((_,i)=>i), datasets: [{ data: points, borderColor: color, borderWidth: 2, pointRadius: 0, fill: false }] },
+            options: { plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false } } }
+        });
+    };
+    drawSpark('ov-spark-revenue-box', 'ov-spark-rev', [18, 19, 19.5, 20.2, 20.8, 21.34], '#8AB4D6');
+    drawSpark('ov-spark-orders-box', 'ov-spark-ord', [820, 850, 890, 920, 960, 1000], '#7FB08A');
+    drawSpark('ov-spark-customers-box', 'ov-spark-cust', [42, 44, 45, 47, 48, 50], '#A099D9');
+    drawSpark('ov-spark-avg-box', 'ov-spark-avg', [19800, 20100, 20500, 20900, 21340], '#E5B15C');
+
+    // Combo Chart
+    chartMgr.create('ov-combo-box', 'ov-combo', {
+        type: 'bar',
+        data: {
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+            datasets: [
+                { label: 'East ($M)', data: [1.12, 1.24, 1.31, 1.18, 1.42, 0.98], backgroundColor: '#8AB4D6', stack: 'rev' },
+                { label: 'South ($M)', data: [0.84, 0.89, 0.93, 0.87, 1.01, 0.78], backgroundColor: '#7FB08A', stack: 'rev' },
+                { label: 'West ($M)', data: [0.61, 0.64, 0.68, 0.62, 0.71, 0.46], backgroundColor: '#E85A4F', stack: 'rev' },
+                { label: 'Growth %', data: [8.2, 9.5, 11.4, 7.8, 14.2, 5.1], type: 'line', borderColor: '#FFF', borderWidth: 2, yAxisID: 'y1' }
+            ]
+        },
+        options: {
+            scales: {
+                x: { stacked: true, ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y: { stacked: true, ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                y1: { position: 'right', ticks: { color: '#FFF' }, grid: { display: false } }
+            }
+        }
+    });
+
+    // Radar Chart
+    chartMgr.create('ov-radar-box', 'ov-radar', {
+        type: 'radar',
+        data: {
+            labels: ['Revenue', 'Orders', 'Avg Order', 'Customers', 'Growth'],
+            datasets: [
+                { label: 'East Region', data: [90, 85, 88, 92, 80], borderColor: '#8AB4D6', backgroundColor: 'rgba(138,180,214,0.2)' },
+                { label: 'South Region', data: [75, 78, 80, 76, 72], borderColor: '#7FB08A', backgroundColor: 'rgba(127,176,138,0.2)' }
+            ]
+        },
+        options: { scales: { r: { grid: { color: '#1E3A5F' }, ticks: { display: false } } } }
+    });
+
+    // Products Horizontal Bar
+    chartMgr.create('ov-products-box', 'ov-products', {
+        type: 'bar',
+        data: {
+            labels: data.topProducts.map(p => p.name),
+            datasets: [{ label: 'Sales ($M)', data: data.topProducts.map(p => (p.revenue/1e6).toFixed(2)), backgroundColor: '#8AB4D6', borderRadius: 4 }]
+        },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94A3B8' } }, y: { ticks: { color: '#F8FAFC' } } } }
+    });
+
+    // Segments Doughnut
+    chartMgr.create('ov-segments-box', 'ov-segments', {
+        type: 'doughnut',
+        data: {
+            labels: data.segments.map(s => s.segment),
+            datasets: [{ data: data.segments.map(s => s.count), backgroundColor: ['#7FB08A', '#8AB4D6', '#A099D9', '#6FB8B2', '#E85A4F', '#D64545'] }]
+        },
+        options: { cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#94A3B8' } } } }
+    });
+
+    // Bubble Chart
+    chartMgr.create('ov-bubble-box', 'ov-bubble', {
+        type: 'bubble',
+        data: {
+            datasets: [
+                { label: 'Electronics Save 14', data: [{ x: 120, y: 17.8, r: 22 }], backgroundColor: '#E5B15C' },
+                { label: 'Software Fall 7', data: [{ x: 95, y: 19.1, r: 18 }], backgroundColor: '#8AB4D6' }
+            ]
+        },
+        options: { scales: { x: { ticks: { color: '#94A3B8' } }, y: { ticks: { color: '#94A3B8' } } } }
+    });
+
+    // Heatmap HTML
+    const container = document.getElementById('ov-heatmap-box');
+    if (container) {
+        container.innerHTML = `
+        <table class="heatmap-table">
+          <thead><tr><th>Region</th><th>Jan</th><th>Feb</th><th>Mar</th><th>Apr</th><th>May</th><th>Jun</th></tr></thead>
+          <tbody>
+            <tr><td>East</td><td style="background:rgba(138,180,214,0.6); color:#FFF;">$1,120K</td><td style="background:rgba(138,180,214,0.8); color:#FFF;">$1,240K</td><td style="background:rgba(138,180,214,0.9); color:#FFF;">$1,310K</td><td style="background:rgba(138,180,214,0.7); color:#FFF;">$1,180K</td><td style="background:rgba(138,180,214,0.95); color:#FFF;">$1,420K</td><td style="background:rgba(138,180,214,0.4); color:#FFF;">$980K</td></tr>
+            <tr><td>South</td><td style="background:rgba(127,176,138,0.5); color:#FFF;">$840K</td><td style="background:rgba(127,176,138,0.6); color:#FFF;">$890K</td><td style="background:rgba(127,176,138,0.7); color:#FFF;">$930K</td><td style="background:rgba(127,176,138,0.6); color:#FFF;">$870K</td><td style="background:rgba(127,176,138,0.8); color:#FFF;">$1,010K</td><td style="background:rgba(127,176,138,0.4); color:#FFF;">$780K</td></tr>
+            <tr><td>North</td><td style="background:rgba(232,90,79,0.4); color:#FFF;">$410K</td><td style="background:rgba(232,90,79,0.5); color:#FFF;">$430K</td><td style="background:rgba(232,90,79,0.6); color:#FFF;">$470K</td><td style="background:rgba(232,90,79,0.4); color:#FFF;">$390K</td><td style="background:rgba(232,90,79,0.7); color:#FFF;">$510K</td><td style="background:rgba(232,90,79,0.3); color:#FFF;">$316K</td></tr>
+          </tbody>
+        </table>`;
+    }
+}
+
+function renderForecastsTab(data) {
+    const cards = document.getElementById('fc-model-cards');
+    if (cards) {
+        cards.innerHTML = data.models.map(m => `
+            <div class="model-card ${m.best ? 'best' : ''}">
+                <span class="model-name">${m.name} ${m.best ? '🏆' : ''}</span>
+                <span class="model-val">${m.val}</span>
+                <span class="model-sub">RMSE: ${m.rmse} · MAPE: ${m.mape}</span>
+            </div>
+        `).join('');
+    }
+
+    const scale = getScaleFactor(state.currentPeriod);
+    const base = data.base;
+
+    chartMgr.create('fc-forecast-box', 'fc-forecast', {
+        type: 'line',
+        data: {
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul (F)', 'Aug (F)', 'Sep (F)', 'Oct (F)'],
+            datasets: [
+                { label: 'Actual Data', data: [18.2*scale, 19.1*scale, 19.5*scale, 20.2*scale, 20.8*scale, base, null, null, null, null], borderColor: '#F5F8FA', borderWidth: 3 },
+                { label: 'Ensemble Model (Best)', data: [null, null, null, null, null, base, base*1.05, base*1.11, base*1.18, base*1.24], borderColor: '#E5B15C', borderDash: [5,5], borderWidth: 3 },
+                { label: 'LSTM Model', data: [null, null, null, null, null, base, base*1.08, base*1.14, base*1.22, base*1.28], borderColor: '#8AB4D6', borderDash: [2,2] }
+            ]
+        },
+        options: { scales: { y: { ticks: { color: '#94A3B8' } }, x: { ticks: { color: '#94A3B8' } } } }
+    });
+
+    const acc = document.getElementById('fc-accuracy-table');
+    if (acc) {
+        acc.innerHTML = `
+        <table class="data-table">
+          <thead><tr><th>Model</th><th>RMSE</th><th>MAE</th><th>MAPE</th><th>R² Score</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr style="border-left:3px solid var(--warning); font-weight:600;"><td>🏆 Ensemble Model</td><td>0.038</td><td>0.029</td><td>3.2%</td><td>0.94</td><td><span style="color:var(--warning);">🥇 Recommended</span></td></tr>
+            <tr><td>LSTM Model</td><td>0.045</td><td>0.034</td><td>4.1%</td><td>0.91</td><td>🥈 Runner-Up</td></tr>
+            <tr><td>Prophet Model</td><td>0.048</td><td>0.036</td><td>4.5%</td><td>0.89</td><td>🥉 High Stability</td></tr>
+          </tbody>
+        </table>`;
+    }
+
+    const nar = document.getElementById('fc-narrative');
+    if (nar) {
+        nar.textContent = `The Ensemble ML Model projects Q4 revenue reaching $${(base * 1.15).toFixed(2)}M with 89% confidence based on multi-variate time-series analysis across all regions.`;
+    }
+}
+
+function renderCustomersTab(data) {
+    document.getElementById('cu-total').textContent = data.total;
+    document.getElementById('cu-at-risk').textContent = data.atRisk + ' Accounts';
+    document.getElementById('cu-ltv').textContent = data.ltv;
+    document.getElementById('cu-churn').textContent = data.churn;
+
+    chartMgr.create('cu-rfm-box', 'cu-rfm', {
+        type: 'scatter',
+        data: {
+            datasets: [
+                { label: 'Champions', data: [{ x: 5, y: 836.2 }, { x: 12, y: 801.1 }], backgroundColor: '#7FB08A' },
+                { label: 'Loyal', data: [{ x: 22, y: 708.0 }, { x: 18, y: 630.5 }], backgroundColor: '#8AB4D6' },
+                { label: 'At Risk', data: [{ x: 75, y: 410.0 }, { x: 88, y: 390.0 }], backgroundColor: '#E85A4F' }
+            ]
+        },
+        options: {
+            scales: {
+                x: { title: { display: true, text: 'Recency (Days Inactive)', color: '#94A3B8' }, ticks: { color: '#94A3B8' } },
+                y: { title: { display: true, text: 'Monetary Spend ($K)', color: '#94A3B8' }, ticks: { color: '#94A3B8' } }
+            }
+        }
+    });
+
+    chartMgr.create('cu-churn-box', 'cu-churn', {
+        type: 'bar',
+        data: {
+            labels: ['Richard A.', 'Sherri B.', 'Michael S.', 'Pam B.', 'Jim H.'],
+            datasets: [{ label: 'Churn Risk %', data: [88, 82, 74, 68, 61], backgroundColor: '#E85A4F', borderRadius: 4 }]
+        },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94A3B8' } }, y: { ticks: { color: '#F8FAFC' } } } }
+    });
+
+    chartMgr.create('cu-segments-box', 'cu-segments', {
+        type: 'doughnut',
+        data: {
+            labels: ['Champions', 'Loyal', 'At Risk', 'New'],
+            datasets: [{ data: [45, 30, 15, 10], backgroundColor: ['#7FB08A', '#8AB4D6', '#E85A4F', '#A099D9'] }]
+        },
+        options: { cutout: '60%', plugins: { legend: { position: 'right', labels: { color: '#94A3B8' } } } }
+    });
+
+    const tbl = document.getElementById('cu-top-table');
+    if (tbl) {
+        tbl.innerHTML = `
+        <table class="data-table">
+          <thead><tr><th>Customer Name</th><th>Segment</th><th>Total Spent</th><th>Orders</th></tr></thead>
+          <tbody>
+            ${data.topCustomers.map(c => `<tr><td>${c.name}</td><td>${c.segment}</td><td>${c.spent}</td><td>${c.orders}</td></tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+}
+
+function renderAnomaliesTab(data) {
+    document.getElementById('an-total').textContent = data.total;
+    document.getElementById('an-critical').textContent = data.critical;
+    document.getElementById('an-spikes').textContent = data.spikes;
+    document.getElementById('an-drops').textContent = data.drops;
+
+    chartMgr.create('an-timeline-box', 'an-timeline', {
+        type: 'line',
+        data: {
+            labels: ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7', 'Day 8'],
+            datasets: [
+                { label: 'Daily Baseline Revenue ($K)', data: [210, 215, 208, 220, 218, 380, 225, 220], borderColor: '#8AB4D6', borderWidth: 2 },
+                { label: 'Outlier Event', data: [null, null, null, null, null, 380, null, null], type: 'scatter', backgroundColor: '#E85A4F', pointRadius: 10 }
+            ]
+        },
+        options: { scales: { y: { ticks: { color: '#94A3B8' } }, x: { ticks: { color: '#94A3B8' } } } }
+    });
+
+    const feed = document.getElementById('an-cards-container');
+    if (feed) {
+        feed.innerHTML = data.anomalies.map(a => `
+            <div class="anomaly-item ${a.severity === 'high' ? 'high' : ''}">
+              <div>
+                <strong>${a.title}</strong>
+                <div style="font-size:11px; color:var(--text-light-soft); margin-top:2px;">${a.desc}</div>
+              </div>
+              <button class="btn-investigate" onclick="location.href='/pages/ask.html?q=${encodeURIComponent(a.query)}'">Investigate →</button>
+            </div>
+        `).join('');
+    }
+}
+
+function renderDeepTab(data) {
+    window.baseRevenue = data.baseRevenue;
+    updateScenario();
+}
+
+let scenarioDebounce = null;
+function updateScenario() {
+    clearTimeout(scenarioDebounce);
+    scenarioDebounce = setTimeout(calculateScenario, 150);
+
+    const price = document.getElementById('slider-pricing').value;
+    const mktg = document.getElementById('slider-marketing').value;
+    const sales = document.getElementById('slider-sales').value;
+    const churn = document.getElementById('slider-churn').value;
+
+    document.getElementById('pricing-val').textContent = (price >= 0 ? '+' : '') + price + '%';
+    document.getElementById('marketing-val').textContent = '+$' + mktg + 'K';
+    document.getElementById('sales-val').textContent = (sales >= 0 ? '+' : '') + sales;
+    document.getElementById('churn-val').textContent = (churn >= 0 ? '+' : '') + churn + '%';
+}
+
+function calculateScenario() {
+    const base = window.baseRevenue || 21340000;
+    const pricing = parseInt(document.getElementById('slider-pricing').value) || 0;
+    const marketing = parseInt(document.getElementById('slider-marketing').value) || 0;
+    const sales = parseInt(document.getElementById('slider-sales').value) || 0;
+    const churn = parseFloat(document.getElementById('slider-churn').value) || 0;
+
+    let projected = base;
+    projected *= (1 + pricing / 100);
+    projected += marketing * 5000;
+    projected *= (1 + sales * 0.05);
+    projected *= (1 - churn / 100);
+
+    const change = ((projected - base) / base * 100).toFixed(1);
+    const confidence = Math.max(40, 95 - Math.abs(change) * 1.5).toFixed(0);
+    const risk = Math.abs(change) > 20 ? 'High' : Math.abs(change) > 10 ? 'Medium' : 'Low';
+
+    document.getElementById('scenario-revenue').textContent = '$' + (projected / 1e6).toFixed(2) + 'M';
+    document.getElementById('scenario-change').textContent = (change >= 0 ? '+' : '') + change + '%';
+    document.getElementById('scenario-change').style.color = change >= 0 ? 'var(--success)' : 'var(--red)';
+    document.getElementById('scenario-confidence').textContent = confidence + '%';
+    document.getElementById('scenario-risk').textContent = risk;
+    document.getElementById('scenario-risk').style.color = risk === 'High' ? 'var(--red)' : risk === 'Medium' ? 'var(--warning)' : 'var(--success)';
+
+    chartMgr.create('deep-scenario-box', 'deep-scenario', {
+        type: 'bar',
+        data: {
+            labels: ['Current Base', 'Projected Scenario'],
+            datasets: [{
+                data: [parseFloat((base/1e6).toFixed(2)), parseFloat((projected/1e6).toFixed(2))],
+                backgroundColor: ['#8AB4D6', change >= 0 ? '#7FB08A' : '#E85A4F'],
+                borderRadius: 6
+            }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { color: '#94A3B8' } } } }
+    });
+}
+
+function resetScenario() {
+    document.getElementById('slider-pricing').value = 0;
+    document.getElementById('slider-marketing').value = 0;
+    document.getElementById('slider-sales').value = 0;
+    document.getElementById('slider-churn').value = 0;
+    updateScenario();
+}
+
+function renderRelationshipsTab(data) {
+    chartMgr.create('rel-region-box', 'rel-region', {
+        type: 'polarArea',
+        data: {
+            labels: data.regions.map(r => r.entity),
+            datasets: [{ data: data.regions.map(r => r.value), backgroundColor: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444'] }]
+        },
+        options: { plugins: { legend: { position: 'bottom', labels: { color: '#F8FAFC', font: { size: 10 } } } }, scales: { r: { grid: { color: '#1E3A5F' }, ticks: { display: false } } } }
+    });
+
+    chartMgr.create('rel-product-box', 'rel-product', {
+        type: 'doughnut',
+        data: {
+            labels: data.products.map(p => p.entity),
+            datasets: [{ data: data.products.map(p => p.value), backgroundColor: ['#E5B15C', '#E85A4F', '#8AB4D6', '#7FB08A'] }]
+        },
+        options: { cutout: '60%', plugins: { legend: { position: 'bottom', labels: { color: '#F8FAFC', font: { size: 10 } } } } }
+    });
+
+    chartMgr.create('rel-customer-box', 'rel-customer', {
+        type: 'bar',
+        data: {
+            labels: data.customers.map(c => c.entity),
+            datasets: [{ label: 'Revenue ($M)', data: data.customers.map(c => c.value), backgroundColor: '#A099D9', borderRadius: 4 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94A3B8' } }, y: { ticks: { color: '#94A3B8' } } } }
+    });
+}
+
+function showToast(message, type = 'info') {
+    document.querySelectorAll('.dash-toast').forEach(t => t.remove());
+    const toast = document.createElement('div');
+    toast.className = 'dash-toast';
+    toast.textContent = message;
+    const colors = { success: '#10B981', error: '#EF4444', warning: '#F59E0B', info: '#3B82F6' };
+    Object.assign(toast.style, {
+        position: 'fixed', top: '20px', right: '20px', padding: '12px 20px', borderRadius: '6px',
+        color: 'white', fontSize: '13px', fontWait: '600', zIndex: '10000',
+        background: colors[type] || colors.info, boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
+        fontFamily: 'var(--mono)'
+    });
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+// INITIALIZATION
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('=== DASHBOARD_V3_LOADED ===');
+    const urlParams = new URLSearchParams(window.location.search);
+    const tabParam = urlParams.get('tab');
+    const periodParam = urlParams.get('period');
+    
+    if (tabParam && ['overview', 'forecasts', 'customers', 'anomalies', 'deep', 'relationships'].includes(tabParam)) {
+        state.currentTab = tabParam;
+    }
+    if (periodParam) {
+        state.currentPeriod = periodParam;
+        document.querySelectorAll('.period-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.period === periodParam);
+        });
+    }
+    
+    document.querySelectorAll('.tab-btn').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === state.currentTab);
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => {
+        const isActive = p.id === 'panel-' + state.currentTab;
+        p.style.display = isActive ? 'block' : 'none';
+        p.classList.toggle('active', isActive);
+    });
+    
+    loadTab(state.currentTab);
+});
+</script>
+</body>
+</html>

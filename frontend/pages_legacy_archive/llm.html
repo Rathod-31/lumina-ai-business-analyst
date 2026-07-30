@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Hub — Lumina AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    /* ── Page ── */
+    .page { padding: 0 2rem 3rem; }
+
+    /* ── Hero ── */
+    .page-hero {
+      padding: 2rem 0 1.5rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .page-hero h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--white);
+      margin: 0 0 0.3rem;
+    }
+    .page-hero p { color: var(--ink-muted); font-size: 0.9rem; margin: 0; }
+    .hero-badges { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.28rem 0.75rem;
+      border-radius: 20px;
+      font-size: 0.73rem;
+      font-weight: 500;
+    }
+    .badge-blue   { background: rgba(138,180,214,0.12); color: var(--blue);   border: 1px solid rgba(138,180,214,0.22); }
+    .badge-green  { background: rgba(127,176,138,0.12); color: var(--green);  border: 1px solid rgba(127,176,138,0.22); }
+    .badge-purple { background: rgba(160,153,217,0.12); color: var(--purple); border: 1px solid rgba(160,153,217,0.22); }
+    .badge-amber  { background: rgba(229,177,92,0.12);  color: var(--amber);  border: 1px solid rgba(229,177,92,0.22); }
+    .badge-teal   { background: rgba(111,184,178,0.12); color: var(--teal);   border: 1px solid rgba(111,184,178,0.22); }
+
+    /* ── Tab Nav ── */
+    .llm-tabs {
+      display: flex;
+      gap: 0.25rem;
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 14px;
+      padding: 0.35rem;
+      margin-bottom: 2rem;
+      width: fit-content;
+    }
+    .llm-tab {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.55rem 1.4rem;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .llm-tab:hover  { background: rgba(138,180,214,0.08); color: var(--ink); }
+    .llm-tab.active {
+      background: var(--navy-elev);
+      color: var(--white);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    }
+    .llm-tab i { font-size: 0.88rem; }
+
+    /* ── Panels ── */
+    .llm-panel { display: none; }
+    .llm-panel.active { display: block; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 16px;
+      padding: 1.75rem;
+      margin-bottom: 1.5rem;
+      transition: border-color 0.25s;
+    }
+    .card:hover { border-color: rgba(138,180,214,0.2); }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--white);
+      margin-bottom: 1.25rem;
+    }
+    .card-title-icon {
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .ci-blue   { background: rgba(138,180,214,0.18); color: var(--blue); }
+    .ci-green  { background: rgba(127,176,138,0.18); color: var(--green); }
+    .ci-purple { background: rgba(160,153,217,0.18); color: var(--purple); }
+    .ci-amber  { background: rgba(229,177,92,0.18);  color: var(--amber); }
+    .ci-teal   { background: rgba(111,184,178,0.18); color: var(--teal); }
+    .ci-red    { background: rgba(232,90,79,0.18);   color: var(--red); }
+
+    /* ── Two-col ── */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+
+    /* ── Provider Cards ── */
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+    .provider-card {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 14px;
+      padding: 1.25rem 1.4rem;
+      cursor: default;
+      transition: all 0.22s;
+      position: relative;
+      overflow: hidden;
+    }
+    .provider-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      padding: 1px;
+      background: linear-gradient(135deg, transparent, rgba(138,180,214,0.15));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .provider-card:hover::before { opacity: 1; }
+    .provider-card:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+
+    .provider-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.9rem;
+    }
+    .provider-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-family: 'Space Grotesk', sans-serif;
+      flex-shrink: 0;
+    }
+    .provider-name {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--white);
+    }
+    .provider-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 0.2rem 0.55rem;
+      border-radius: 20px;
+      margin-top: 0.15rem;
+    }
+    .status-active   { background: rgba(127,176,138,0.15); color: var(--green); }
+    .status-inactive { background: rgba(138,180,214,0.08); color: var(--ink-muted); }
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .provider-models {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.75rem;
+    }
+    .model-chip {
+      background: rgba(138,180,214,0.08);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--ink-muted);
+    }
+    .provider-meta {
+      display: flex;
+      gap: 1rem;
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid rgba(138,180,214,0.07);
+    }
+    .pmeta-item { display: flex; flex-direction: column; gap: 0.15rem; }
+    .pmeta-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-faint); font-family: 'JetBrains Mono', monospace; }
+    .pmeta-val   { font-size: 0.82rem; color: var(--ink-muted); font-family: 'JetBrains Mono', monospace; }
+
+    /* ── Chat ── */
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 860px) { .chat-layout { grid-template-columns: 1fr; } }
+
+    .chat-sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+    .chat-window {
+      background: var(--navy-mid);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      height: 600px;
+    }
+    .chat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.4rem;
+      border-bottom: 1px solid rgba(138,180,214,0.10);
+    }
+    .chat-header-left {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .chat-model-badge {
+      font-size: 0.78rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--blue);
+      background: rgba(138,180,214,0.10);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 6px;
+      padding: 0.2rem 0.6rem;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      scroll-behavior: smooth;
+    }
+    .chat-messages::-webkit-scrollbar { width: 4px; }
+    .chat-messages::-webkit-scrollbar-track { background: transparent; }
+    .chat-messages::-webkit-scrollbar-thumb { background: rgba(138,180,214,0.15); border-radius: 4px; }
+
+    .msg {
+      display: flex;
+      gap: 0.75rem;
+      max-width: 85%;
+      animation: msgIn 0.2s ease;
+    }
+    @keyframes msgIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+    .msg-user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg-avatar {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.75rem;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .avatar-user { background: var(--blue); color: var(--navy-deep); }
+    .avatar-ai   { background: rgba(160,153,217,0.2); color: var(--purple); border: 1px solid rgba(160,153,217,0.3); }
+    .msg-bubble {
+      padding: 0.7rem 1rem;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: var(--ink);
+      max-width: 100%;
+      word-break: break-word;
+    }
+    .bubble-user {
+      background: rgba(138,180,214,0.14);
+      border: 1px solid rgba(138,180,214,0.2);
+      border-top-right-radius: 3px;
+    }
+    .bubble-ai {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-top-left-radius: 3px;
+    }
+    .msg-meta {
+      font-size: 0.68rem;
+      color: var(--ink-faint);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 0.25rem;
+    }
+    .msg-meta-tokens {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: rgba(138,180,214,0.06);
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      margin-left: 0.4rem;
+    }
+
+    .chat-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-faint);
+      gap: 0.6rem;
+      text-align: center;
+    }
+    .chat-empty i { font-size: 2.2rem; opacity: 0.3; }
+    .chat-empty p { font-size: 0.88rem; margin: 0; }
+
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.65rem 1rem;
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 12px;
+      width: fit-content;
+    }
+    .typing-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      animation: typingBounce 1.2s infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingBounce { 0%,80%,100% { transform:scale(1); opacity:.4; } 40% { transform:scale(1.3); opacity:1; } }
+
+    .chat-input-row {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid rgba(138,180,214,0.10);
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-end;
+    }
+    .chat-input-wrap { flex: 1; position: relative; }
+    .chat-input {
+      width: 100%;
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      color: var(--ink);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      resize: none;
+      outline: none;
+      min-height: 44px;
+      max-height: 120px;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+      line-height: 1.45;
+    }
+    .chat-input:focus { border-color: rgba(138,180,214,0.4); }
+    .chat-input::placeholder { color: var(--ink-faint); }
+    .btn-send {
+      width: 44px; height: 44px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, var(--blue), #6A9BC4);
+      color: var(--navy-deep);
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .btn-send:hover { opacity: 0.85; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(138,180,214,0.35); }
+    .btn-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ── Form Elements ── */
+    .form-row { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.9rem; }
+    .form-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .form-input,
+    .form-select,
+    .form-textarea {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.18);
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+      color: var(--ink);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: rgba(138,180,214,0.45); }
+    .form-select option { background: var(--navy-deep); }
+    .form-textarea { resize: vertical; min-height: 72px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.6rem 1.4rem;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary  { background: linear-gradient(135deg, var(--blue), #6A9BC4); color: var(--navy-deep); }
+    .btn-green    { background: linear-gradient(135deg, var(--green), #5E9A6E); color: var(--white); }
+    .btn-purple   { background: linear-gradient(135deg, var(--purple), #7B6FC4); color: var(--white); }
+    .btn-amber    { background: linear-gradient(135deg, var(--amber), #CC9C47); color: var(--navy-deep); }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid rgba(138,180,214,0.2);
+      color: var(--ink-muted);
+    }
+    .btn:hover:not(:disabled) { opacity: 0.85; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    /* ── Costs ── */
+    .cost-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .cost-stat {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      transition: border-color 0.2s;
+    }
+    .cost-stat:hover { border-color: rgba(138,180,214,0.22); }
+    .cost-stat-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-bottom: 0.4rem;
+    }
+    .cost-stat-val {
+      font-size: 1.5rem;
+      font-weight: 700;
+      font-family: 'Space Grotesk', sans-serif;
+      color: var(--white);
+    }
+    .cost-stat-sub {
+      font-size: 0.75rem;
+      color: var(--ink-faint);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 0.2rem;
+    }
+
+    .cost-table-wrap { overflow-x: auto; }
+    table.cost-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    .cost-table th {
+      text-align: left;
+      padding: 0.6rem 1rem;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+      font-family: 'JetBrains Mono', monospace;
+      border-bottom: 1px solid rgba(138,180,214,0.10);
+    }
+    .cost-table td {
+      padding: 0.7rem 1rem;
+      color: var(--ink);
+      border-bottom: 1px solid rgba(138,180,214,0.06);
+      font-family: 'Inter', sans-serif;
+    }
+    .cost-table tr:last-child td { border-bottom: none; }
+    .cost-table tr:hover td { background: rgba(138,180,214,0.04); }
+    .cost-table .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--ink-muted); }
+
+    .chart-wrap {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.10);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .chart-wrap canvas { max-height: 260px; }
+
+    /* ── Classify ── */
+    .classify-result {
+      background: var(--navy-deep);
+      border: 1px solid rgba(138,180,214,0.12);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-top: 1.25rem;
+      display: none;
+    }
+    .classify-result.visible { display: block; }
+    .classify-category {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--white);
+      margin-bottom: 0.35rem;
+    }
+    .classify-meta {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-top: 0.75rem;
+    }
+    .classify-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.76rem;
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(138,180,214,0.08);
+      border: 1px solid rgba(138,180,214,0.14);
+      color: var(--ink-muted);
+    }
+    .confidence-bar-wrap {
+      background: rgba(138,180,214,0.08);
+      border-radius: 4px;
+      height: 8px;
+      margin-top: 0.75rem;
+      overflow: hidden;
+    }
+    .confidence-bar {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--teal), var(--blue));
+      transition: width 0.6s ease;
+    }
+
+    /* ── Skeleton ── */
+    .skeleton {
+      background: linear-gradient(90deg, rgba(138,180,214,0.06) 25%, rgba(138,180,214,0.12) 50%, rgba(138,180,214,0.06) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px;
+    }
+    @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+    /* ── Empty / Info ── */
+    .info-note {
+      background: rgba(138,180,214,0.06);
+      border: 1px solid rgba(138,180,214,0.15);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin-bottom: 1rem;
+      line-height: 1.5;
+    }
+
+    /* ── Session control ── */
+    .session-badge {
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--ink-faint);
+      background: rgba(138,180,214,0.06);
+      border: 1px solid rgba(138,180,214,0.1);
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+    }
+    .btn-icon {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(138,180,214,0.15);
+      background: transparent;
+      color: var(--ink-muted);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.8rem;
+      transition: all 0.15s;
+    }
+    .btn-icon:hover { background: rgba(138,180,214,0.08); color: var(--ink); }
+
+    /* ── Loading overlay for providers ── */
+    .loading-overlay {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+      color: var(--ink-faint);
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body data-require-auth="true" data-page="llm">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- ── Hero ── -->
+      <div class="page-hero">
+        <div>
+          <h1><i class="fa-solid fa-microchip" style="color:var(--blue);margin-right:.5rem;"></i>LLM Hub</h1>
+          <p>Manage AI providers, chat with models, track usage costs, and classify queries</p>
+          <div class="hero-badges">
+            <span class="hero-badge badge-blue"><i class="fa-solid fa-circle-nodes"></i> Multi-Provider</span>
+            <span class="hero-badge badge-green"><i class="fa-solid fa-comments"></i> Live Chat</span>
+            <span class="hero-badge badge-amber"><i class="fa-solid fa-coins"></i> Cost Tracking</span>
+            <span class="hero-badge badge-purple"><i class="fa-solid fa-tags"></i> Classification</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-ghost" onclick="loadProviders()">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- ── Tab Nav ── -->
+      <div class="llm-tabs" role="tablist">
+        <button class="llm-tab active" data-panel="providers" onclick="switchTab('providers')" role="tab">
+          <i class="fa-solid fa-circle-nodes"></i> Providers
+        </button>
+        <button class="llm-tab" data-panel="chat" onclick="switchTab('chat')" role="tab">
+          <i class="fa-solid fa-comments"></i> Chat
+        </button>
+        <button class="llm-tab" data-panel="costs" onclick="switchTab('costs')" role="tab">
+          <i class="fa-solid fa-coins"></i> Costs
+        </button>
+        <button class="llm-tab" data-panel="classify" onclick="switchTab('classify')" role="tab">
+          <i class="fa-solid fa-tags"></i> Classify
+        </button>
+      </div>
+
+      <!-- ══════════════════ PROVIDERS PANEL ══════════════════ -->
+      <div id="panel-providers" class="llm-panel active">
+
+        <!-- Summary stats -->
+        <div class="grid-3" id="provider-stats-row">
+          <div class="card" style="background:var(--navy-mid);">
+            <div class="cost-stat-label">Total Providers</div>
+            <div class="cost-stat-val" id="pstat-count"><span class="skeleton" style="width:40px;height:28px;display:block;"></span></div>
+          </div>
+          <div class="card" style="background:var(--navy-mid);">
+            <div class="cost-stat-label">Total Models</div>
+            <div class="cost-stat-val" id="pstat-models"><span class="skeleton" style="width:40px;height:28px;display:block;"></span></div>
+          </div>
+          <div class="card" style="background:var(--navy-mid);">
+            <div class="cost-stat-label">Active Providers</div>
+            <div class="cost-stat-val" id="pstat-active"><span class="skeleton" style="width:40px;height:28px;display:block;"></span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-icon ci-blue"><i class="fa-solid fa-circle-nodes"></i></span>
+            AI Providers
+          </div>
+          <div id="provider-grid-wrap">
+            <div class="loading-overlay">
+              <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--blue);"></i>
+              <span style="font-size:.85rem;">Loading providers…</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══════════════════ CHAT PANEL ══════════════════ -->
+      <div id="panel-chat" class="llm-panel">
+        <div class="chat-layout">
+
+          <!-- Left sidebar config -->
+          <div class="chat-sidebar">
+            <div class="card" style="padding:1.25rem;">
+              <div class="card-title" style="font-size:.9rem;margin-bottom:1rem;">
+                <span class="card-title-icon ci-green"><i class="fa-solid fa-gear"></i></span>
+                Config
+              </div>
+              <div class="form-row">
+                <label class="form-label">Session ID</label>
+                <input class="form-input" id="chat-session" value="lumina-session-1" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">System Prompt</label>
+                <textarea class="form-textarea" id="chat-system"
+                  placeholder="You are a helpful business analyst AI…"
+                  style="min-height:90px;">You are Lumina, an expert AI business analyst. Be concise, data-driven, and insightful.</textarea>
+              </div>
+              <button class="btn btn-ghost" style="width:100%;justify-content:center;" onclick="clearChat()">
+                <i class="fa-solid fa-trash"></i> Clear Chat
+              </button>
+            </div>
+
+            <!-- Suggested prompts -->
+            <div class="card" style="padding:1.1rem;">
+              <div style="font-size:.78rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.75rem;">Suggestions</div>
+              <div style="display:flex;flex-direction:column;gap:.4rem;" id="suggestions">
+                <button class="suggestion-btn" onclick="sendSuggestion(this)">What are the top revenue drivers?</button>
+                <button class="suggestion-btn" onclick="sendSuggestion(this)">Explain customer churn risk factors</button>
+                <button class="suggestion-btn" onclick="sendSuggestion(this)">Which product category performs best?</button>
+                <button class="suggestion-btn" onclick="sendSuggestion(this)">Summarize recent sales anomalies</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chat window -->
+          <div class="chat-window">
+            <div class="chat-header">
+              <div class="chat-header-left">
+                <i class="fa-solid fa-comments" style="color:var(--green);"></i>
+                <span style="font-weight:600;font-size:.9rem;color:var(--white);">AI Chat</span>
+                <span class="chat-model-badge" id="active-model-badge">ready</span>
+              </div>
+              <div style="display:flex;gap:.5rem;align-items:center;">
+                <span class="session-badge" id="session-display">session-1</span>
+                <button class="btn-icon" onclick="clearChat()" title="Clear chat">
+                  <i class="fa-solid fa-broom"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages">
+              <div class="chat-empty" id="chat-empty">
+                <i class="fa-solid fa-robot"></i>
+                <p>Start a conversation with Lumina AI</p>
+                <p style="font-size:.78rem;color:var(--ink-faint);">Press Enter or click Send</p>
+              </div>
+            </div>
+
+            <div class="chat-input-row">
+              <div class="chat-input-wrap">
+                <textarea
+                  class="chat-input"
+                  id="chat-input"
+                  placeholder="Ask anything about your business data…"
+                  rows="1"
+                  onkeydown="handleChatKey(event)"
+                  oninput="autoResize(this)"
+                ></textarea>
+              </div>
+              <button class="btn-send" id="btn-send" onclick="sendChat()" title="Send (Enter)">
+                <i class="fa-solid fa-paper-plane"></i>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ══════════════════ COSTS PANEL ══════════════════ -->
+      <div id="panel-costs" class="llm-panel">
+
+        <div class="cost-stat-grid" id="cost-stats-row">
+          <!-- injected by loadCosts() -->
+          <div class="cost-stat skeleton" style="height:80px;"></div>
+          <div class="cost-stat skeleton" style="height:80px;"></div>
+          <div class="cost-stat skeleton" style="height:80px;"></div>
+          <div class="cost-stat skeleton" style="height:80px;"></div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Chart -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-amber"><i class="fa-solid fa-chart-pie"></i></span>
+              Cost by Model
+            </div>
+            <div class="chart-wrap" id="cost-chart-wrap">
+              <canvas id="cost-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Price table -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-teal"><i class="fa-solid fa-table"></i></span>
+              Pricing Table
+            </div>
+            <div class="cost-table-wrap" id="price-table-wrap">
+              <div class="loading-overlay" style="padding:2rem;">
+                <i class="fa-solid fa-circle-notch spin" style="color:var(--amber);"></i>
+                <span style="font-size:.82rem;">Loading pricing…</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- By-model breakdown -->
+        <div class="card">
+          <div class="card-title">
+            <span class="card-title-icon ci-amber"><i class="fa-solid fa-coins"></i></span>
+            Usage by Model
+          </div>
+          <div class="cost-table-wrap">
+            <table class="cost-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Tokens Used</th>
+                  <th>Cost (USD)</th>
+                  <th>% of Total</th>
+                </tr>
+              </thead>
+              <tbody id="cost-by-model"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══════════════════ CLASSIFY PANEL ══════════════════ -->
+      <div id="panel-classify" class="llm-panel">
+        <div class="grid-2">
+
+          <!-- Input -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-purple"><i class="fa-solid fa-tags"></i></span>
+              Query Classifier
+            </div>
+
+            <div class="info-note">
+              <i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:.4rem;"></i>
+              Automatically classifies your business query into a category
+              (e.g., Forecasting, Anomaly Detection, Customer Analysis) and
+              returns the best-fit intent so the right model or route can handle it.
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">Query to Classify</label>
+              <textarea class="form-textarea" id="classify-input"
+                rows="5"
+                placeholder="e.g. Show me revenue trends for Q3 and predict next quarter sales…"
+                style="min-height:120px;"></textarea>
+            </div>
+
+            <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-purple" id="btn-classify" onclick="runClassify()">
+                <i class="fa-solid fa-play"></i> Classify Query
+              </button>
+              <button class="btn btn-ghost" onclick="document.getElementById('classify-input').value='';document.getElementById('classify-result').classList.remove('visible');">
+                <i class="fa-solid fa-xmark"></i> Clear
+              </button>
+            </div>
+
+            <!-- Result -->
+            <div class="classify-result" id="classify-result">
+              <div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-faint);font-family:'JetBrains Mono',monospace;margin-bottom:.5rem;">Classification Result</div>
+              <div class="classify-category" id="classify-category">—</div>
+              <div id="classify-desc" style="font-size:.85rem;color:var(--ink-muted);line-height:1.5;"></div>
+
+              <div style="margin-top:.75rem;">
+                <div style="font-size:.72rem;color:var(--ink-faint);font-family:'JetBrains Mono',monospace;margin-bottom:.3rem;">
+                  Confidence: <span id="classify-conf-label">—</span>
+                </div>
+                <div class="confidence-bar-wrap">
+                  <div class="confidence-bar" id="classify-conf-bar" style="width:0%"></div>
+                </div>
+              </div>
+
+              <div class="classify-meta" id="classify-meta"></div>
+            </div>
+          </div>
+
+          <!-- History / Examples -->
+          <div class="card">
+            <div class="card-title">
+              <span class="card-title-icon ci-purple"><i class="fa-solid fa-clock-rotate-left"></i></span>
+              Recent Classifications
+            </div>
+            <div id="classify-history" style="display:flex;flex-direction:column;gap:.5rem;">
+              <div style="text-align:center;padding:2rem;color:var(--ink-faint);">
+                <i class="fa-solid fa-tags" style="font-size:1.8rem;opacity:.25;margin-bottom:.5rem;display:block;"></i>
+                <span style="font-size:.84rem;">Classifications will appear here</span>
+              </div>
+            </div>
+
+            <!-- Example queries -->
+            <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid rgba(138,180,214,0.08);">
+              <div style="font-size:.75rem;font-weight:500;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.06em;font-family:'JetBrains Mono',monospace;margin-bottom:.6rem;">Try These Examples</div>
+              <div style="display:flex;flex-direction:column;gap:.4rem;">
+                <button class="suggestion-btn" onclick="setClassifyExample(this)">Predict sales for next 6 months</button>
+                <button class="suggestion-btn" onclick="setClassifyExample(this)">Find unusual revenue spikes in Q2</button>
+                <button class="suggestion-btn" onclick="setClassifyExample(this)">Which customers are likely to churn?</button>
+                <button class="suggestion-btn" onclick="setClassifyExample(this)">What caused the revenue drop last month?</button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div><!-- /page -->
+  </main>
+</div>
+
+<style>
+  .suggestion-btn {
+    text-align: left;
+    background: rgba(138,180,214,0.06);
+    border: 1px solid rgba(138,180,214,0.12);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    transition: all 0.15s;
+    width: 100%;
+  }
+  .suggestion-btn:hover {
+    background: rgba(138,180,214,0.12);
+    color: var(--ink);
+    border-color: rgba(138,180,214,0.25);
+  }
+</style>
+
+<script src="../shared/app.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════
+   LLM HUB — llm.html
+   Tabs: Providers / Chat / Costs / Classify
+═══════════════════════════════════════════════════════ */
+
+/* ── Provider color map ── */
+const PROVIDER_COLORS = {
+  openai:    { bg: '#10a37f22', text: '#10a37f', letter: 'O' },
+  anthropic: { bg: '#d4a57422', text: '#d4a574', letter: 'A' },
+  google:    { bg: '#4285f422', text: '#4285f4', letter: 'G' },
+  mistral:   { bg: '#a099d922', text: '#a099d9', letter: 'M' },
+  cohere:    { bg: '#6fb8b222', text: '#6fb8b2', letter: 'C' },
+  default:   { bg: '#8ab4d622', text: '#8ab4d6', letter: '?' },
+};
+
+function getProviderStyle(name) {
+  const key = (name || '').toLowerCase();
+  return PROVIDER_COLORS[key] || PROVIDER_COLORS.default;
+}
+
+/* ── Tab switching ── */
+function switchTab(name) {
+  document.querySelectorAll('.llm-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.llm-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`[data-panel="${name}"]`).classList.add('active');
+  document.getElementById(`panel-${name}`).classList.add('active');
+
+  if (name === 'costs' && !costsLoaded)   loadCosts();
+  if (name === 'providers' && !provsLoaded) loadProviders();
+}
+
+/* ══════════════════════════════════════════════════════
+   PROVIDERS
+══════════════════════════════════════════════════════ */
+let provsLoaded = false;
+
+async function loadProviders() {
+  provsLoaded = false;
+  const wrap = document.getElementById('provider-grid-wrap');
+  wrap.innerHTML = `<div class="loading-overlay">
+    <i class="fa-solid fa-circle-notch spin" style="font-size:1.5rem;color:var(--blue);"></i>
+    <span style="font-size:.85rem;">Loading providers…</span>
+  </div>`;
+
+  /* Reset stat skeletons */
+  ['pstat-count','pstat-models','pstat-active'].forEach(id => {
+    document.getElementById(id).innerHTML = '<span class="skeleton" style="width:40px;height:28px;display:block;"></span>';
+  });
+
+  try {
+    const data = await LuminaApp.apiGet('/api/llm/providers');
+
+    /* data can be an array of providers or an object with a providers key */
+    const providers = Array.isArray(data) ? data : (data.providers || data.data || []);
+
+    /* Stats */
+    const totalModels  = providers.reduce((s, p) => s + (p.models ? p.models.length : 0), 0);
+    const activeCount  = providers.filter(p => p.active !== false && p.status !== 'inactive').length;
+
+    LuminaApp.countUp(document.getElementById('pstat-count'),  providers.length,  0, 600);
+    LuminaApp.countUp(document.getElementById('pstat-models'), totalModels,        0, 800);
+    LuminaApp.countUp(document.getElementById('pstat-active'), activeCount,        0, 700);
+
+    /* Grid */
+    if (!providers.length) {
+      wrap.innerHTML = `<div style="text-align:center;padding:3rem;color:var(--ink-faint);">
+        <i class="fa-solid fa-circle-nodes" style="font-size:2rem;opacity:.25;margin-bottom:.5rem;display:block;"></i>
+        <span>No providers configured</span>
+      </div>`;
+      return;
+    }
+
+    wrap.innerHTML = `<div class="provider-grid" id="provider-grid"></div>`;
+    const grid = document.getElementById('provider-grid');
+
+    providers.forEach(p => {
+      const style  = getProviderStyle(p.name || p.provider);
+      const name   = p.name || p.provider || 'Unknown';
+      const models = p.models || [];
+      const isActive = p.active !== false && p.status !== 'inactive';
+
+      const card = document.createElement('div');
+      card.className = 'provider-card';
+      card.innerHTML = `
+        <div class="provider-header">
+          <div class="provider-icon" style="background:${style.bg};color:${style.text};">
+            ${style.letter}
+          </div>
+          <div>
+            <div class="provider-name">${LuminaApp.escapeHtml(name)}</div>
+            <div class="provider-status ${isActive ? 'status-active' : 'status-inactive'}">
+              <div class="status-dot"></div>
+              ${isActive ? 'Active' : 'Inactive'}
+            </div>
+          </div>
+        </div>
+        ${models.length ? `
+        <div class="provider-models">
+          ${models.slice(0, 4).map(m => `<span class="model-chip">${LuminaApp.escapeHtml(typeof m === 'string' ? m : m.id || m.name || JSON.stringify(m))}</span>`).join('')}
+          ${models.length > 4 ? `<span class="model-chip">+${models.length - 4} more</span>` : ''}
+        </div>` : ''}
+        <div class="provider-meta">
+          <div class="pmeta-item">
+            <span class="pmeta-label">Models</span>
+            <span class="pmeta-val">${models.length}</span>
+          </div>
+          ${p.context_window ? `<div class="pmeta-item">
+            <span class="pmeta-label">Context</span>
+            <span class="pmeta-val">${LuminaApp.formatNumber(p.context_window)}</span>
+          </div>` : ''}
+          ${p.type ? `<div class="pmeta-item">
+            <span class="pmeta-label">Type</span>
+            <span class="pmeta-val">${LuminaApp.escapeHtml(p.type)}</span>
+          </div>` : ''}
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    provsLoaded = true;
+  } catch(e) {
+    wrap.innerHTML = `<div style="padding:2rem;text-align:center;color:var(--red);">
+      <i class="fa-solid fa-triangle-exclamation"></i> ${LuminaApp.escapeHtml(e.message)}
+    </div>`;
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   CHAT
+══════════════════════════════════════════════════════ */
+let chatHistory = [];
+let isSending   = false;
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function handleChatKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendChat();
+  }
+}
+
+function sendSuggestion(btn) {
+  const input = document.getElementById('chat-input');
+  input.value = btn.textContent.trim();
+  autoResize(input);
+  sendChat();
+}
+
+function clearChat() {
+  chatHistory = [];
+  const msgs = document.getElementById('chat-messages');
+  msgs.innerHTML = `<div class="chat-empty" id="chat-empty">
+    <i class="fa-solid fa-robot"></i>
+    <p>Start a conversation with Lumina AI</p>
+    <p style="font-size:.78rem;color:var(--ink-faint);">Press Enter or click Send</p>
+  </div>`;
+  document.getElementById('active-model-badge').textContent = 'ready';
+}
+
+function appendMessage(role, content, meta) {
+  const msgs = document.getElementById('chat-messages');
+
+  /* Remove empty state */
+  const empty = document.getElementById('chat-empty');
+  if (empty) empty.remove();
+
+  const isUser = role === 'user';
+  const div    = document.createElement('div');
+  div.className = `msg ${isUser ? 'msg-user' : ''}`;
+
+  const avatarIcon = isUser ? 'fa-user' : 'fa-robot';
+  const avatarCls  = isUser ? 'avatar-user' : 'avatar-ai';
+  const bubbleCls  = isUser ? 'bubble-user' : 'bubble-ai';
+
+  const tokenBadge = meta?.tokens
+    ? `<span class="msg-meta-tokens"><i class="fa-solid fa-bolt" style="font-size:.6rem;"></i>${meta.tokens} tok</span>`
+    : '';
+
+  const modelBadge = meta?.model
+    ? `<span style="color:var(--blue);margin-left:.4rem;">${LuminaApp.escapeHtml(meta.model)}</span>`
+    : '';
+
+  div.innerHTML = `
+    <div class="msg-avatar ${avatarCls}">
+      <i class="fa-solid ${avatarIcon}"></i>
+    </div>
+    <div>
+      <div class="msg-bubble ${bubbleCls}">${LuminaApp.escapeHtml(content)}</div>
+      <div class="msg-meta">${LuminaApp.formatDateTime(new Date())}${modelBadge}${tokenBadge}</div>
+    </div>
+  `;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+function showTyping() {
+  const msgs = document.getElementById('chat-messages');
+  const empty = document.getElementById('chat-empty');
+  if (empty) empty.remove();
+
+  const el = document.createElement('div');
+  el.className = 'msg';
+  el.id = 'typing-indicator';
+  el.innerHTML = `
+    <div class="msg-avatar avatar-ai"><i class="fa-solid fa-robot"></i></div>
+    <div class="typing-indicator">
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+    </div>
+  `;
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function hideTyping() {
+  const el = document.getElementById('typing-indicator');
+  if (el) el.remove();
+}
+
+async function sendChat() {
+  if (isSending) return;
+  const input   = document.getElementById('chat-input');
+  const question = input.value.trim();
+  if (!question) return;
+
+  const sessionId    = document.getElementById('chat-session').value.trim() || 'lumina-session-1';
+  const systemPrompt = document.getElementById('chat-system').value.trim();
+
+  /* Update session badge */
+  document.getElementById('session-display').textContent = sessionId;
+
+  /* Show user message */
+  appendMessage('user', question);
+  input.value = '';
+  input.style.height = 'auto';
+
+  /* Disable send */
+  isSending = true;
+  const btn = document.getElementById('btn-send');
+  btn.disabled = true;
+
+  showTyping();
+
+  try {
+    const payload = {
+      question:      question,
+      session_id:    sessionId,
+      system_prompt: systemPrompt || undefined
+    };
+
+    const data = await LuminaApp.apiPost('/api/llm/chat', payload);
+
+    hideTyping();
+
+    /* Extract response */
+    const answer = data.answer || data.response || data.content || data.message
+                || data.result || JSON.stringify(data);
+    const model  = data.model || data.model_used || data.provider || '';
+    const tokens = data.tokens || data.usage?.total_tokens || null;
+
+    appendMessage('assistant', answer, { model, tokens });
+
+    /* Update model badge */
+    if (model) {
+      document.getElementById('active-model-badge').textContent = model;
+    }
+
+    /* Push to local history */
+    chatHistory.push({ role: 'user',      content: question });
+    chatHistory.push({ role: 'assistant', content: answer   });
+
+  } catch(e) {
+    hideTyping();
+    appendMessage('assistant', `⚠️ Error: ${e.message || String(e)}`);
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    isSending = false;
+    btn.disabled = false;
+    input.focus();
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   COSTS
+══════════════════════════════════════════════════════ */
+let costsLoaded = false;
+
+async function loadCosts() {
+  costsLoaded = true;
+  try {
+    const data = await LuminaApp.apiGet('/api/llm/costs');
+
+    /* ── Top stats ── */
+    const totalUsd   = data.total_usd ?? 0;
+    const totalToks  = data.tokens?.total ?? data.total_tokens ?? 0;
+    const byModel    = data.by_model || {};
+    const modelCount = Object.keys(byModel).length;
+
+    const statsRow = document.getElementById('cost-stats-row');
+    statsRow.innerHTML = `
+      <div class="cost-stat">
+        <div class="cost-stat-label">Total Spend</div>
+        <div class="cost-stat-val" id="cs-total">$0.00</div>
+        <div class="cost-stat-sub">USD this session</div>
+      </div>
+      <div class="cost-stat">
+        <div class="cost-stat-label">Total Tokens</div>
+        <div class="cost-stat-val" id="cs-tokens">0</div>
+        <div class="cost-stat-sub">across all models</div>
+      </div>
+      <div class="cost-stat">
+        <div class="cost-stat-label">Models Used</div>
+        <div class="cost-stat-val" id="cs-models">0</div>
+        <div class="cost-stat-sub">distinct models</div>
+      </div>
+      <div class="cost-stat">
+        <div class="cost-stat-label">Avg Cost/Call</div>
+        <div class="cost-stat-val" id="cs-avg">$0.000</div>
+        <div class="cost-stat-sub">estimated</div>
+      </div>
+    `;
+
+    /* Animate */
+    setTimeout(() => {
+      document.getElementById('cs-total').textContent  = '$' + totalUsd.toFixed(4);
+      LuminaApp.countUp(document.getElementById('cs-tokens'), totalToks, 0, 900);
+      LuminaApp.countUp(document.getElementById('cs-models'), modelCount, 0, 600);
+      const calls = Object.values(byModel).reduce((s, m) => s + (m.calls || 1), 0) || 1;
+      document.getElementById('cs-avg').textContent = '$' + (totalUsd / calls).toFixed(5);
+    }, 50);
+
+    /* ── Chart ── */
+    renderCostChart(byModel, data.chart);
+
+    /* ── Price Table ── */
+    renderPriceTable(data.price_table);
+
+    /* ── By-model table ── */
+    renderByModelTable(byModel, totalUsd);
+
+  } catch(e) {
+    LuminaApp.showError('Failed to load costs: ' + e.message);
+    costsLoaded = false;
+  }
+}
+
+function renderCostChart(byModel, chartData) {
+  const canvas = document.getElementById('cost-chart');
+  const existing = Chart.getChart(canvas);
+  if (existing) existing.destroy();
+
+  if (chartData && (chartData.data || chartData.labels)) {
+    /* Use backend-provided chart */
+    const cd = chartData.data || chartData;
+    new Chart(canvas, {
+      type: chartData.type || 'doughnut',
+      data: cd,
+      options: buildChartOptions(chartData.type || 'doughnut')
+    });
+    return;
+  }
+
+  /* Build from byModel */
+  const labels  = Object.keys(byModel);
+  const values  = labels.map(k => byModel[k].cost_usd ?? byModel[k].cost ?? 0);
+  const palette = ['#E85A4F','#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#7FB08A'];
+
+  if (!labels.length) {
+    document.getElementById('cost-chart-wrap').innerHTML =
+      `<div style="text-align:center;padding:2rem;color:var(--ink-faint);font-size:.85rem;">No cost data yet</div>`;
+    return;
+  }
+
+  new Chart(canvas, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: palette.slice(0, labels.length),
+        borderWidth: 2,
+        borderColor: '#0A1828'
+      }]
+    },
+    options: buildChartOptions('doughnut')
+  });
+}
+
+function renderPriceTable(priceTable) {
+  const wrap = document.getElementById('price-table-wrap');
+  if (!priceTable || !Object.keys(priceTable).length) {
+    wrap.innerHTML = `<div style="text-align:center;padding:2rem;color:var(--ink-faint);font-size:.84rem;">No pricing data available</div>`;
+    return;
+  }
+
+  const rows = Object.entries(priceTable).map(([model, p]) => `
+    <tr>
+      <td class="mono">${LuminaApp.escapeHtml(model)}</td>
+      <td class="mono">$${(p.input ?? p.prompt ?? 0).toFixed(4)}</td>
+      <td class="mono">$${(p.output ?? p.completion ?? 0).toFixed(4)}</td>
+    </tr>
+  `).join('');
+
+  wrap.innerHTML = `
+    <table class="cost-table">
+      <thead>
+        <tr><th>Model</th><th>Input / 1K tok</th><th>Output / 1K tok</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function renderByModelTable(byModel, totalUsd) {
+  const tbody = document.getElementById('cost-by-model');
+  if (!Object.keys(byModel).length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--ink-faint);padding:2rem;">No usage data yet</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = Object.entries(byModel).map(([model, info]) => {
+    const cost   = info.cost_usd ?? info.cost ?? 0;
+    const tokens = info.tokens   ?? info.total_tokens ?? 0;
+    const pct    = totalUsd > 0 ? ((cost / totalUsd) * 100).toFixed(1) : '0.0';
+    return `
+      <tr>
+        <td class="mono">${LuminaApp.escapeHtml(model)}</td>
+        <td>${LuminaApp.formatNumber(tokens)}</td>
+        <td>$${cost.toFixed(5)}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:.5rem;">
+            <div style="background:rgba(138,180,214,.08);border-radius:4px;height:6px;width:80px;overflow:hidden;">
+              <div style="width:${pct}%;height:100%;background:var(--amber);border-radius:4px;"></div>
+            </div>
+            <span class="mono">${pct}%</span>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/* ══════════════════════════════════════════════════════
+   CLASSIFY
+══════════════════════════════════════════════════════ */
+let classifyHistory = [];
+
+function setClassifyExample(btn) {
+  document.getElementById('classify-input').value = btn.textContent.trim();
+}
+
+async function runClassify() {
+  const input = document.getElementById('classify-input').value.trim();
+  if (!input) { LuminaApp.showWarning('Enter a query to classify'); return; }
+
+  const btn = document.getElementById('btn-classify');
+  LuminaApp.setButtonLoading(btn, 'Classifying…');
+
+  try {
+    const data = await LuminaApp.apiPost('/api/llm/classify', { question: input });
+
+    renderClassifyResult(data, input);
+    LuminaApp.showSuccess('Query classified');
+  } catch(e) {
+    LuminaApp.showError(e.message || String(e));
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa-solid fa-play"></i> Classify Query');
+  }
+}
+
+function renderClassifyResult(data, originalQuery) {
+  const result = document.getElementById('classify-result');
+  result.classList.add('visible');
+
+  /* Backend returns: question, complexity, model_order, question_length, reasoning */
+  const complexity = data.complexity || 'unknown';
+  const reasoning  = data.reasoning || '';
+  const modelOrder = data.model_order || [];
+  const qLen       = data.question_length ?? originalQuery.length;
+
+  /* Capitalize + color the complexity label */
+  const label = complexity.charAt(0).toUpperCase() + complexity.slice(1);
+  const catEl = document.getElementById('classify-category');
+  catEl.textContent = label;
+
+  /* Color by complexity */
+  const colorMap = { simple: 'var(--green)', medium: 'var(--amber)', complex: 'var(--red)' };
+  catEl.style.color = colorMap[complexity.toLowerCase()] || 'var(--white)';
+
+  document.getElementById('classify-desc').textContent = reasoning;
+
+  /* Map complexity → confidence percentage (visual only) */
+  const confMap = { simple: 90, medium: 70, complex: 55 };
+  const confPct = confMap[complexity.toLowerCase()] ?? 50;
+  document.getElementById('classify-conf-label').textContent = `Complexity tier · ${label}`;
+  document.getElementById('classify-conf-bar').style.width   = confPct + '%';
+  document.getElementById('classify-conf-bar').style.background =
+    complexity === 'simple'  ? 'linear-gradient(90deg, var(--green), var(--teal))' :
+    complexity === 'complex' ? 'linear-gradient(90deg, var(--red), var(--amber))' :
+                               'linear-gradient(90deg, var(--amber), var(--blue))';
+
+  /* Meta chips — question length + routing chain */
+  const metaEl = document.getElementById('classify-meta');
+  const chips  = [];
+  chips.push(`<span class="classify-chip"><i class="fa-solid fa-text-width"></i>${qLen} chars</span>`);
+  if (modelOrder.length) {
+    chips.push(`<span class="classify-chip" style="background:rgba(160,153,217,.12);color:var(--purple);border-color:rgba(160,153,217,.25);">
+      <i class="fa-solid fa-route"></i>Routes to: ${LuminaApp.escapeHtml(modelOrder[0])}
+    </span>`);
+    if (modelOrder.length > 1) {
+      chips.push(`<span class="classify-chip"><i class="fa-solid fa-diagram-project"></i>${modelOrder.length} fallbacks</span>`);
+    }
+  }
+  metaEl.innerHTML = chips.join('');
+
+  /* Push to history */
+  classifyHistory.unshift({ query: originalQuery, category: label, conf: confPct, ts: new Date() });
+  renderClassifyHistory();
+}
+
+
+
+
+
+
+
+function renderClassifyHistory() {
+  const el = document.getElementById('classify-history');
+  if (!classifyHistory.length) return;
+
+  el.innerHTML = classifyHistory.slice(0, 8).map(h => `
+    <div style="background:var(--navy-deep);border:1px solid rgba(138,180,214,.08);border-radius:8px;padding:.6rem .9rem;cursor:pointer;"
+         onclick="document.getElementById('classify-input').value=${JSON.stringify(h.query)}">
+      <div style="font-size:.82rem;color:var(--ink);margin-bottom:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${LuminaApp.escapeHtml(h.query)}</div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+        <span style="font-size:.72rem;font-family:'JetBrains Mono',monospace;color:var(--purple);background:rgba(160,153,217,.1);border-radius:4px;padding:.1rem .4rem;">${LuminaApp.escapeHtml(h.category)}</span>
+        ${h.conf != null ? `<span style="font-size:.7rem;color:var(--ink-faint);font-family:'JetBrains Mono',monospace;">${h.conf}% confidence</span>` : ''}
+        <span style="font-size:.7rem;color:var(--ink-faint);margin-left:auto;">${LuminaApp.timeAgo(h.ts)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ══════════════════════════════════════════════════════
+   CHART HELPER
+══════════════════════════════════════════════════════ */
+function buildChartOptions(type) {
+  const base = {
+    responsive: true,
+    maintainAspectRatio: true,
+    plugins: {
+      legend: { labels: { color: '#8A9BB0', font: { family: 'Inter', size: 12 }, padding: 16 } },
+      tooltip: {
+        backgroundColor: '#1A3252',
+        borderColor: 'rgba(138,180,214,0.2)',
+        borderWidth: 1,
+        titleColor: '#F0F2E9',
+        bodyColor: '#8A9BB0',
+        padding: 10
+      }
+    }
+  };
+  if (type !== 'pie' && type !== 'doughnut') {
+    base.scales = {
+      x: { ticks: { color: '#8A9BB0', font: { family: 'JetBrains Mono', size: 11 } }, grid: { color: 'rgba(138,180,214,0.07)' } },
+      y: { ticks: { color: '#8A9BB0', font: { family: 'JetBrains Mono', size: 11 } }, grid: { color: 'rgba(138,180,214,0.07)' } }
+    };
+  }
+  return base;
+}
+
+/* ══════════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  LuminaApp.buildSidebar();
+  LuminaApp.buildTopbar({ title: 'LLM Hub', icon: 'fa-microchip' });
+
+  /* Load providers immediately */
+  loadProviders();
+
+  /* Keyboard shortcuts */
+  document.addEventListener('keydown', e => {
+    if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      LuminaApp.openCommandPalette();
+    }
+    if (e.altKey) {
+      if (e.key === '1') switchTab('providers');
+      if (e.key === '2') switchTab('chat');
+      if (e.key === '3') switchTab('costs');
+      if (e.key === '4') switchTab('classify');
+    }
+  });
+
+  /* Auto-refresh timestamps every 30s */
+  LuminaApp.refreshTimestamps?.();
+});
+</script>
+</body>
+</html>
+

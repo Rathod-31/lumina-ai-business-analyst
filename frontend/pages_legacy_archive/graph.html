@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Graph — Lumina AI</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    .page { max-width: 100%; overflow-x: hidden; }
+
+    /* ── Header ── */
+    .page-hdr { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 20px; flex-wrap: wrap; }
+    .page-hdr h1 { font-family: 'Space Grotesk', sans-serif; font-size: 32px; margin: 0; color: #F0F2E9; }
+    .page-hdr h1 .subtitle { color: rgba(138,155,176,0.7); font-size: 18px; font-weight: 400; }
+    .gr-section-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #E85A4F; margin-bottom: 12px; font-weight: 600; }
+    .gr-subtitle { font-size: 12px; color: rgba(138,155,176,0.85); }
+    .hdr-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* ── Buttons ── */
+    .btn { padding: 8px 16px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid transparent; font-family: inherit; font-weight: 500; transition: all .18s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #E85A4F; color: white; }
+    .btn-primary:hover { background: #d14a3f; box-shadow: 0 0 12px rgba(232,90,79,.3); }
+    .btn-secondary { background: #162C4A; color: #F0F2E9; border-color: rgba(255,255,255,0.1); }
+    .btn-secondary:hover { border-color: #8AB4D6; }
+    .btn-ghost { background: transparent; color: rgba(138,155,176,0.85); border-color: rgba(255,255,255,0.1); }
+    .btn-ghost:hover { color: #F0F2E9; border-color: rgba(255,255,255,0.25); }
+    .btn-sm { padding: 6px 12px; font-size: 11px; }
+    .btn-block { width: 100%; justify-content: center; }
+
+    /* ── KPI Strip ── */
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: #162C4A; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 16px 20px; position: relative; overflow: hidden; transition: all .18s; }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: #E85A4F; }
+    .kpi-card.blue::before   { background: #8AB4D6; }
+    .kpi-card.teal::before   { background: #6FB8B2; }
+    .kpi-card.purple::before { background: #A099D9; }
+    .kpi-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: rgba(138,155,176,0.85); margin-bottom: 6px; }
+    .kpi-value { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; color: #F0F2E9; }
+    .kpi-sub { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: rgba(138,155,176,0.7); margin-top: 4px; }
+
+    /* ── 3-column layout ── */
+    .gr-grid { display: grid; grid-template-columns: 280px 1fr 320px; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 1400px) { .gr-grid { grid-template-columns: 260px 1fr; } .inspector-col { grid-column: 1 / -1; } }
+    @media (max-width: 900px)  { .gr-grid { grid-template-columns: 1fr; } .inspector-col { grid-column: auto; } }
+
+    .gr-card { background: #162C4A; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 20px; }
+
+    /* ── Control panel ── */
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+    .form-group label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: rgba(138,155,176,0.85); }
+    .form-group select, .form-group input {
+      background: #0E2038; color: #F0F2E9;
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 8px 10px; border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; outline: none;
+    }
+    .form-group select:focus, .form-group input:focus { border-color: #E85A4F; }
+    .form-hint { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: rgba(138,155,176,0.6); }
+
+    /* ── Graph canvas ── */
+    #graph-canvas { width: 100%; height: 620px; background: #0A1828; border-radius: 6px; position: relative; }
+    #graph-canvas.empty { display: flex; align-items: center; justify-content: center; }
+    .canvas-toolbar {
+      position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; z-index: 10;
+    }
+    .canvas-toolbar button {
+      background: rgba(22,44,74,0.9); color: rgba(138,155,176,0.85);
+      border: 1px solid rgba(255,255,255,0.08); padding: 6px 10px; border-radius: 4px;
+      cursor: pointer; font-size: 11px; transition: all .15s;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .canvas-toolbar button:hover { color: #F0F2E9; border-color: #E85A4F; }
+    .canvas-legend {
+      position: absolute; bottom: 12px; left: 12px; z-index: 10;
+      background: rgba(22,44,74,0.9); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 6px; padding: 8px 12px; display: flex; gap: 12px; flex-wrap: wrap;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: rgba(138,155,176,0.85); font-family: 'JetBrains Mono', monospace; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+    /* ── Empty states ── */
+    .gr-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320px; padding: 32px; text-align: center; gap: 8px; }
+    .gr-empty i { font-size: 32px; color: rgba(138,155,176,0.4); margin-bottom: 12px; }
+    .gr-empty-title { font-size: 15px; color: #F0F2E9; font-weight: 600; }
+    .gr-empty-desc { font-size: 13px; color: rgba(138,155,176,0.7); max-width: 320px; }
+
+    /* ── Inspector panel ── */
+    .inspector-node {
+      background: #0E2038; border-radius: 8px; padding: 16px;
+      border: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px;
+    }
+    .inspector-node-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+      padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .inspector-icon {
+      width: 40px; height: 40px; border-radius: 8px;
+      background: rgba(232,90,79,.15); color: #E85A4F;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      font-size: 16px;
+    }
+    .inspector-node-title { font-size: 14px; color: #F0F2E9; font-weight: 600; }
+    .inspector-node-type { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: rgba(138,155,176,0.7); text-transform: uppercase; letter-spacing: .06em; }
+    .info-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed rgba(255,255,255,0.05); }
+    .info-row:last-child { border-bottom: none; }
+    .info-row .k { font-size: 11px; color: rgba(138,155,176,0.85); font-family: 'JetBrains Mono', monospace; }
+    .info-row .v { font-size: 11px; color: #F0F2E9; font-family: 'JetBrains Mono', monospace; }
+
+    /* ── Entity list table ── */
+    .gr-table-wrap { overflow-x: auto; }
+    .gr-table { width: 100%; border-collapse: collapse; }
+    .gr-table th { text-align: left; padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: rgba(138,155,176,0.7); border-bottom: 1px solid rgba(255,255,255,0.08); background: #0E2038; position: sticky; top: 0; }
+    .gr-table td { padding: 12px; font-size: 12px; color: #F0F2E9; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .gr-table tbody tr:hover { background: rgba(138,180,214,0.04); cursor: pointer; }
+    .gr-table td.num { text-align: right; font-family: 'JetBrains Mono', monospace; }
+    .gr-table td.mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* ── Type badges ── */
+    .type-badge { display: inline-flex; padding: 3px 10px; border-radius: 99px; font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+    .type-badge.entity   { background: rgba(232,90,79,.15);  color: #E85A4F; }
+    .type-badge.product  { background: rgba(138,180,214,.15);color: #8AB4D6; }
+    .type-badge.company  { background: rgba(111,184,178,.15);color: #6FB8B2; }
+    .type-badge.customer { background: rgba(160,153,217,.15);color: #A099D9; }
+    .type-badge.region   { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .type-badge.other    { background: rgba(138,155,176,.15);color: rgba(138,155,176,0.85); }
+
+    /* ── Status pills ── */
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: rgba(127,176,138,0.15); color: #7FB08A; font-size: 11px; font-family: 'JetBrains Mono', monospace; }
+    .status-pill.warn { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    /* ── Loading overlay ── */
+    .canvas-loading {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(10,24,40,0.9); gap: 12px;
+    }
+    .spinner {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 3px solid rgba(232,90,79,0.15); border-top-color: #E85A4F;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Query result panel ── */
+    .query-result { background: #0E2038; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 12px; margin-top: 12px; max-height: 300px; overflow-y: auto; }
+    .query-result-empty { color: rgba(138,155,176,0.6); font-size: 12px; text-align: center; padding: 16px 8px; font-family: 'JetBrains Mono', monospace; }
+    .query-path-item {
+      padding: 8px 10px; margin-bottom: 4px; border-radius: 4px;
+      background: rgba(232,90,79,0.05); border-left: 2px solid #E85A4F;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #F0F2E9;
+    }
+    .query-neighbor {
+      display: inline-block; padding: 3px 8px; margin: 2px;
+      background: rgba(138,180,214,0.1); border: 1px solid rgba(138,180,214,0.3);
+      border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8AB4D6;
+    }
+
+    /* ── Search entities ── */
+    .entity-search {
+      display: flex; gap: 8px; margin-bottom: 16px;
+    }
+    .entity-search input { flex: 1; }
+  </style>
+</head>
+<body data-require-auth="true" data-page="graph">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- Header -->
+      <div class="page-hdr">
+        <div>
+          <div class="gr-section-label">KNOWLEDGE INFRASTRUCTURE</div>
+          <h1>Knowledge Graph <span class="subtitle">— Entity Relationships &amp; Traversal</span></h1>
+        </div>
+        <div class="hdr-controls">
+          <span class="status-pill" id="graph-status"><span class="dot"></span>Graph engine ready</span>
+          <button class="btn btn-secondary btn-sm" onclick="loadGraph()">
+            <i class="fa fa-rotate"></i> Reload
+          </button>
+          <button class="btn btn-primary btn-sm" id="build-btn" onclick="buildGraph(false)">
+            <i class="fa fa-hammer"></i> Build Graph
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Nodes</div>
+          <div class="kpi-value" id="kpi-nodes">—</div>
+          <div class="kpi-sub" id="kpi-nodes-sub">Entities in graph</div>
+        </div>
+        <div class="kpi-card blue">
+          <div class="kpi-label">Total Edges</div>
+          <div class="kpi-value" id="kpi-edges">—</div>
+          <div class="kpi-sub">Relationships</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label">Entity Types</div>
+          <div class="kpi-value" id="kpi-types">—</div>
+          <div class="kpi-sub" id="kpi-types-sub">Distinct categories</div>
+        </div>
+        <div class="kpi-card purple">
+          <div class="kpi-label">Graph Density</div>
+          <div class="kpi-value" id="kpi-density">—</div>
+          <div class="kpi-sub">Edges / max possible</div>
+        </div>
+      </div>
+
+      <!-- 3-column layout -->
+      <div class="gr-grid">
+
+        <!-- LEFT: Query controls -->
+        <div class="gr-card">
+          <div class="gr-section-label">GRAPH CONTROLS</div>
+
+          <div class="form-group" style="margin-top:12px;">
+            <label>Build Options</label>
+            <button class="btn btn-secondary btn-sm btn-block" onclick="buildGraph(false)">
+              <i class="fa fa-plus"></i> Incremental Build
+            </button>
+            <button class="btn btn-ghost btn-sm btn-block" onclick="buildGraph(true)" style="margin-top:6px;">
+              <i class="fa fa-arrows-rotate"></i> Full Rebuild
+            </button>
+            <div class="form-hint">Full rebuild clears existing graph</div>
+          </div>
+
+          <hr style="border:none; border-top:1px solid rgba(255,255,255,0.05); margin:16px 0;" />
+
+          <div class="gr-section-label" style="font-size:9px;">TRAVERSAL QUERY</div>
+
+          <div class="form-group">
+            <label>Query Type</label>
+            <select id="query-type" onchange="onQueryTypeChange()">
+              <option value="neighbors">Neighbors</option>
+              <option value="path">Shortest Path</option>
+              <option value="subgraph">Subgraph</option>
+            </select>
+            <div class="form-hint" id="query-desc">Find directly connected nodes</div>
+          </div>
+
+          <div class="form-group">
+            <label>Source Node</label>
+            <input type="text" id="query-node" placeholder="e.g. Product_1" />
+          </div>
+
+          <div class="form-group" id="grp-target" style="display:none;">
+            <label>Target Node</label>
+            <input type="text" id="query-target" placeholder="e.g. Region_2" />
+          </div>
+
+          <div class="form-group" id="grp-depth">
+            <label>Max Depth</label>
+            <select id="query-depth">
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+
+          <button class="btn btn-primary btn-sm btn-block" onclick="runQuery()">
+            <i class="fa fa-magnifying-glass"></i> Execute Query
+          </button>
+
+          <div class="query-result" id="query-result">
+            <div class="query-result-empty">
+              <i class="fa fa-code"></i><br>
+              No queries yet
+            </div>
+          </div>
+        </div>
+
+        <!-- CENTER: Interactive graph canvas -->
+        <div class="gr-card" style="padding:0; overflow:hidden;">
+          <div style="padding:20px 20px 12px 20px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+              <div>
+                <div class="gr-section-label">INTERACTIVE GRAPH</div>
+                <div class="gr-subtitle" id="graph-subtitle">Click nodes to inspect. Drag to explore.</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="graph-canvas-wrap" style="position:relative;">
+            <div id="graph-canvas" class="empty">
+              <div class="gr-empty">
+                <i class="fa fa-diagram-project"></i>
+                <div class="gr-empty-title">No graph loaded</div>
+                <div class="gr-empty-desc">Click <strong>Build Graph</strong> to extract entities from your data, or <strong>Reload</strong> to fetch an existing graph.</div>
+                <button class="btn btn-primary" onclick="buildGraph(false)" style="margin-top:12px;">
+                  <i class="fa fa-hammer"></i> Build Graph
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-toolbar" id="canvas-toolbar" style="display:none;">
+              <button onclick="graphFit()" title="Fit to view"><i class="fa fa-expand"></i> Fit</button>
+              <button onclick="graphTogglePhysics()" id="physics-btn" title="Toggle physics"><i class="fa fa-atom"></i> Physics</button>
+              <button onclick="graphExportPNG()" title="Export PNG"><i class="fa fa-download"></i> PNG</button>
+            </div>
+
+            <div class="canvas-legend" id="canvas-legend" style="display:none;"></div>
+
+            <div class="canvas-loading" id="canvas-loading" style="display:none;">
+              <div class="spinner"></div>
+              <div style="font-family:'JetBrains Mono',monospace; font-size:12px; color:rgba(138,155,176,0.85);" id="loading-text">Loading graph…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Node inspector -->
+        <div class="gr-card inspector-col">
+          <div class="gr-section-label">NODE INSPECTOR</div>
+          <div class="gr-subtitle" style="margin-bottom:16px;">Click a node in the graph to inspect its properties and connections.</div>
+
+          <div id="inspector-empty" class="gr-empty" style="min-height:200px;">
+            <i class="fa fa-hand-pointer"></i>
+            <div class="gr-empty-title">No node selected</div>
+            <div class="gr-empty-desc">Click any node in the graph canvas</div>
+          </div>
+
+          <div id="inspector-content" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Entity list table -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <div>
+            <div class="gr-section-label">ENTITY REGISTRY</div>
+            <div class="gr-subtitle" id="entity-count-sub">All nodes indexed in the knowledge graph</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <select id="entity-type-filter" onchange="filterEntityTable()" class="btn btn-ghost btn-sm" style="padding:6px 12px;">
+              <option value="all">All Types</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="exportEntitiesCSV()">
+              <i class="fa fa-file-csv"></i> CSV
+            </button>
+          </div>
+        </div>
+        <div class="gr-card">
+          <div class="entity-search">
+            <input type="text" id="entity-search" placeholder="Search entities by label or ID…" oninput="filterEntityTable()" style="background:#0E2038; color:#F0F2E9; border:1px solid rgba(255,255,255,0.1); padding:8px 12px; border-radius:6px; font-family:'JetBrains Mono',monospace; font-size:12px; outline:none;" />
+            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('entity-search').value=''; filterEntityTable();"><i class="fa fa-times"></i></button>
+          </div>
+
+          <div id="entities-empty" class="gr-empty" style="min-height:120px;">
+            <i class="fa fa-database"></i>
+            <div class="gr-empty-title">No entities yet</div>
+            <div class="gr-empty-desc">Load or build the graph to populate this table</div>
+          </div>
+          <div class="gr-table-wrap" id="entities-table-wrap" style="display:none; max-height:500px; overflow-y:auto;">
+            <table class="gr-table" id="entities-table"></table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../shared/app.js"></script>
+<script>
+// ════════════════════════════════════════
+// KNOWLEDGE GRAPH PAGE
+// ════════════════════════════════════════
+
+const TYPE_COLORS = {
+  Product:  '#8AB4D6',
+  Company:  '#6FB8B2',
+  Customer: '#A099D9',
+  Region:   '#E5B15C',
+  Entity:   '#E85A4F',
+  Category: '#7FB08A',
+  Person:   '#D97B5F',
+  Other:    '#8A9BB0',
+};
+
+const TYPE_ICONS = {
+  Product:  'box',
+  Company:  'building',
+  Customer: 'user',
+  Region:   'globe',
+  Entity:   'cube',
+  Category: 'tag',
+  Person:   'user-tie',
+  Other:    'circle-dot',
+};
+
+let network = null;
+let nodesData = null;
+let edgesData = null;
+let rawNodes = [];
+let rawEdges = [];
+let physicsEnabled = true;
+let currentNode = null;
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await LuminaApp.buildSidebar('graph');
+  LuminaApp.buildTopbar({ title: 'Knowledge Graph', breadcrumb: ['Data', 'Knowledge Graph'] });
+  loadGraph();
+});
+
+// ══════════════════ BUILD ══════════════════
+async function buildGraph(reset) {
+  const btn = document.getElementById('build-btn');
+  LuminaApp.setButtonLoading(btn, reset ? 'Rebuilding…' : 'Building…');
+  showLoading(reset ? 'Rebuilding knowledge graph from source data…' : 'Extracting entities and relationships…');
+
+  try {
+    const raw = await LuminaApp.apiPost('/api/graph/build', { reset: !!reset });
+    console.log('Build response:', raw);
+    LuminaApp.showSuccess(raw?.message || `Graph built · ${raw?.nodes_added ?? '?'} nodes, ${raw?.edges_added ?? '?'} edges`);
+    await loadGraph();
+  } catch(e) {
+    console.error(e);
+    LuminaApp.showError('Build failed: ' + (e?.message || JSON.stringify(e)));
+    hideLoading();
+  } finally {
+    LuminaApp.resetButton(btn, '<i class="fa fa-hammer"></i> Build Graph');
+  }
+}
+
+// ══════════════════ LOAD ══════════════════
+async function loadGraph() {
+  showLoading('Fetching graph data…');
+  try {
+    const raw = await LuminaApp.apiGet('/api/graph/visualize');
+    console.log('Visualize response:', raw);
+
+    const parsed = normalizeGraph(raw);
+    rawNodes = parsed.nodes;
+    rawEdges = parsed.edges;
+
+    if (!rawNodes.length) {
+      hideLoading();
+      showEmptyCanvas();
+      updateKPIs(0, 0, 0);
+      renderEntitiesTable([]);
+      return;
+    }
+
+    updateKPIs(rawNodes.length, rawEdges.length, new Set(rawNodes.map(n => n.type)).size);
+    renderGraph(rawNodes, rawEdges);
+    renderEntitiesTable(rawNodes);
+    renderLegend(rawNodes);
+    updateEntityTypeFilter(rawNodes);
+    LuminaApp.showSuccess(`Graph loaded · ${rawNodes.length} nodes, ${rawEdges.length} edges`);
+  } catch(e) {
+    console.error(e);
+    hideLoading();
+    LuminaApp.showError('Load failed: ' + (e?.message || JSON.stringify(e)));
+    showEmptyCanvas();
+  }
+}
+
+function normalizeGraph(raw) {
+  if (!raw) return { nodes: [], edges: [] };
+
+  const nodesRaw = raw.nodes || raw.entities || raw.vertices || (Array.isArray(raw) ? raw : []);
+  const edgesRaw = raw.edges || raw.relationships || raw.links || [];
+
+  const nodes = nodesRaw.map((n, i) => {
+    if (typeof n === 'string') return { id: n, label: n, type: 'Other', properties: {} };
+    const id = n.id ?? n.node_id ?? n.name ?? n.label ?? String(i);
+    const label = n.label ?? n.name ?? String(id);
+    const type = n.type ?? n.category ?? n.entity_type ?? n.kind ?? 'Other';
+    return {
+      id: String(id),
+      label: String(label),
+      type: String(type),
+      properties: n.properties ?? n.attrs ?? n.attributes ?? {},
+      degree: Number(n.degree ?? n.connections ?? 0),
+    };
+  });
+
+  const edges = edgesRaw.map((e, i) => {
+    if (Array.isArray(e)) return { id: String(i), from: String(e[0]), to: String(e[1]), label: e[2] || '' };
+    return {
+      id: String(e.id ?? i),
+      from: String(e.from ?? e.source ?? e.src ?? e.start),
+      to: String(e.to ?? e.target ?? e.dst ?? e.end),
+      label: e.label ?? e.type ?? e.relationship ?? e.rel ?? '',
+      weight: Number(e.weight ?? 1),
+    };
+  }).filter(e => e.from && e.to);
+
+  return { nodes, edges };
+}
+
+// ══════════════════ RENDER GRAPH ══════════════════
+function renderGraph(nodes, edges) {
+  hideLoading();
+  const canvasEl = document.getElementById('graph-canvas');
+  canvasEl.classList.remove('empty');
+  canvasEl.innerHTML = '';
+
+  document.getElementById('canvas-toolbar').style.display = 'flex';
+  document.getElementById('canvas-legend').style.display = 'flex';
+
+  // Compute node degrees for sizing
+  const degrees = {};
+  edges.forEach(e => { degrees[e.from] = (degrees[e.from]||0)+1; degrees[e.to] = (degrees[e.to]||0)+1; });
+
+  const visNodes = nodes.map(n => {
+    const type = n.type;
+    const color = TYPE_COLORS[type] || TYPE_COLORS.Other;
+    const degree = degrees[n.id] || 0;
+    const size = Math.min(40, 12 + degree * 2);
+    return {
+      id: n.id,
+      label: n.label,
+      title: `${n.label}\nType: ${type}\nConnections: ${degree}`,
+      color: {
+        background: color,
+        border: color,
+        highlight: { background: '#F0F2E9', border: '#E85A4F' },
+        hover: { background: '#F0F2E9', border: color },
+      },
+      font: { color: '#F0F2E9', size: 11, face: 'Inter', strokeWidth: 3, strokeColor: '#0A1828' },
+      size: size,
+      shape: 'dot',
+      borderWidth: 2,
+      shadow: { enabled: true, color: 'rgba(0,0,0,0.4)', size: 8, x: 0, y: 2 },
+    };
+  });
+
+  const visEdges = edges.map(e => ({
+    id: e.id, from: e.from, to: e.to,
+    label: e.label || '',
+    color: { color: 'rgba(138,155,176,0.25)', highlight: '#E85A4F', hover: '#8AB4D6' },
+    font: { color: 'rgba(138,155,176,0.85)', size: 9, face: 'JetBrains Mono', strokeWidth: 0, background: '#0A1828' },
+    arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+    smooth: { type: 'continuous', roundness: 0.2 },
+    width: 1,
+    hoverWidth: 2,
+  }));
+
+  nodesData = new vis.DataSet(visNodes);
+  edgesData = new vis.DataSet(visEdges);
+
+  const options = {
+    nodes: { chosen: true },
+    edges: { chosen: true },
+    physics: {
+      enabled: physicsEnabled,
+      barnesHut: { gravitationalConstant: -8000, centralGravity: 0.3, springLength: 120, springConstant: 0.04, damping: 0.09, avoidOverlap: 0.5 },
+      stabilization: { iterations: 200, updateInterval: 25 },
+    },
+    interaction: { hover: true, tooltipDelay: 200, zoomView: true, dragView: true, navigationButtons: false },
+    layout: { improvedLayout: true, randomSeed: 42 },
+  };
+
+  network = new vis.Network(canvasEl, { nodes: nodesData, edges: edgesData }, options);
+
+  network.on('click', params => {
+    if (params.nodes && params.nodes.length) {
+      const nodeId = params.nodes[0];
+      const nodeInfo = nodes.find(n => n.id === nodeId);
+      const nodeEdges = edges.filter(e => e.from === nodeId || e.to === nodeId);
+      showNodeInspector(nodeInfo, nodeEdges);
+    } else {
+      hideNodeInspector();
+    }
+  });
+
+  network.on('stabilizationProgress', p => {
+    document.getElementById('loading-text').textContent =
+      `Stabilizing… ${Math.round(p.iterations/p.total*100)}%`;
+  });
+
+  network.once('stabilizationIterationsDone', () => {
+    hideLoading();
+    network.setOptions({ physics: false });
+    setTimeout(() => network.setOptions({ physics: physicsEnabled }), 500);
+  });
+}
+
+function renderLegend(nodes) {
+  const types = [...new Set(nodes.map(n => n.type))];
+  document.getElementById('canvas-legend').innerHTML = types.map(t => `
+    <div class="legend-item">
+      <span class="legend-dot" style="background:${TYPE_COLORS[t] || TYPE_COLORS.Other};"></span>
+      <span>${t}</span>
+    </div>
+  `).join('');
+}
+
+function updateKPIs(nodes, edges, types) {
+  document.getElementById('kpi-nodes').textContent = LuminaApp.formatNumber(nodes);
+  document.getElementById('kpi-nodes-sub').textContent = nodes ? `${(edges/Math.max(nodes,1)).toFixed(2)} edges/node avg` : 'None';
+  document.getElementById('kpi-edges').textContent = LuminaApp.formatNumber(edges);
+  document.getElementById('kpi-types').textContent = types;
+
+  const maxEdges = nodes * (nodes - 1);
+  const density = maxEdges ? ((edges / maxEdges) * 100).toFixed(2) : 0;
+  document.getElementById('kpi-density').textContent = density + '%';
+}
+
+// ══════════════════ NODE INSPECTOR ══════════════════
+function showNodeInspector(node, connections) {
+  currentNode = node;
+  document.getElementById('inspector-empty').style.display = 'none';
+  const container = document.getElementById('inspector-content');
+  container.style.display = '';
+
+  const color = TYPE_COLORS[node.type] || TYPE_COLORS.Other;
+  const icon = TYPE_ICONS[node.type] || 'circle-dot';
+
+  const inbound = connections.filter(e => e.to === node.id);
+  const outbound = connections.filter(e => e.from === node.id);
+  const neighbors = [...new Set([
+    ...inbound.map(e => e.from),
+    ...outbound.map(e => e.to),
+  ])];
+
+  const properties = node.properties && Object.keys(node.properties).length
+    ? Object.entries(node.properties).map(([k,v]) => `
+        <div class="info-row"><span class="k">${LuminaApp.escapeHtml(k)}</span><span class="v">${LuminaApp.escapeHtml(String(v))}</span></div>
+      `).join('')
+    : '';
+
+  container.innerHTML = `
+    <div class="inspector-node">
+      <div class="inspector-node-header">
+        <div class="inspector-icon" style="background:${color}22; color:${color};"><i class="fa fa-${icon}"></i></div>
+        <div style="flex:1; min-width:0;">
+          <div class="inspector-node-title">${LuminaApp.escapeHtml(node.label)}</div>
+          <div class="inspector-node-type">${LuminaApp.escapeHtml(node.type)}</div>
+        </div>
+      </div>
+      <div class="info-row"><span class="k">ID</span><span class="v">${LuminaApp.escapeHtml(node.id)}</span></div>
+      <div class="info-row"><span class="k">Type</span><span class="v"><span class="type-badge ${typeClass(node.type)}">${LuminaApp.escapeHtml(node.type)}</span></span></div>
+      <div class="info-row"><span class="k">Total Connections</span><span class="v">${connections.length}</span></div>
+      <div class="info-row"><span class="k">Inbound</span><span class="v">${inbound.length}</span></div>
+      <div class="info-row"><span class="k">Outbound</span><span class="v">${outbound.length}</span></div>
+      ${properties}
+
+      ${neighbors.length ? `
+        <div style="margin-top:16px;">
+          <div class="gr-section-label" style="font-size:9px;">CONNECTED NODES (${neighbors.length})</div>
+          <div style="display:flex; flex-wrap:wrap; gap:4px; max-height:180px; overflow-y:auto;">
+            ${neighbors.slice(0, 30).map(nid => `
+              <span class="query-neighbor" style="cursor:pointer;" onclick="focusNode('${LuminaApp.escapeHtml(nid)}')">${LuminaApp.escapeHtml(nid)}</span>
+            `).join('')}
+            ${neighbors.length > 30 ? `<span style="font-size:11px; color:rgba(138,155,176,0.7); padding:6px;">+${neighbors.length - 30} more</span>` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      <div style="margin-top:16px; display:flex; gap:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="focusNode('${LuminaApp.escapeHtml(node.id)}')">
+          <i class="fa fa-crosshairs"></i> Center
+        </button>
+        <button class="btn btn-ghost btn-sm" onclick="querySelectedNode()">
+          <i class="fa fa-magnifying-glass"></i> Query
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function hideNodeInspector() {
+  currentNode = null;
+  document.getElementById('inspector-empty').style.display = '';
+  document.getElementById('inspector-content').style.display = 'none';
+}
+
+function focusNode(nodeId) {
+  if (!network) return;
+  network.focus(nodeId, { scale: 1.5, animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
+  network.selectNodes([nodeId]);
+  const nodeInfo = rawNodes.find(n => n.id === nodeId);
+  const nodeEdges = rawEdges.filter(e => e.from === nodeId || e.to === nodeId);
+  if (nodeInfo) showNodeInspector(nodeInfo, nodeEdges);
+}
+
+function querySelectedNode() {
+  if (!currentNode) return;
+  document.getElementById('query-node').value = currentNode.id;
+  runQuery();
+}
+
+// ══════════════════ QUERY ══════════════════
+function onQueryTypeChange() {
+  const type = document.getElementById('query-type').value;
+  document.getElementById('grp-target').style.display = type === 'path' ? '' : 'none';
+  document.getElementById('grp-depth').style.display = type === 'path' ? 'none' : '';
+  const descs = {
+    neighbors: 'Find directly connected nodes',
+    path: 'Find shortest path between two nodes',
+    subgraph: 'Extract subgraph rooted at node',
+  };
+  document.getElementById('query-desc').textContent = descs[type];
+}
+
+async function runQuery() {
+  const query_type = document.getElementById('query-type').value;
+  const node = document.getElementById('query-node').value.trim();
+  const target = document.getElementById('query-target').value.trim();
+  const max_depth = parseInt(document.getElementById('query-depth').value);
+
+  if (!node) { LuminaApp.showWarning('Please enter a source node'); return; }
+  if (query_type === 'path' && !target) { LuminaApp.showWarning('Path query requires a target node'); return; }
+
+  const payload = { query_type, node, max_depth };
+  if (query_type === 'path') payload.target = target;
+
+  const resultEl = document.getElementById('query-result');
+  resultEl.innerHTML = '<div class="query-result-empty"><i class="fa fa-spinner fa-spin"></i><br>Querying…</div>';
+
+  try {
+    const raw = await LuminaApp.apiPost('/api/graph/query', payload);
+    console.log('Query response:', raw);
+    renderQueryResult(query_type, raw);
+    LuminaApp.showSuccess('Query executed');
+  } catch(e) {
+    console.error(e);
+    resultEl.innerHTML = `<div class="query-result-empty" style="color:#E85A4F;"><i class="fa fa-triangle-exclamation"></i><br>Query failed<br><span style="font-size:10px;">${LuminaApp.escapeHtml(e?.message || 'Unknown error')}</span></div>`;
+  }
+}
+
+function renderQueryResult(type, raw) {
+  const resultEl = document.getElementById('query-result');
+  const results = raw?.results || raw?.data || raw?.neighbors || raw?.path || raw?.nodes || raw;
+
+  if (!results || (Array.isArray(results) && !results.length)) {
+    resultEl.innerHTML = '<div class="query-result-empty"><i class="fa fa-inbox"></i><br>No results</div>';
+    return;
+  }
+
+  if (type === 'path' && Array.isArray(results)) {
+    resultEl.innerHTML = `
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:rgba(138,155,176,0.7); margin-bottom:8px;">PATH (${results.length} steps)</div>
+      ${results.map((step, i) => `
+        <div class="query-path-item">
+          <span style="color:rgba(138,155,176,0.5);">${i + 1}.</span> ${LuminaApp.escapeHtml(String(step))}
+        </div>
+      `).join('')}
+    `;
+    return;
+  }
+
+  if (Array.isArray(results)) {
+    resultEl.innerHTML = `
+      <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:rgba(138,155,176,0.7); margin-bottom:8px;">${type.toUpperCase()} (${results.length})</div>
+      <div>${results.slice(0, 50).map(r => `
+        <span class="query-neighbor" style="cursor:pointer;" onclick="focusNode('${LuminaApp.escapeHtml(String(r.id || r))}')">${LuminaApp.escapeHtml(String(r.label || r.id || r))}</span>
+      `).join('')}</div>
+      ${results.length > 50 ? `<div style="font-size:10px; color:rgba(138,155,176,0.6); margin-top:8px;">+${results.length - 50} more…</div>` : ''}
+    `;
+    return;
+  }
+
+  // Fallback: JSON dump
+  resultEl.innerHTML = `<pre style="font-size:10px; color:#F0F2E9; margin:0; white-space:pre-wrap; word-break:break-word;">${LuminaApp.escapeHtml(JSON.stringify(results, null, 2))}</pre>`;
+}
+
+// ══════════════════ ENTITY TABLE ══════════════════
+function updateEntityTypeFilter(nodes) {
+  const types = [...new Set(nodes.map(n => n.type))].sort();
+  const select = document.getElementById('entity-type-filter');
+  select.innerHTML = '<option value="all">All Types</option>' +
+    types.map(t => `<option value="${LuminaApp.escapeHtml(t)}">${LuminaApp.escapeHtml(t)}</option>`).join('');
+}
+
+function renderEntitiesTable(nodes) {
+  const empty = document.getElementById('entities-empty');
+  const wrap = document.getElementById('entities-table-wrap');
+  const tbl = document.getElementById('entities-table');
+
+  if (!nodes.length) { empty.style.display = ''; wrap.style.display = 'none'; return; }
+  empty.style.display = 'none'; wrap.style.display = '';
+
+  document.getElementById('entity-count-sub').textContent = `${nodes.length} entities · ${new Set(nodes.map(n => n.type)).size} types`;
+
+  // Compute degrees
+  const degrees = {};
+  rawEdges.forEach(e => { degrees[e.from] = (degrees[e.from]||0)+1; degrees[e.to] = (degrees[e.to]||0)+1; });
+
+  const sorted = [...nodes].sort((a,b) => (degrees[b.id]||0) - (degrees[a.id]||0));
+
+  tbl.innerHTML = `
+    <thead><tr>
+      <th>Label</th>
+      <th>Type</th>
+      <th>ID</th>
+      <th class="num">Connections</th>
+      <th>Actions</th>
+    </tr></thead>
+    <tbody>
+      ${sorted.map(n => `
+        <tr data-type="${LuminaApp.escapeHtml(n.type)}" data-label="${LuminaApp.escapeHtml(n.label.toLowerCase())}" data-id="${LuminaApp.escapeHtml(n.id.toLowerCase())}">
+          <td class="mono" style="font-weight:600;">${LuminaApp.escapeHtml(n.label)}</td>
+          <td><span class="type-badge ${typeClass(n.type)}">${LuminaApp.escapeHtml(n.type)}</span></td>
+          <td class="mono" style="font-size:11px; color:rgba(138,155,176,0.85);">${LuminaApp.escapeHtml(n.id)}</td>
+          <td class="num">${degrees[n.id] || 0}</td>
+          <td>
+            <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); focusNode('${LuminaApp.escapeHtml(n.id)}')">
+              <i class="fa fa-crosshairs"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+
+  tbl.querySelectorAll('tbody tr').forEach(tr => {
+    tr.addEventListener('click', () => {
+      const id = tr.getAttribute('data-id');
+      // Find the actual node with matching lowered id
+      const node = nodes.find(n => n.id.toLowerCase() === id);
+      if (node) focusNode(node.id);
+    });
+  });
+}
+
+function filterEntityTable() {
+  const type = document.getElementById('entity-type-filter').value;
+  const q = document.getElementById('entity-search').value.toLowerCase();
+  document.querySelectorAll('#entities-table tbody tr').forEach(tr => {
+    const tType = tr.getAttribute('data-type');
+    const tLabel = tr.getAttribute('data-label');
+    const tId = tr.getAttribute('data-id');
+    const typeMatch = type === 'all' || tType === type;
+    const qMatch = !q || tLabel.includes(q) || tId.includes(q);
+    tr.style.display = (typeMatch && qMatch) ? '' : 'none';
+  });
+}
+
+function exportEntitiesCSV() {
+  if (!rawNodes.length) { LuminaApp.showWarning('No entities to export'); return; }
+  const degrees = {};
+  rawEdges.forEach(e => { degrees[e.from] = (degrees[e.from]||0)+1; degrees[e.to] = (degrees[e.to]||0)+1; });
+  const rows = rawNodes.map(n => ({
+    id: n.id, label: n.label, type: n.type, connections: degrees[n.id] || 0,
+    ...n.properties
+  }));
+  LuminaApp.exportCSV(rows, `lumina-graph-entities-${Date.now()}.csv`);
+  LuminaApp.showSuccess('Entities exported');
+}
+
+// ══════════════════ CANVAS UTILS ══════════════════
+function graphFit() { if (network) network.fit({ animation: { duration: 500, easingFunction: 'easeInOutQuad' } }); }
+
+function graphTogglePhysics() {
+  physicsEnabled = !physicsEnabled;
+  if (network) network.setOptions({ physics: physicsEnabled });
+  const btn = document.getElementById('physics-btn');
+  btn.style.color = physicsEnabled ? '#E85A4F' : 'rgba(138,155,176,0.85)';
+  LuminaApp.showInfo(`Physics ${physicsEnabled ? 'enabled' : 'disabled'}`);
+}
+
+function graphExportPNG() {
+  if (!network) return;
+  const canvas = document.querySelector('#graph-canvas canvas');
+  if (!canvas) { LuminaApp.showError('Canvas not ready'); return; }
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `lumina-graph-${Date.now()}.png`;
+  a.click();
+  LuminaApp.showSuccess('Graph exported as PNG');
+}
+
+function typeClass(type) {
+  const t = (type || '').toLowerCase();
+  if (t.includes('product'))  return 'product';
+  if (t.includes('company'))  return 'company';
+  if (t.includes('customer')) return 'customer';
+  if (t.includes('region'))   return 'region';
+  if (t.includes('entity'))   return 'entity';
+  return 'other';
+}
+
+function showLoading(msg) {
+  document.getElementById('canvas-loading').style.display = 'flex';
+  document.getElementById('loading-text').textContent = msg || 'Loading…';
+}
+
+function hideLoading() { document.getElementById('canvas-loading').style.display = 'none'; }
+
+function showEmptyCanvas() {
+  const canvasEl = document.getElementById('graph-canvas');
+  canvasEl.classList.add('empty');
+  canvasEl.innerHTML = `
+    <div class="gr-empty">
+      <i class="fa fa-diagram-project"></i>
+      <div class="gr-empty-title">No graph data</div>
+      <div class="gr-empty-desc">Click <strong>Build Graph</strong> to extract entities from your data.</div>
+      <button class="btn btn-primary" onclick="buildGraph(false)" style="margin-top:12px;">
+        <i class="fa fa-hammer"></i> Build Graph
+      </button>
+    </div>
+  `;
+  document.getElementById('canvas-toolbar').style.display = 'none';
+  document.getElementById('canvas-legend').style.display = 'none';
+}
+</script>
+</body>
+</html>
+

@@ -1,0 +1,33 @@
+name: CI-CD (eval-gated)
+
+on:
+  push: { branches: [main, master] }
+  pull_request: { branches: [main, master] }
+
+jobs:
+  test-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio
+      - name: Unit + integration tests
+        run: pytest tests/unit tests/integration tests/agent_tests -q
+      - name: Golden-dataset eval gate
+        run: python -m tests.integration.run_eval_gate   # deploy only if eval passes
+
+  build-images:
+    needs: test-and-eval        # eval-gated deploy (Phase 9.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -f docker/Dockerfile.api -t aba-api .
+          docker build -f docker/Dockerfile.frontend -t aba-frontend .
+          docker build -f docker/Dockerfile.worker -t aba-worker .

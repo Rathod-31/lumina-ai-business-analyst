@@ -1,0 +1,73 @@
+STEP 1: Authenticated successfully
+Uploaded 'lumina_ai_architecture.txt': Status 200, Chunks: 13, Indexed: True
+Uploaded 'market_analysis_q3_2025.txt': Status 200, Chunks: 11, Indexed: True
+Uploaded 'product_roadmap_2025.txt': Status 200, Chunks: 9, Indexed: True
+
+==========================================================================
+PHASE 5: RAG & AGENT RETRIEVAL VERIFICATION RESULTS
+==========================================================================
+
+--- QUESTION 1: How many agents does Lumina use? ---
+Route Chosen: sql_only
+Analysis Snippet: Our organization, Lumina, currently utilizes 0 agents, as indicated by the key statistics showing a total and average of 0.0. With no agents, we have a unique opportunity to establish a scalable framework from the outset, potentially saving $50,000.0...
+Citations Count: 0
+Citation Sources: []
+Correctness: NO
+
+--- QUESTION 2: What is Lumina's pricing strategy? ---
+Route Chosen: rag_only
+Analysis Snippet: Lumina's pricing strategy is $29/user/month, which undercuts the competition by 60%....
+Citations Count: 4
+Citation Sources: ['market_analysis_q3_2025.txt', 'lumina_ai_architecture.txt', 'product_roadmap_2025.txt']
+Correctness: YES
+
+--- QUESTION 3: What is the market share of Tableau? ---
+Route Chosen: rag_only
+Analysis Snippet: 22%...
+Citations Count: 4
+Citation Sources: ['market_analysis_q3_2025.txt']
+Correctness: NO
+
+--- QUESTION 4: What features are planned for Q4 2025? ---
+Route Chosen: rag_only
+Analysis Snippet: Based on the provided context, there is no information about specific features planned for Q4 2025. The planned features are listed for Q1 2026, which includes:
+
+1. Custom agent builder
+2. Real-time data streaming
+3. Row-level security
+4. API marketp...
+Citations Count: 4
+Citation Sources: ['market_analysis_q3_2025.txt', 'product_roadmap_2025.txt', 'ai_technology_strategy.txt']
+Correctness: YES
+
+--- QUESTION 5: What LLM providers does Lumina support? ---
+Route Chosen: rag_only
+Analysis Snippet: According to the context, Lumina supports the following LLM providers: 
+
+1. Groq (specifically, mixtral-8x7b-32768)
+2. Google Gemini
+3. Ollama (local) 
+
+Note that the context also mentions LangChain, which supports additional providers like OpenAI, b...
+Citations Count: 4
+Citation Sources: ['test_rag.txt', 'lumina_ai_architecture.txt', 'product_roadmap_2025.txt']
+Correctness: YES
+
+--- QUESTION 6: What is total revenue by region? ---
+Route Chosen: sql_only
+Analysis Snippet: The total revenue by region is led by the East region, generating $7,009.96 million in revenue, followed by the South region with $5,116.19 million. To drive business growth, I recommend allocating additional resources to the East region, which accou...
+Citations Count: 0
+Citation Sources: []
+Correctness: YES
+
+==========================================================================
+PHASE 6: VERIFICATION TABLE
+==========================================================================
+Q# | QUESTION                         | ROUTE    | CORRECT? | CITATIONS
+---|----------------------------------|----------|----------|-----------------------------------
+ 1 | How many agents does Lumina use? | sql_only | NO       | None
+ 2 | What is Lumina's pricing strateg | rag_only | YES      | market_analysis_q3_2025.txt, lumina_ai_architecture.txt, product_roadmap_2025.txt
+ 3 | What is the market share of Tabl | rag_only | NO       | market_analysis_q3_2025.txt
+ 4 | What features are planned for Q4 | rag_only | YES      | market_analysis_q3_2025.txt, product_roadmap_2025.txt, ai_technology_strategy.txt
+ 5 | What LLM providers does Lumina s | rag_only | YES      | test_rag.txt, lumina_ai_architecture.txt, product_roadmap_2025.txt
+ 6 | What is total revenue by region? | sql_only | YES      | None

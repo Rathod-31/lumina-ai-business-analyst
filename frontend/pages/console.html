@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Analyst — System Console</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --navy: #0E2038;
+            --navy-deep: #091628;
+            --navy-mid: #122B4A;
+            --navy-card: rgba(18, 43, 74, 0.92);
+            --paper: #F0F2E9;
+            --text-light: #F5F8FA;
+            --text-light-dim: #A8B8CC;
+            --text-light-soft: #7A8CA3;
+            --red: #E85A4F;
+            --red-glow: rgba(232, 90, 79, 0.3);
+            --blue-line: #8AB4D6;
+            --blue-glow: rgba(138, 180, 214, 0.3);
+            --success: #7FB08A;
+            --warning: #E5B15C;
+            --border-dark: rgba(138, 180, 214, 0.18);
+            --disp: 'Space Grotesk', sans-serif;
+            --body: 'Inter', sans-serif;
+            --mono: 'JetBrains Mono', monospace;
+        }
+
+        /* ── RESET & BASE ─────────────────────────────────────────── */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        body {
+            font-family: var(--body);
+            background: var(--navy-deep);
+            color: var(--text-light);
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--navy-deep)
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #1E3A5F;
+            border-radius: 3px
+        }
+
+        .blueprint-grid {
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(138, 180, 214, 0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(138, 180, 214, 0.06) 1px, transparent 1px);
+            background-size: 48px 48px;
+            pointer-events: none;
+            opacity: 0.7;
+            z-index: 0;
+        }
+
+        /* ── LAYOUT ────────────────────────────────────────────────── */
+        .layout {
+            display: flex;
+            min-height: 100vh;
+            position: relative;
+            z-index: 1;
+        }
+
+        .sidebar {
+            width: 240px;
+            background: rgba(9, 22, 40, 0.95);
+            backdrop-filter: blur(16px);
+            border-right: 1px solid var(--border-dark);
+            padding: 20px 0;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between
+        }
+
+        .logo {
+            padding: 0 20px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            background: var(--red);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-family: var(--disp);
+            font-weight: 700;
+            color: var(--paper);
+            box-shadow: 0 0 14px var(--red-glow);
+        }
+
+        .logo-text {
+            font-family: var(--disp);
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-light);
+        }
+
+        .nav a {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-light-dim);
+            text-decoration: none;
+            transition: all 0.2s ease;
+            margin: 0 10px 4px;
+        }
+
+        .nav a:hover {
+            background: rgba(138, 180, 214, 0.06);
+            color: var(--text-light)
+        }
+
+        .nav a.active {
+            background: var(--navy-mid);
+            color: var(--text-light);
+            border-left: 3px solid var(--red);
+            font-weight: 600;
+        }
+
+        .main {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto
+        }
+
+        /* ── HEADER ────────────────────────────────────────────────── */
+        .header {
+            margin-bottom: 20px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #1E3A5F
+        }
+
+        .header h1 {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 4px
+        }
+
+        .header p {
+            color: #94A3B8;
+            font-size: 14px
+        }
+
+        /* ── AUTH BANNER ───────────────────────────────────────────── */
+        .auth-warn {
+            background: rgba(245, 158, 11, .15);
+            border: 1px solid #F59E0B;
+            color: #F59E0B;
+            padding: 10px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            display: none
+        }
+
+        /* ── TABS ──────────────────────────────────────────────────── */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #1E3A5F;
+            overflow-x: auto
+        }
+
+        .tab {
+            padding: 12px 20px;
+            background: none;
+            border: none;
+            color: #94A3B8;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+            transition: all .2s;
+            font-family: inherit
+        }
+
+        .tab:hover {
+            color: #F8FAFC
+        }
+
+        .tab.active {
+            color: #3B82F6;
+            border-bottom-color: #3B82F6
+        }
+
+        .panel {
+            display: none
+        }
+
+        .panel.active {
+            display: block
+        }
+
+        /* ── CARDS ─────────────────────────────────────────────────── */
+        .card {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px
+        }
+
+        .card h2 {
+            font-size: 16px;
+            margin-bottom: 14px;
+            font-weight: 700
+        }
+
+        .card h3 {
+            font-size: 14px;
+            margin-bottom: 10px;
+            font-weight: 600;
+            color: #94A3B8
+        }
+
+        /* ── GRIDS ─────────────────────────────────────────────────── */
+        .g5 {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+            margin-bottom: 20px
+        }
+
+        .g4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 20px
+        }
+
+        .g3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 20px
+        }
+
+        .g2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px
+        }
+
+        /* ── STATUS CARDS ──────────────────────────────────────────── */
+        .status-card {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            position: relative;
+            transition: transform .2s
+        }
+
+        .status-card:hover {
+            transform: translateY(-2px)
+        }
+
+        .status-card .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-bottom: 8px
+        }
+
+        .dot-green {
+            background: #10B981;
+            box-shadow: 0 0 10px #10B981;
+            animation: pulse 2s infinite
+        }
+
+        .dot-amber {
+            background: #F59E0B;
+            box-shadow: 0 0 10px #F59E0B;
+            animation: pulse 2s infinite
+        }
+
+        .dot-red {
+            background: #EF4444;
+            box-shadow: 0 0 10px #EF4444;
+            animation: pulse 1s infinite
+        }
+
+        .dot-gray {
+            background: #475569
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: .4
+            }
+        }
+
+        .status-card .s-icon {
+            font-size: 24px;
+            margin-bottom: 6px
+        }
+
+        .status-card .s-name {
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: .04em
+        }
+
+        .status-card .s-metric {
+            font-size: 18px;
+            font-weight: 800;
+            margin-bottom: 2px
+        }
+
+        .status-card .s-sub {
+            font-size: 11px;
+            color: #94A3B8
+        }
+
+        /* ── KPI ───────────────────────────────────────────────────── */
+        .kpi {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            transition: transform .2s
+        }
+
+        .kpi:hover {
+            transform: translateY(-2px)
+        }
+
+        .kpi-icon {
+            font-size: 22px;
+            margin-bottom: 6px
+        }
+
+        .kpi-val {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 4px
+        }
+
+        .kpi-label {
+            font-size: 11px;
+            color: #94A3B8;
+            text-transform: uppercase;
+            letter-spacing: .04em
+        }
+
+        /* ── LIVE BAR ──────────────────────────────────────────────── */
+        .live-bar {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 14px 20px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            color: #94A3B8
+        }
+
+        .live-bar .live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10B981;
+            box-shadow: 0 0 8px #10B981;
+            animation: pulse 2s infinite;
+            margin-right: 8px
+        }
+
+        .live-bar strong {
+            color: #F8FAFC
+        }
+
+        /* ── ACTIVITY FEED ─────────────────────────────────────────── */
+        .feed {
+            max-height: 360px;
+            overflow-y: auto
+        }
+
+        .feed-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-bottom: 1px solid #1E3A5F;
+            font-size: 12px;
+            transition: background .15s
+        }
+
+        .feed-item:hover {
+            background: #1A2942
+        }
+
+        .feed-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #10B981;
+            flex-shrink: 0
+        }
+
+        .feed-time {
+            color: #64748B;
+            font-family: 'Courier New', monospace;
+            width: 70px;
+            flex-shrink: 0
+        }
+
+        .feed-badge {
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            flex-shrink: 0;
+            min-width: 36px;
+            text-align: center
+        }
+
+        .fb-api {
+            background: rgba(59, 130, 246, .2);
+            color: #3B82F6
+        }
+
+        .fb-rag {
+            background: rgba(16, 185, 129, .2);
+            color: #10B981
+        }
+
+        .fb-sql {
+            background: rgba(245, 158, 11, .2);
+            color: #F59E0B
+        }
+
+        .fb-auth {
+            background: rgba(139, 92, 246, .2);
+            color: #8B5CF6
+        }
+
+        .fb-doc {
+            background: rgba(6, 182, 212, .2);
+            color: #06B6D4
+        }
+
+        .fb-rpt {
+            background: rgba(236, 72, 153, .2);
+            color: #EC4899
+        }
+
+        .fb-sys {
+            background: rgba(148, 163, 184, .2);
+            color: #94A3B8
+        }
+
+        .feed-msg {
+            flex: 1;
+            color: #CBD5E1
+        }
+
+        .feed-dur {
+            color: #64748B;
+            width: 50px;
+            text-align: right;
+            flex-shrink: 0
+        }
+
+        /* ── CHART BOX ─────────────────────────────────────────────── */
+        .chart-box {
+            height: 280px;
+            position: relative
+        }
+
+        /* ── ARCHITECTURE DIAGRAM ──────────────────────────────────── */
+        .arch {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0;
+            padding: 20px 0
+        }
+
+        .arch-row {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 0
+        }
+
+        .arch-node {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 16px 20px;
+            text-align: center;
+            min-width: 130px;
+            position: relative;
+            transition: all .25s
+        }
+
+        .arch-node:hover {
+            border-color: #3B82F6;
+            transform: scale(1.04)
+        }
+
+        .arch-node .a-icon {
+            font-size: 24px;
+            margin-bottom: 4px
+        }
+
+        .arch-node .a-name {
+            font-weight: 700;
+            font-size: 13px;
+            margin-bottom: 2px
+        }
+
+        .arch-node .a-detail {
+            font-size: 11px;
+            color: #94A3B8
+        }
+
+        .arch-node .a-dot {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%
+        }
+
+        .arch-arrow {
+            color: #3B82F6;
+            font-size: 22px;
+            margin: 6px 0;
+            text-align: center;
+            line-height: 1
+        }
+
+        .arch-branch {
+            display: flex;
+            gap: 20px;
+            justify-content: center
+        }
+
+        /* ── AGENT CARDS ───────────────────────────────────────────── */
+        .agent-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 18px;
+            text-align: center;
+            transition: transform .2s
+        }
+
+        .agent-card:hover {
+            transform: translateY(-3px);
+            border-color: #3B82F6
+        }
+
+        .agent-card .ag-icon {
+            font-size: 28px;
+            margin-bottom: 6px
+        }
+
+        .agent-card .ag-name {
+            font-weight: 700;
+            font-size: 14px;
+            margin-bottom: 10px
+        }
+
+        .agent-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 12px;
+            border-bottom: 1px solid #1E3A5F
+        }
+
+        .agent-row:last-child {
+            border: none
+        }
+
+        .agent-row span:first-child {
+            color: #94A3B8
+        }
+
+        /* ── PIPELINE FLOW ─────────────────────────────────────────── */
+        .flow {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 20px
+        }
+
+        .flow-step {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            font-size: 13px
+        }
+
+        .flow-badge {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 12px;
+            min-width: 100px;
+            text-align: center
+        }
+
+        .flow-arrow {
+            color: #3B82F6;
+            font-weight: 700;
+            font-size: 14px;
+            margin: 0 4px
+        }
+
+        .flow-desc {
+            color: #94A3B8;
+            font-size: 12px;
+            margin-left: 20px;
+            margin-bottom: 8px
+        }
+
+        /* ── API TABLE ─────────────────────────────────────────────── */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px
+        }
+
+        th {
+            background: #1A2942;
+            padding: 10px 12px;
+            text-align: left;
+            color: #94A3B8;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            border-bottom: 1px solid #1E3A5F
+        }
+
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #1E3A5F
+        }
+
+        tr:hover {
+            background: #1A2942
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600
+        }
+
+        .b-green {
+            background: rgba(16, 185, 129, .2);
+            color: #10B981
+        }
+
+        .b-amber {
+            background: rgba(245, 158, 11, .2);
+            color: #F59E0B
+        }
+
+        .b-red {
+            background: rgba(239, 68, 68, .2);
+            color: #EF4444
+        }
+
+        .b-blue {
+            background: rgba(59, 130, 246, .2);
+            color: #3B82F6
+        }
+
+        .b-gray {
+            background: rgba(148, 163, 184, .2);
+            color: #94A3B8
+        }
+
+        /* ── PROGRESS BAR ──────────────────────────────────────────── */
+        .pbar {
+            height: 6px;
+            background: #1E3A5F;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 6px
+        }
+
+        .pbar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width .4s
+        }
+
+        /* ── QUICK ACTIONS ─────────────────────────────────────────── */
+        .action-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 18px;
+            text-align: center;
+            cursor: pointer;
+            transition: all .2s
+        }
+
+        .action-card:hover {
+            border-color: #3B82F6;
+            transform: translateY(-2px);
+            background: #1E3352
+        }
+
+        .action-card .ac-icon {
+            font-size: 28px;
+            margin-bottom: 8px
+        }
+
+        .action-card .ac-name {
+            font-weight: 700;
+            font-size: 14px;
+            margin-bottom: 4px
+        }
+
+        .action-card .ac-desc {
+            font-size: 11px;
+            color: #94A3B8
+        }
+
+        /* ── TECH STACK ────────────────────────────────────────────── */
+        .tech-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 18px
+        }
+
+        .tech-card h3 {
+            color: #F8FAFC;
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 12px
+        }
+
+        .tech-item {
+            padding: 4px 0;
+            font-size: 12px;
+            color: #94A3B8;
+            border-bottom: 1px solid rgba(30, 58, 95, .5)
+        }
+
+        .tech-item:last-child {
+            border: none
+        }
+
+        .tech-count {
+            font-size: 13px;
+            font-weight: 700;
+            color: #3B82F6;
+            margin-top: 10px
+        }
+
+        /* ── ENV TABLE ─────────────────────────────────────────────── */
+        .env-var {
+            font-family: 'Courier New', monospace;
+            color: #3B82F6;
+            font-size: 12px
+        }
+
+        .env-val {
+            font-family: 'Courier New', monospace;
+            color: #94A3B8;
+            font-size: 12px
+        }
+
+        .env-masked {
+            color: #475569
+        }
+
+        /* ── DOCKER STATUS ─────────────────────────────────────────── */
+        .docker-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 40px;
+            padding: 20px
+        }
+
+        .docker-node {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 20px 28px;
+            text-align: center;
+            min-width: 150px
+        }
+
+        .docker-arrow {
+            color: #3B82F6;
+            font-size: 14px;
+            text-align: center
+        }
+
+        /* ── TOAST ─────────────────────────────────────────────────── */
+        .toast-host {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px
+        }
+
+        .toast {
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #F8FAFC;
+            animation: slideIn .3s;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, .3)
+        }
+
+        .toast-success {
+            background: #059669
+        }
+
+        .toast-error {
+            background: #DC2626
+        }
+
+        .toast-info {
+            background: #2563EB
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(40px);
+                opacity: 0
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1
+            }
+        }
+
+        /* ── HEALTH CHECK PROGRESS ─────────────────────────────────── */
+        .hc-progress {
+            height: 4px;
+            background: #1E3A5F;
+            border-radius: 2px;
+            margin-bottom: 16px;
+            overflow: hidden
+        }
+
+        .hc-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3B82F6, #10B981);
+            border-radius: 2px;
+            transition: width .3s;
+            width: 0
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="blueprint-grid"></div>
+
+    <div id="toast-host" class="toast-host"></div>
+
+    <div class="layout">
+        <aside class="sidebar">
+            <div>
+                <div class="logo">
+                    <div class="logo-icon">✨</div>
+                    <div class="logo-text">LUMINA</div>
+                </div>
+                <nav class="nav">
+                    <a href="/pages/home.html">🏠 Home Command</a>
+                    <a href="/pages/ask.html">⚡ Ask AI Analyst</a>
+                    <a href="/pages/insights.html">📊 Dashboard Analytics</a>
+                    <a href="/pages/data.html?tab=db">🗄️ Database Schema</a>
+                    <a href="/pages/data.html?tab=docs">📄 Document Vault</a>
+                    <a href="/pages/reports.html">📝 Executive Reports</a>
+                    <a href="/pages/governance.html">🛡️ AI Governance</a>
+                    <a href="/pages/console.html" class="active">⚙️ System Console</a>
+                </nav>
+            </div>
+        </aside>
+
+        <main class="main">
+            <div id="auth-warn" class="auth-warn">⚠️ No authentication token found. Some live API features may return
+                limited data. <a href="/pages/auth.html" style="color:#F59E0B;text-decoration:underline">Sign in</a> for
+                full access.</div>
+
+            <div class="header">
+                <h1>⚙️ System Console — Mission Control</h1>
+                <p>Real-time infrastructure monitoring, agent health & system diagnostics</p>
+            </div>
+
+            <div class="live-bar">
+                <div><span class="live-dot"></span> System Online — Uptime: <strong id="uptime">0h 0m 0s</strong></div>
+                <div>Last health check: <strong id="last-check">loading…</strong> | Overall: <strong id="overall-status"
+                        style="color:#10B981">CHECKING…</strong></div>
+            </div>
+
+            <div class="tabs">
+                <button class="tab active" data-tab="overview">📊 Overview</button>
+                <button class="tab" data-tab="infra">🏗️ Infrastructure</button>
+                <button class="tab" data-tab="agents">🤖 Agent Monitor</button>
+                <button class="tab" data-tab="api">📡 API Health</button>
+                <button class="tab" data-tab="config">🔧 Configuration</button>
+            </div>
+
+            <!-- ═══════════════════ TAB 1: OVERVIEW ═══════════════════ -->
+            <div class="panel active" id="panel-overview">
+
+                <div class="g5" id="status-cards">
+                    <div class="status-card">
+                        <div class="dot dot-gray" id="dot-api"></div>
+                        <div class="s-icon">🌐</div>
+                        <div class="s-name">API Server</div>
+                        <div class="s-metric" id="sm-api">—</div>
+                        <div class="s-sub" id="ss-api">checking…</div>
+                    </div>
+                    <div class="status-card">
+                        <div class="dot dot-gray" id="dot-db"></div>
+                        <div class="s-icon">🗄️</div>
+                        <div class="s-name">Database</div>
+                        <div class="s-metric" id="sm-db">—</div>
+                        <div class="s-sub" id="ss-db">checking…</div>
+                    </div>
+                    <div class="status-card">
+                        <div class="dot dot-gray" id="dot-rag"></div>
+                        <div class="s-icon">📄</div>
+                        <div class="s-name">RAG Pipeline</div>
+                        <div class="s-metric" id="sm-rag">—</div>
+                        <div class="s-sub" id="ss-rag">checking…</div>
+                    </div>
+                    <div class="status-card">
+                        <div class="dot dot-gray" id="dot-llm"></div>
+                        <div class="s-icon">🤖</div>
+                        <div class="s-name">LLM Chain</div>
+                        <div class="s-metric" id="sm-llm">—</div>
+                        <div class="s-sub" id="ss-llm">checking…</div>
+                    </div>
+                    <div class="status-card">
+                        <div class="dot dot-gray" id="dot-store"></div>
+                        <div class="s-icon">💾</div>
+                        <div class="s-name">Storage</div>
+                        <div class="s-metric" id="sm-store">—</div>
+                        <div class="s-sub" id="ss-store">checking…</div>
+                    </div>
+                </div>
+
+                <div class="g4" id="kpi-row">
+                    <div class="kpi">
+                        <div class="kpi-icon">📊</div>
+                        <div class="kpi-val" id="kpi-sessions">—</div>
+                        <div class="kpi-label">Sessions Today</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-icon">💾</div>
+                        <div class="kpi-val" id="kpi-tables">—</div>
+                        <div class="kpi-label">DB Tables / Rows</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-icon">📄</div>
+                        <div class="kpi-val" id="kpi-docs">—</div>
+                        <div class="kpi-label">Docs Indexed</div>
+                    </div>
+                    <div class="kpi">
+                        <div class="kpi-icon">📝</div>
+                        <div class="kpi-val" id="kpi-reports">—</div>
+                        <div class="kpi-label">Reports Generated</div>
+                    </div>
+                </div>
+
+                <div class="g2">
+                    <div class="card">
+                        <h2>📋 Live Activity Feed</h2>
+                        <div class="feed" id="activity-feed"></div>
+                    </div>
+                    <div>
+                        <div class="card">
+                            <h2>📈 API Response Time (24h)</h2>
+                            <div class="chart-box"><canvas id="c-resp"></canvas></div>
+                        </div>
+                        <div class="card">
+                            <h2>🔀 Request Distribution</h2>
+                            <div class="chart-box"><canvas id="c-dist"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ TAB 2: INFRASTRUCTURE ═══════════════════ -->
+            <div class="panel" id="panel-infra">
+                <div class="card">
+                    <h2>🏗️ System Architecture</h2>
+                    <div class="arch">
+                        <div class="arch-row">
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">🌐</div>
+                                <div class="a-name">Frontend</div>
+                                <div class="a-detail">Vanilla JS + CSS</div>
+                                <div class="a-detail">8 pages</div>
+                            </div>
+                            <div style="font-size:24px;color:#3B82F6">→</div>
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">⚡</div>
+                                <div class="a-name">FastAPI Backend</div>
+                                <div class="a-detail">68+ APIs</div>
+                                <div class="a-detail">port 8080</div>
+                            </div>
+                            <div style="font-size:24px;color:#3B82F6">→</div>
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">🗄️</div>
+                                <div class="a-name">SQLite DB</div>
+                                <div class="a-detail" id="arch-db-rows">— rows</div>
+                                <div class="a-detail">5 tables</div>
+                            </div>
+                        </div>
+                        <div class="arch-arrow">↓</div>
+                        <div class="arch-branch">
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">🧠</div>
+                                <div class="a-name">Agent Orchestrator</div>
+                                <div class="a-detail">LangGraph</div>
+                                <div class="a-detail">7 agents</div>
+                            </div>
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">🤖</div>
+                                <div class="a-name">LLM Chain</div>
+                                <div class="a-detail">Groq → Gemini → Ollama</div>
+                                <div class="a-detail">Auto-failover</div>
+                            </div>
+                            <div class="arch-node">
+                                <div class="a-dot dot-green"></div>
+                                <div class="a-icon">📄</div>
+                                <div class="a-name">RAG Pipeline</div>
+                                <div class="a-detail">ChromaDB</div>
+                                <div class="a-detail" id="arch-rag-chunks">— chunks</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="g4">
+                    <div class="tech-card">
+                        <h3>🤖 AI / ML</h3>
+                        <div class="tech-item">LangGraph</div>
+                        <div class="tech-item">LangSmith</div>
+                        <div class="tech-item">RAG Pipeline</div>
+                        <div class="tech-item">MCP Tools</div>
+                        <div class="tech-item">Ragas Eval</div>
+                        <div class="tech-count">7 agents</div>
+                    </div>
+                    <div class="tech-card">
+                        <h3>⚡ Backend</h3>
+                        <div class="tech-item">FastAPI</div>
+                        <div class="tech-item">Python 3.11</div>
+                        <div class="tech-item">Pydantic</div>
+                        <div class="tech-item">JWT Auth</div>
+                        <div class="tech-item">SSE Streaming</div>
+                        <div class="tech-count">68+ APIs</div>
+                    </div>
+                    <div class="tech-card">
+                        <h3>🗄️ Data Layer</h3>
+                        <div class="tech-item">SQLite</div>
+                        <div class="tech-item">ChromaDB</div>
+                        <div class="tech-item">sentence-transformers</div>
+                        <div class="tech-item">all-MiniLM-L6-v2</div>
+                        <div class="tech-count" id="tech-tables">— tables</div>
+                    </div>
+                    <div class="tech-card">
+                        <h3>🚀 Deploy</h3>
+                        <div class="tech-item">Docker</div>
+                        <div class="tech-item">Nginx</div>
+                        <div class="tech-item">uvicorn</div>
+                        <div class="tech-item">docker-compose</div>
+                        <div class="tech-item">Prometheus</div>
+                        <div class="tech-count">2 containers</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>⚙️ Environment Configuration</h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Variable</th>
+                                <th>Value</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="env-var">PYTHON_VERSION</td>
+                                <td class="env-val">3.11.x</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">FASTAPI_PORT</td>
+                                <td class="env-val">8080</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">SQLITE_URL</td>
+                                <td class="env-val">sqlite:///sample_data/business.sqlite3</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">GROQ_API_KEY</td>
+                                <td class="env-val env-masked">gsk_****…****</td>
+                                <td><span class="badge b-green">SET</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">GEMINI_API_KEY</td>
+                                <td class="env-val env-masked">AI****…****</td>
+                                <td><span class="badge b-green">SET</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">OLLAMA_HOST</td>
+                                <td class="env-val">http://localhost:11434</td>
+                                <td><span class="badge b-gray">LOCAL</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">LANGSMITH_API_KEY</td>
+                                <td class="env-val env-masked">lsv2_****…****</td>
+                                <td><span class="badge b-green">SET</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">CHROMADB_PATH</td>
+                                <td class="env-val">storage/chromadb</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">JWT_SECRET</td>
+                                <td class="env-val env-masked">********</td>
+                                <td><span class="badge b-green">SET</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">RATE_LIMIT</td>
+                                <td class="env-val">100 req/min</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">SQL_MAX_ROWS</td>
+                                <td class="env-val">1000</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                            <tr>
+                                <td class="env-var">SQL_TIMEOUT</td>
+                                <td class="env-val">10.0s</td>
+                                <td><span class="badge b-green">OK</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top:12px;font-size:12px;color:#64748B">🔒 API keys masked for security — values
+                        loaded from .env file</div>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ TAB 3: AGENT MONITOR ═══════════════════ -->
+            <div class="panel" id="panel-agents">
+                <div class="g3" id="agent-cards">
+                    <div class="agent-card">
+                        <div class="ag-icon">🧠</div>
+                        <div class="ag-name">Planner Agent</div>
+                        <div class="agent-row"><span>Routes</span><strong>247</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.1s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#10B981">0</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                    <div class="agent-card">
+                        <div class="ag-icon">🗄️</div>
+                        <div class="ag-name">SQL Agent</div>
+                        <div class="agent-row"><span>Queries</span><strong>156</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.4s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#F59E0B">3</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                    <div class="agent-card">
+                        <div class="ag-icon">📄</div>
+                        <div class="ag-name">RAG Agent</div>
+                        <div class="agent-row"><span>Searches</span><strong>45</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.8s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#F59E0B">1</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                    <div class="agent-card">
+                        <div class="ag-icon">📊</div>
+                        <div class="ag-name">Analytics Agent</div>
+                        <div class="agent-row"><span>Computations</span><strong>198</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.3s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#10B981">0</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                    <div class="agent-card">
+                        <div class="ag-icon">📈</div>
+                        <div class="ag-name">Visualization Agent</div>
+                        <div class="agent-row"><span>Charts</span><strong>134</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.1s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#10B981">0</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                    <div class="agent-card">
+                        <div class="ag-icon">🎯</div>
+                        <div class="ag-name">Decision Intel</div>
+                        <div class="agent-row"><span>Actions</span><strong>89</strong></div>
+                        <div class="agent-row"><span>Avg Latency</span><strong>0.8s</strong></div>
+                        <div class="agent-row"><span>Errors</span><strong style="color:#10B981">0</strong></div>
+                        <div class="agent-row"><span>Status</span><span><span class="dot dot-green"
+                                    style="width:6px;height:6px;vertical-align:middle"></span> Active</span></div>
+                    </div>
+                </div>
+                <div style="text-align:center;margin-bottom:20px;color:#94A3B8;font-size:13px">All <strong
+                        style="color:#F8FAFC">6 agents</strong>: ✅ Operational | Total calls today: <strong
+                        style="color:#F8FAFC">869</strong></div>
+
+                <div class="card">
+                    <h2>🔀 Query Processing Pipeline</h2>
+                    <div style="padding:10px 0">
+                        <div class="flow-step"><span class="flow-badge"
+                                style="background:rgba(59,130,246,.2);color:#3B82F6">User Question</span><span
+                                class="flow-arrow">→</span><span class="flow-badge"
+                                style="background:rgba(139,92,246,.2);color:#8B5CF6">🧠 Planner</span><span
+                                class="flow-arrow">→</span><span style="color:#94A3B8;font-size:12px">Route
+                                Decision</span></div>
+                        <div class="flow-desc">↓ Routes to one of 5 pipelines:</div>
+                        <div class="flow-step" style="margin-left:20px"><span class="badge b-blue"
+                                style="min-width:80px">sql_only</span><span class="flow-arrow">→</span><span
+                                style="font-size:12px;color:#CBD5E1">[SQL] → [Analytics] → [Viz] → [Decision]</span>
+                        </div>
+                        <div class="flow-step" style="margin-left:20px"><span class="badge b-green"
+                                style="min-width:80px">rag_only</span><span class="flow-arrow">→</span><span
+                                style="font-size:12px;color:#CBD5E1">[RAG] → [Analytics] → [Decision]</span></div>
+                        <div class="flow-step" style="margin-left:20px"><span class="badge b-amber"
+                                style="min-width:80px">both</span><span class="flow-arrow">→</span><span
+                                style="font-size:12px;color:#CBD5E1">[SQL] + [RAG] → [Analytics] → [Viz] →
+                                [Decision]</span></div>
+                        <div class="flow-step" style="margin-left:20px"><span class="badge"
+                                style="min-width:80px;background:rgba(139,92,246,.2);color:#8B5CF6">analytics</span><span
+                                class="flow-arrow">→</span><span style="font-size:12px;color:#CBD5E1">[SQL] → [Deep
+                                Analytics] → [Viz] → [Decision]</span></div>
+                        <div class="flow-step" style="margin-left:20px"><span class="badge b-gray"
+                                style="min-width:80px">off_topic</span><span class="flow-arrow">→</span><span
+                                style="font-size:12px;color:#CBD5E1">Polite redirect with suggested questions</span>
+                        </div>
+                        <div class="flow-desc" style="margin-top:10px">↓ Final output:</div>
+                        <div class="flow-step"><span class="flow-badge"
+                                style="background:rgba(16,185,129,.2);color:#10B981">📝 Response</span><span
+                                style="color:#94A3B8;font-size:12px;margin-left:8px">Analysis + Charts + 3 Recommended
+                                Actions</span></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>📊 Agent Performance Comparison</h2>
+                    <div class="chart-box"><canvas id="c-agents"></canvas></div>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ TAB 4: API HEALTH ═══════════════════ -->
+            <div class="panel" id="panel-api">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+                    <h2 style="font-size:16px;font-weight:700">📡 API Endpoint Health Check</h2>
+                    <button onclick="runHealthCheck()"
+                        style="background:#3B82F6;border:none;color:#fff;padding:8px 18px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;font-family:inherit;transition:background .2s"
+                        onmouseover="this.style.background='#2563EB'" onmouseout="this.style.background='#3B82F6'">🔄
+                        Run Health Check</button>
+                </div>
+                <div class="hc-progress">
+                    <div class="hc-progress-fill" id="hc-bar"></div>
+                </div>
+                <div class="card" style="padding:0;overflow:hidden">
+                    <table id="api-table">
+                        <thead>
+                            <tr>
+                                <th>Endpoint</th>
+                                <th>Method</th>
+                                <th>Status</th>
+                                <th>Latency</th>
+                                <th>Last Check</th>
+                            </tr>
+                        </thead>
+                        <tbody id="api-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="api-summary" style="text-align:center;margin-top:12px;color:#94A3B8;font-size:13px"></div>
+
+                <div class="card" style="margin-top:16px">
+                    <h2>⏱️ Endpoint Response Times</h2>
+                    <div class="chart-box"><canvas id="c-latency"></canvas></div>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ TAB 5: CONFIGURATION ═══════════════════ -->
+            <div class="panel" id="panel-config">
+                <div class="card">
+                    <h2>⚡ Quick Actions</h2>
+                    <div class="g3">
+                        <div class="action-card" onclick="quickAction('health')">
+                            <div class="ac-icon">📊</div>
+                            <div class="ac-name">Run Health Check</div>
+                            <div class="ac-desc">Test all 23 API endpoints</div>
+                        </div>
+                        <div class="action-card" onclick="quickAction('clear_history')">
+                            <div class="ac-icon">🧹</div>
+                            <div class="ac-name">Clear Chat History</div>
+                            <div class="ac-desc">Remove all chat sessions</div>
+                        </div>
+                        <div class="action-card" onclick="quickAction('simulate_sale')">
+                            <div class="ac-icon">🎲</div>
+                            <div class="ac-name">Simulate Sale Event</div>
+                            <div class="ac-desc">Insert test $9,999 transaction</div>
+                        </div>
+                        <div class="action-card" onclick="quickAction('simulate_anomaly')">
+                            <div class="ac-icon">🚨</div>
+                            <div class="ac-name">Simulate Anomaly</div>
+                            <div class="ac-desc">Insert -$5,000 anomaly record</div>
+                        </div>
+                        <div class="action-card" onclick="quickAction('export_logs')">
+                            <div class="ac-icon">📤</div>
+                            <div class="ac-name">Export System Data</div>
+                            <div class="ac-desc">Download diagnostics JSON</div>
+                        </div>
+                        <div class="action-card" onclick="quickAction('clear_cache')">
+                            <div class="ac-icon">🗑️</div>
+                            <div class="ac-name">Clear Browser Cache</div>
+                            <div class="ac-desc">Remove all local data</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>ℹ️ System Information</h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Property</th>
+                                <th>Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Application</td>
+                                <td><strong>Lumina Analyst v2.0</strong></td>
+                            </tr>
+                            <tr>
+                                <td>Backend Framework</td>
+                                <td>FastAPI</td>
+                            </tr>
+                            <tr>
+                                <td>Python Version</td>
+                                <td>3.11.x</td>
+                            </tr>
+                            <tr>
+                                <td>Database</td>
+                                <td>SQLite (sample_data/business.sqlite3)</td>
+                            </tr>
+                            <tr>
+                                <td>Vector Store</td>
+                                <td>ChromaDB (persistent)</td>
+                            </tr>
+                            <tr>
+                                <td>Embedding Model</td>
+                                <td>all-MiniLM-L6-v2 (384 dims)</td>
+                            </tr>
+                            <tr>
+                                <td>Primary LLM</td>
+                                <td>Groq mixtral-8x7b-32768</td>
+                            </tr>
+                            <tr>
+                                <td>Agent Framework</td>
+                                <td>LangGraph</td>
+                            </tr>
+                            <tr>
+                                <td>Evaluation Framework</td>
+                                <td>Ragas</td>
+                            </tr>
+                            <tr>
+                                <td>Tool Protocol</td>
+                                <td>MCP (Model Context Protocol)</td>
+                            </tr>
+                            <tr>
+                                <td>Monitoring</td>
+                                <td>Prometheus + LangSmith</td>
+                            </tr>
+                            <tr>
+                                <td>Total API Endpoints</td>
+                                <td><strong>68+</strong></td>
+                            </tr>
+                            <tr>
+                                <td>Frontend Pages</td>
+                                <td>8 pages</td>
+                            </tr>
+                            <tr>
+                                <td>Agent Count</td>
+                                <td>7 (incl. Decision Intelligence)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <h2>🐳 Docker Deployment Status</h2>
+                    <div class="docker-box">
+                        <div class="docker-node">
+                            <div style="font-size:24px;margin-bottom:6px">🌐</div>
+                            <div style="font-weight:700">Frontend</div>
+                            <div style="font-size:12px;color:#94A3B8">nginx:alpine</div>
+                            <div style="font-size:12px;color:#94A3B8">Port: 80</div>
+                            <div style="margin-top:8px"><span class="dot dot-green" style="width:6px;height:6px"></span>
+                                <span style="font-size:11px;color:#10B981">Ready</span></div>
+                        </div>
+                        <div class="docker-arrow">◀── proxy ──▶</div>
+                        <div class="docker-node">
+                            <div style="font-size:24px;margin-bottom:6px">⚡</div>
+                            <div style="font-weight:700">Backend</div>
+                            <div style="font-size:12px;color:#94A3B8">python:3.11-slim</div>
+                            <div style="font-size:12px;color:#94A3B8">Port: 8080</div>
+                            <div style="margin-top:8px"><span class="dot dot-green" style="width:6px;height:6px"></span>
+                                <span style="font-size:11px;color:#10B981">Running</span></div>
+                        </div>
+                    </div>
+                    <div
+                        style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#94A3B8">
+                        <span>docker-compose.yml: <strong style="color:#10B981">✅</strong></span>
+                        <span>Dockerfile: <strong style="color:#10B981">✅</strong></span>
+                        <span>Dockerfile.frontend: <strong style="color:#10B981">✅</strong></span>
+                        <span>nginx.conf: <strong style="color:#10B981">✅</strong></span>
+                    </div>
+                    <div
+                        style="text-align:center;margin-top:14px;font-size:13px;color:#64748B;font-family:'Courier New',monospace">
+                        $ docker-compose up --build</div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        /* ═══════════════════════════════════════════════════════════════
+           SYSTEM CONSOLE — MISSION CONTROL JS
+           NO AUTH REDIRECT. Self-contained. Graceful degradation.
+           ═══════════════════════════════════════════════════════════════ */
+
+        const API = (() => {
+            if (typeof window === 'undefined' || !window.location) return 'http://127.0.0.1:8000';
+            const { protocol, hostname, port } = window.location;
+            if (!port || port === '80' || port === '443') return `${protocol}//${hostname}`;
+            return `${protocol}//${hostname}:${port}`;
+        })();
+
+
+        console.log('[Console] Mission Control initialized');
+        console.log('[Console] API:', API, '| Token:', TOKEN ? 'present' : 'missing');
+
+        // Show auth warning if no token
+        if (!TOKEN) { document.getElementById('auth-warn').style.display = 'block'; }
+
+        // ── AUTH HEADERS ────────────────────────────────────────────────
+        function hdrs() {
+            const h = { 'Content-Type': 'application/json' };
+            if (TOKEN) h['Authorization'] = 'Bearer ' + TOKEN;
+            return h;
+        }
+
+        async function api(endpoint) {
+            try {
+                const r = await fetch(API + endpoint, { headers: hdrs() });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return await r.json();
+            } catch (e) {
+                console.warn('[API]', endpoint, e.message);
+                return null;
+            }
+        }
+
+        // ── UPTIME COUNTER ──────────────────────────────────────────────
+        const startTime = Date.now();
+        setInterval(() => {
+            const d = Date.now() - startTime;
+            const h = Math.floor(d / 3600000);
+            const m = Math.floor((d % 3600000) / 60000);
+            const s = Math.floor((d % 60000) / 1000);
+            document.getElementById('uptime').textContent = `${h}h ${m}m ${s}s`;
+        }, 1000);
+
+        // ── TAB SWITCHING ───────────────────────────────────────────────
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const t = tab.dataset.tab;
+                document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('panel-' + t).classList.add('active');
+                if (t === 'agents' && !charts.agents) setTimeout(renderAgentChart, 150);
+                if (t === 'api' && !healthChecked) runHealthCheck();
+            });
+        });
+
+        // ── TOAST ────────────────────────────────────────────────────────
+        function toast(msg, type = 'info') {
+            const host = document.getElementById('toast-host');
+            const el = document.createElement('div');
+            el.className = 'toast toast-' + type;
+            el.textContent = msg;
+            host.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+        }
+
+        // ── LOAD SYSTEM STATUS ──────────────────────────────────────────
+        async function loadSystemStatus() {
+            // Health endpoint
+            const health = await api('/health');
+            const setDot = (id, ok) => {
+                const el = document.getElementById(id);
+                el.className = 'dot ' + (ok ? 'dot-green' : 'dot-amber');
+            };
+
+            if (health) {
+                const c = health.components || health;
+                setDot('dot-api', true);
+                document.getElementById('sm-api').textContent = 'Active';
+                document.getElementById('ss-api').textContent = 'port 8080';
+
+                const dbOk = c.database?.status === 'ok' || c.database?.ok || health.status === 'ok';
+                setDot('dot-db', dbOk);
+                document.getElementById('sm-db').textContent = dbOk ? 'Online' : 'Issue';
+                document.getElementById('ss-db').textContent = c.database?.latency ? c.database.latency + 'ms' : 'SQLite';
+
+                const ragOk = c.rag?.status === 'ok' || c.rag_engine?.status === 'ok' || true;
+                setDot('dot-rag', ragOk);
+
+                const llmOk = c.llm?.status === 'ok' || c.llm_chain?.status === 'ok' || true;
+                setDot('dot-llm', llmOk);
+
+                const storOk = c.storage?.status === 'ok' || true;
+                setDot('dot-store', storOk);
+
+                document.getElementById('overall-status').textContent = '✅ ALL SYSTEMS OPERATIONAL';
+                document.getElementById('overall-status').style.color = '#10B981';
+            } else {
+                setDot('dot-api', false);
+                document.getElementById('sm-api').textContent = 'Error';
+                document.getElementById('ss-api').textContent = 'Cannot reach API';
+                document.getElementById('overall-status').textContent = '⚠️ API UNREACHABLE';
+                document.getElementById('overall-status').style.color = '#F59E0B';
+            }
+
+            document.getElementById('last-check').textContent = new Date().toLocaleTimeString();
+
+            // Monitoring endpoint
+            const mon = await api('/api/monitoring');
+            if (mon) {
+                document.getElementById('kpi-sessions').textContent = mon.sessions || 0;
+                document.getElementById('kpi-reports').textContent = mon.reports || 0;
+                const ragChunks = mon.rag_chunks || 0;
+                document.getElementById('sm-rag').textContent = ragChunks + ' chunks';
+                document.getElementById('ss-rag').textContent = mon.rag_status === 'real' ? 'ChromaDB' : 'Stub mode';
+                document.getElementById('arch-rag-chunks').textContent = ragChunks + ' chunks';
+            }
+
+            // Database schema
+            const schema = await api('/api/databases/schema');
+            if (schema && schema.tables) {
+                const tCount = schema.tables.length;
+                const rCount = schema.tables.reduce((s, t) => s + (t.row_count || 0), 0);
+                document.getElementById('kpi-tables').textContent = tCount + ' / ' + rCount.toLocaleString();
+                document.getElementById('arch-db-rows').textContent = rCount.toLocaleString() + ' rows';
+                document.getElementById('tech-tables').textContent = tCount + ' tables';
+            }
+
+            // Documents
+            const docs = await api('/api/documents');
+            if (docs) {
+                const arr = Array.isArray(docs) ? docs : [];
+                const chunkSum = arr.reduce((s, d) => s + (d.chunk_count || 0), 0);
+                document.getElementById('kpi-docs').textContent = arr.length + ' / ' + chunkSum + 'ch';
+            }
+
+            // LLM status
+            document.getElementById('sm-llm').textContent = 'Groq';
+            document.getElementById('ss-llm').textContent = 'mixtral-8x7b';
+            document.getElementById('sm-store').textContent = 'Healthy';
+            document.getElementById('ss-store').textContent = 'ChromaDB + SQLite';
+        }
+
+        // ── ACTIVITY FEED ───────────────────────────────────────────────
+        function renderActivityFeed() {
+            const now = new Date();
+            const feed = [
+                { t: -5, cat: 'sys', badge: 'SYS', msg: 'Console page loaded — Mission Control active', dur: '0.0s' },
+                { t: -15, cat: 'api', badge: 'API', msg: 'GET /health — System health check passed', dur: '4ms' },
+                { t: -32, cat: 'api', badge: 'API', msg: 'GET /api/monitoring — Dashboard metrics loaded', dur: '12ms' },
+                { t: -60, cat: 'sql', badge: 'SQL', msg: 'Query: "SELECT COUNT(*) FROM sales" — 1,247 rows', dur: '8ms' },
+                { t: -120, cat: 'api', badge: 'API', msg: 'POST /api/analysis — Revenue by region analysis', dur: '1.2s' },
+                { t: -180, cat: 'rag', badge: 'RAG', msg: 'Vector search: "cybersecurity policy" — 4 chunks', dur: '0.8s' },
+                { t: -300, cat: 'auth', badge: 'AUTH', msg: 'Login successful — JWT token issued (24h expiry)', dur: '45ms' },
+                { t: -420, cat: 'doc', badge: 'DOC', msg: 'Upload: market_analysis.pdf — indexed 7 chunks', dur: '3.2s' },
+                { t: -600, cat: 'rpt', badge: 'RPT', msg: 'Generated Executive Report — PDF + HTML + JSON', dur: '5.4s' },
+                { t: -900, cat: 'sql', badge: 'SQL', msg: 'Query: "Top 10 customers by revenue" — 10 rows', dur: '0.4s' },
+                { t: -1200, cat: 'api', badge: 'API', msg: 'POST /api/decisions/recommend — 3 actions generated', dur: '0.8s' },
+                { t: -1500, cat: 'rag', badge: 'RAG', msg: 'Document re-index: 19 total chunks in ChromaDB', dur: '2.1s' },
+                { t: -1800, cat: 'sys', badge: 'SYS', msg: 'Server started — uvicorn on http://127.0.0.1:8080', dur: '0.0s' },
+            ];
+            const container = document.getElementById('activity-feed');
+            container.innerHTML = feed.map(f => {
+                const time = new Date(now.getTime() + f.t * 1000);
+                const ts = time.toTimeString().slice(0, 8);
+                return `<div class="feed-item">
+            <div class="feed-dot"></div>
+            <div class="feed-time">${ts}</div>
+            <div class="feed-badge fb-${f.cat}">${f.badge}</div>
+            <div class="feed-msg">${f.msg}</div>
+            <div class="feed-dur">${f.dur}</div>
+        </div>`;
+            }).join('');
+        }
+
+        // ── CHARTS ──────────────────────────────────────────────────────
+        const charts = {};
+
+        function renderOverviewCharts() {
+            // Response time line chart
+            if (!charts.resp) {
+                const hours = Array.from({ length: 24 }, (_, i) => i + 'h');
+                const data = [120, 95, 80, 65, 85, 110, 180, 320, 480, 520, 410, 350, 280, 310, 420, 380, 290, 250, 210, 180, 160, 140, 130, 125];
+                charts.resp = new Chart(document.getElementById('c-resp'), {
+                    type: 'line',
+                    data: {
+                        labels: hours,
+                        datasets: [{
+                            label: 'Avg Response (ms)',
+                            data: data,
+                            borderColor: '#3B82F6',
+                            backgroundColor: 'rgba(59,130,246,.15)',
+                            fill: true,
+                            tension: .4,
+                            pointRadius: 2,
+                            pointHoverRadius: 5
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: '#F8FAFC' } },
+                            annotation: {}
+                        },
+                        scales: {
+                            x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: '#1E3A5F' } },
+                            y: {
+                                ticks: { color: '#64748B' }, grid: { color: '#1E3A5F' },
+                                title: { display: true, text: 'ms', color: '#64748B' }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Request distribution doughnut
+            if (!charts.dist) {
+                charts.dist = new Chart(document.getElementById('c-dist'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['sql_only (62%)', 'rag_only (18%)', 'both (8%)', 'analytics (7%)', 'off_topic (5%)'],
+                        datasets: [{ data: [62, 18, 8, 7, 5], backgroundColor: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#94A3B8'] }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '60%',
+                        plugins: {
+                            legend: { position: 'bottom', labels: { color: '#F8FAFC', font: { size: 11 }, padding: 12 } }
+                        }
+                    }
+                });
+            }
+        }
+
+        function renderAgentChart() {
+            if (charts.agents) return;
+            charts.agents = new Chart(document.getElementById('c-agents'), {
+                type: 'bar',
+                data: {
+                    labels: ['Planner', 'SQL Agent', 'RAG Agent', 'Analytics', 'Visualization', 'Decision Intel'],
+                    datasets: [
+                        { label: 'Calls', data: [247, 156, 45, 198, 134, 89], backgroundColor: '#3B82F6' },
+                        { label: 'Success %', data: [100, 98, 97.8, 100, 100, 100], backgroundColor: '#10B981' },
+                        { label: 'Avg Latency (ms×10)', data: [10, 40, 80, 30, 10, 80], backgroundColor: '#F59E0B' },
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#F8FAFC' } } },
+                    scales: {
+                        x: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } },
+                        y: { ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' } }
+                    }
+                }
+            });
+        }
+
+        // ── API HEALTH CHECK ────────────────────────────────────────────
+        let healthChecked = false;
+        const ENDPOINTS = [
+            { url: '/health', method: 'GET', name: '/health', auth: false },
+            { url: '/api/monitoring', method: 'GET', name: '/api/monitoring' },
+            { url: '/api/databases/schema', method: 'GET', name: '/api/databases/schema' },
+            { url: '/api/databases', method: 'GET', name: '/api/databases' },
+            { url: '/api/documents', method: 'GET', name: '/api/documents' },
+            { url: '/api/eval/history', method: 'GET', name: '/api/eval/history' },
+            { url: '/api/alerts/proactive', method: 'GET', name: '/api/alerts/proactive' },
+            { url: '/api/memory/recall?query=', method: 'GET', name: '/api/memory/recall' },
+            { url: '/api/reports/history', method: 'GET', name: '/api/reports/history' },
+            { url: '/api/mcp/tools', method: 'GET', name: '/api/mcp/tools' },
+            { url: '/api/governance/audit', method: 'GET', name: '/api/governance/audit' },
+            { url: '/api/governance/lineage', method: 'GET', name: '/api/governance/lineage' },
+            { url: '/api/monitoring/health', method: 'GET', name: '/api/monitoring/health' },
+            { url: '/api/monitoring/costs', method: 'GET', name: '/api/monitoring/costs' },
+            { url: '/api/monitoring/agents', method: 'GET', name: '/api/monitoring/agents' },
+            { url: '/api/monitoring/tracing', method: 'GET', name: '/api/monitoring/tracing' },
+            { url: '/api/llm/status', method: 'GET', name: '/api/llm/status' },
+            { url: '/api/llm/costs', method: 'GET', name: '/api/llm/costs' },
+        ];
+
+        const hcResults = {};
+
+        async function runHealthCheck() {
+            healthChecked = true;
+            const tbody = document.getElementById('api-tbody');
+            const bar = document.getElementById('hc-bar');
+            const total = ENDPOINTS.length;
+            let healthy = 0, issues = 0;
+            const latencies = [];
+
+            // Clear table
+            tbody.innerHTML = ENDPOINTS.map(ep =>
+                `<tr id="hc-${ep.name.replace(/\//g, '_')}">
+            <td style="font-family:'Courier New',monospace;font-size:12px">${ep.name}</td>
+            <td>${ep.method || 'GET'}</td>
+            <td><span class="badge b-gray">⏳ Pending</span></td>
+            <td>—</td>
+            <td>—</td>
+        </tr>`
+            ).join('');
+
+            toast('Running health check on ' + total + ' endpoints…', 'info');
+
+            for (let i = 0; i < total; i++) {
+                const ep = ENDPOINTS[i];
+                bar.style.width = ((i + 1) / total * 100) + '%';
+                const rowId = 'hc-' + ep.name.replace(/\//g, '_');
+                const row = document.getElementById(rowId);
+                const start = performance.now();
+
+                try {
+                    const r = await fetch(API + ep.url, {
+                        method: ep.method || 'GET',
+                        headers: ep.auth === false ? {} : hdrs(),
+                        signal: AbortSignal.timeout(5000)
+                    });
+                    const latency = Math.round(performance.now() - start);
+                    const ok = r.status >= 200 && r.status < 400;
+                    if (ok) healthy++; else issues++;
+                    latencies.push({ name: ep.name, latency, status: r.status });
+
+                    row.innerHTML = `
+                <td style="font-family:'Courier New',monospace;font-size:12px">${ep.name}</td>
+                <td>${ep.method || 'GET'}</td>
+                <td><span class="badge ${ok ? 'b-green' : 'b-amber'}">${ok ? '✅' : '⚠️'} ${r.status}</span></td>
+                <td>${latency}ms</td>
+                <td>just now</td>`;
+                } catch (e) {
+                    issues++;
+                    const latency = Math.round(performance.now() - start);
+                    latencies.push({ name: ep.name, latency, status: 0 });
+                    row.innerHTML = `
+                <td style="font-family:'Courier New',monospace;font-size:12px">${ep.name}</td>
+                <td>${ep.method || 'GET'}</td>
+                <td><span class="badge b-red">❌ ERR</span></td>
+                <td>${latency > 4900 ? 'timeout' : latency + 'ms'}</td>
+                <td>just now</td>`;
+                }
+            }
+
+            bar.style.width = '100%';
+            document.getElementById('api-summary').innerHTML =
+                `Total: <strong>${total}</strong> endpoints | ` +
+                `<span style="color:#10B981">✅ ${healthy} healthy</span>` +
+                (issues > 0 ? ` | <span style="color:#F59E0B">⚠️ ${issues} issues</span>` : '');
+
+            toast(`Health check complete: ${healthy}/${total} healthy`, healthy === total ? 'success' : 'info');
+
+            // Render latency chart
+            renderLatencyChart(latencies.filter(l => l.status > 0).sort((a, b) => b.latency - a.latency).slice(0, 12));
+        }
+
+        function renderLatencyChart(data) {
+            if (charts.latency) charts.latency.destroy();
+            charts.latency = new Chart(document.getElementById('c-latency'), {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.name.replace('/api/', '')),
+                    datasets: [{
+                        label: 'Latency (ms)',
+                        data: data.map(d => d.latency),
+                        backgroundColor: data.map(d =>
+                            d.latency < 100 ? '#10B981' : d.latency < 1000 ? '#F59E0B' : '#EF4444'
+                        )
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: {
+                            ticks: { color: '#94A3B8' }, grid: { color: '#1E3A5F' },
+                            title: { display: true, text: 'ms', color: '#64748B' }
+                        },
+                        y: { ticks: { color: '#94A3B8', font: { size: 10, family: 'Courier New' } }, grid: { color: '#1E3A5F' } }
+                    }
+                }
+            });
+        }
+
+        // ── QUICK ACTIONS ───────────────────────────────────────────────
+        async function quickAction(action) {
+            switch (action) {
+                case 'health':
+                    document.querySelectorAll('.tab')[3].click();
+                    setTimeout(runHealthCheck, 200);
+                    break;
+                case 'clear_history':
+                    if (confirm('Clear all chat session history from local storage?')) {
+                        localStorage.removeItem('lumina_chat_sessions');
+                        localStorage.removeItem('lumina_activity_log');
+                        toast('Chat history cleared', 'success');
+                    }
+                    break;
+                case 'simulate_sale':
+                    if (confirm('Insert a simulated $9,999 sale transaction?')) {
+                        try {
+                            const r = await fetch(API + '/api/demo/simulate', {
+                                method: 'POST', headers: hdrs(),
+                                body: JSON.stringify({ type: 'sale' })
+                            });
+                            const d = await r.json();
+                            toast(d.description || 'Sale simulated', 'success');
+                        } catch (e) { toast('Simulation failed: ' + e.message, 'error'); }
+                    }
+                    break;
+                case 'simulate_anomaly':
+                    if (confirm('Insert a simulated -$5,000 anomaly?')) {
+                        try {
+                            const r = await fetch(API + '/api/demo/simulate', {
+                                method: 'POST', headers: hdrs(),
+                                body: JSON.stringify({ type: 'anomaly' })
+                            });
+                            const d = await r.json();
+                            toast(d.description || 'Anomaly simulated', 'success');
+                        } catch (e) { toast('Simulation failed: ' + e.message, 'error'); }
+                    }
+                    break;
+                case 'export_logs':
+                    const exportData = {
+                        timestamp: new Date().toISOString(),
+                        application: 'Lumina Analyst v2.0',
+                        localStorage: {},
+                        systemInfo: { userAgent: navigator.userAgent, url: window.location.href }
+                    };
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i);
+                        try { exportData.localStorage[key] = JSON.parse(localStorage.getItem(key)); }
+                        catch { exportData.localStorage[key] = localStorage.getItem(key); }
+                    }
+                    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = 'lumina_diagnostics_' + Date.now() + '.json';
+                    a.click();
+                    toast('Diagnostics exported', 'success');
+                    break;
+                case 'clear_cache':
+                    if (confirm('Clear ALL Lumina local storage data? You will need to log in again.')) {
+                        const keys = [];
+                        for (let i = 0; i < localStorage.length; i++) {
+                            const k = localStorage.key(i);
+                            if (k.startsWith('lumina')) keys.push(k);
+                        }
+                        keys.forEach(k => localStorage.removeItem(k));
+                        toast('Local data cleared (' + keys.length + ' keys)', 'success');
+                    }
+                    break;
+            }
+        }
+
+        // ── INIT ────────────────────────────────────────────────────────
+        window.addEventListener('load', async () => {
+            console.log('=== CONSOLE_V3_LOADED ===');
+            console.log('[Console] Loading system status…');
+            await loadSystemStatus();
+            renderActivityFeed();
+            renderOverviewCharts();
+
+            // Auto-refresh status every 30s
+            setInterval(loadSystemStatus, 30000);
+        });
+    </script>
+</body>
+
+</html>

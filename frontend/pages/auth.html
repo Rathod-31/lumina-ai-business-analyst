@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Analyst — World-Class Enterprise Authentication</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --navy: #0E2038;
+      --navy-deep: #091628;
+      --navy-mid: #122B4A;
+      --navy-card: rgba(18, 43, 74, 0.75);
+      --paper: #F0F2E9;
+      --paper-dim: #E5E8DC;
+      --text-light: #F5F8FA;
+      --text-light-dim: #A8B8CC;
+      --text-light-soft: #7A8CA3;
+      --red: #E85A4F;
+      --red-glow: rgba(232, 90, 79, 0.35);
+      --red-deep: #D64545;
+      --blue-line: #8AB4D6;
+      --blue-glow: rgba(138, 180, 214, 0.35);
+      --blue-soft: #6B95BC;
+      --success: #7FB08A;
+      --warning: #E5B15C;
+      --violet: #A099D9;
+      --grid-line-dark: rgba(138, 180, 214, 0.06);
+      --border-dark: rgba(138, 180, 214, 0.18);
+      --border-active: rgba(232, 90, 79, 0.6);
+      --disp: 'Space Grotesk', sans-serif;
+      --body: 'Inter', sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: var(--navy-deep);
+      color: var(--text-light);
+      font-family: var(--body);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* CANVAS BACKGROUND */
+    #particleCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.85;
+    }
+
+    .blueprint-grid {
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--grid-line-dark) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line-dark) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      opacity: 0.7;
+      z-index: 0;
+    }
+
+    /* MAIN CONTAINER */
+    .auth-page {
+      display: flex;
+      width: 100vw;
+      min-height: 100vh;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* LEFT SHOWCASE PANEL */
+    .auth-showcase {
+      flex: 1.2;
+      background: linear-gradient(135deg, rgba(9, 22, 40, 0.95) 0%, rgba(14, 32, 56, 0.92) 100%);
+      border-right: 1px solid var(--border-dark);
+      padding: 50px 70px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      backdrop-filter: blur(20px);
+      overflow: hidden;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-logo {
+      font-family: var(--disp);
+      font-weight: 700;
+      font-size: 22px;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-light);
+    }
+
+    .brand-logo .mark-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--red) 0%, #C0392B 100%);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      color: var(--paper);
+      box-shadow: 0 0 20px var(--red-glow);
+      transition: transform 0.3s ease;
+    }
+
+    .brand-logo:hover .mark-icon {
+      transform: scale(1.05) rotate(5deg);
+    }
+
+    .brand-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 4px 12px;
+      border: 1px solid var(--border-dark);
+      color: var(--blue-line);
+      border-radius: 100px;
+      letter-spacing: 0.1em;
+      background: rgba(138, 180, 214, 0.06);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-badge .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.4;
+      }
+    }
+
+    .showcase-hero {
+      margin: auto 0;
+      padding-top: 20px;
+    }
+
+    .showcase-kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--red);
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      margin-bottom: 16px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border: 1px solid var(--border-dark);
+      border-radius: 100px;
+      background: rgba(232, 90, 79, 0.06);
+    }
+
+    .showcase-title {
+      font-family: var(--disp);
+      font-size: clamp(34px, 3.8vw, 52px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--text-light);
+      margin-bottom: 18px;
+    }
+
+    .showcase-title .highlight {
+      background: linear-gradient(90deg, var(--red) 0%, var(--warning) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .showcase-desc {
+      font-size: 16px;
+      color: var(--text-light-dim);
+      line-height: 1.6;
+      max-width: 560px;
+      margin-bottom: 32px;
+    }
+
+    /* INTERACTIVE MODE SELECTOR */
+    .mode-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-dark);
+      padding-bottom: 14px;
+    }
+
+    .mode-tab {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 8px 14px;
+      border-radius: 4px;
+      border: 1px solid var(--border-dark);
+      color: var(--text-light-dim);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mode-tab:hover {
+      border-color: var(--blue-line);
+      color: var(--text-light);
+    }
+
+    .mode-tab.active {
+      border-color: var(--red);
+      color: var(--red);
+      background: rgba(232, 90, 79, 0.08);
+      font-weight: 600;
+    }
+
+    /* LIVE AGENT TERMINAL SIMULATOR */
+    .terminal-window {
+      background: rgba(9, 22, 40, 0.95);
+      border: 1px solid var(--border-dark);
+      border-radius: 6px;
+      overflow: hidden;
+      font-family: var(--mono);
+      font-size: 12px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+    }
+
+    .terminal-header {
+      background: rgba(18, 43, 74, 0.8);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .terminal-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .terminal-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .terminal-dot.r {
+      background: #E85A4F;
+    }
+
+    .terminal-dot.y {
+      background: #E5B15C;
+    }
+
+    .terminal-dot.g {
+      background: #7FB08A;
+    }
+
+    .terminal-title {
+      font-size: 10px;
+      color: var(--blue-line);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .terminal-body {
+      padding: 16px;
+      height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      line-height: 1.5;
+      color: var(--text-light-dim);
+    }
+
+    .terminal-line {
+      display: flex;
+      gap: 8px;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .terminal-line .t-time {
+      color: var(--text-light-soft);
+      font-size: 10px;
+    }
+
+    .terminal-line .t-agent {
+      color: var(--warning);
+      font-weight: 600;
+    }
+
+    .terminal-line .t-msg {
+      color: var(--text-light);
+    }
+
+    .terminal-line .t-sql {
+      color: var(--blue-line);
+      font-size: 11px;
+    }
+
+    .terminal-line .t-ok {
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .showcase-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-dark);
+      margin-top: 20px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-light-soft);
+    }
+
+    .security-badges {
+      display: flex;
+      gap: 16px;
+    }
+
+    .sec-badge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--blue-line);
+    }
+
+    /* RIGHT FORM PANEL */
+    .auth-form-panel {
+      flex: 0.85;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 50px 40px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(9, 22, 40, 0.88);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border-dark);
+      padding: 40px 36px;
+      position: relative;
+      box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.6);
+      transition: all 0.3s ease;
+      border-radius: 4px;
+    }
+
+    .auth-card:hover {
+      border-color: rgba(138, 180, 214, 0.35);
+    }
+
+    .auth-card::before {
+      content: 'FIG. 00 — SECURE WORKSPACE AUTHENTICATION';
+      position: absolute;
+      top: -10px;
+      left: 24px;
+      background: var(--navy);
+      padding: 2px 10px;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      color: var(--blue-line);
+      font-weight: 600;
+    }
+
+    .auth-header {
+      margin-bottom: 28px;
+    }
+
+    .auth-title {
+      font-family: var(--disp);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-light);
+      letter-spacing: -0.01em;
+    }
+
+    .auth-sub {
+      font-size: 13px;
+      color: var(--text-light-dim);
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    /* TAB SWITCHER */
+    .tab-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: rgba(138, 180, 214, 0.06);
+      padding: 4px;
+      border: 1px solid var(--border-dark);
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 11px;
+      text-align: center;
+      background: transparent;
+      color: var(--text-light-dim);
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--navy-mid);
+      color: var(--text-light);
+      border-bottom: 2px solid var(--red);
+      box-shadow: 0 4px 12px rgba(232, 90, 79, 0.2);
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .form-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .form-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--blue-line);
+      font-weight: 500;
+    }
+
+    .forgot-link {
+      font-size: 11px;
+      color: var(--text-light-dim);
+      transition: color 0.2s;
+    }
+
+    .forgot-link:hover {
+      color: var(--red);
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 14px 16px;
+      background: var(--navy-deep);
+      border: 1px solid var(--border-dark);
+      color: var(--text-light);
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+      transition: all 0.2s;
+      border-radius: 2px;
+    }
+
+    .input-field:focus {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(232, 90, 79, 0.15);
+    }
+
+    .pwd-meter {
+      height: 3px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      margin-top: 6px;
+      border-radius: 2px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .pwd-meter-bar {
+      height: 100%;
+      width: 0%;
+      transition: all 0.3s ease;
+      background: var(--red);
+    }
+
+    .toggle-pwd {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-light-dim);
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .toggle-pwd:hover {
+      color: var(--text-light);
+    }
+
+    .error-banner {
+      display: none;
+      padding: 12px 16px;
+      background: rgba(232, 90, 79, 0.1);
+      border-left: 3px solid var(--red);
+      color: var(--red);
+      font-family: var(--mono);
+      font-size: 12px;
+      margin-bottom: 20px;
+      line-height: 1.4;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .btn-submit {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 15px;
+      background: var(--red);
+      color: var(--paper);
+      border: 1px solid var(--red);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: 0 4px 16px rgba(232, 90, 79, 0.3);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      background: #D14A40;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(232, 90, 79, 0.4);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 20px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-light-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border-dark);
+    }
+
+    .quick-roles {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quick-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 12px 16px;
+      background: rgba(138, 180, 214, 0.04);
+      border: 1px solid var(--border-dark);
+      color: var(--text-light-dim);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-radius: 2px;
+    }
+
+    .quick-btn:hover {
+      border-color: var(--red);
+      color: var(--text-light);
+      background: rgba(232, 90, 79, 0.06);
+      transform: translateX(2px);
+    }
+
+    .quick-btn.admin:hover {
+      border-color: var(--blue-line);
+      background: rgba(138, 180, 214, 0.08);
+    }
+
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 24px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-light-soft);
+      transition: color 0.2s;
+      text-align: center;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .back-home:hover {
+      color: var(--red);
+    }
+
+    @media (max-width:1000px) {
+      .auth-showcase {
+        display: none;
+      }
+
+      .auth-form-panel {
+        flex: 1;
+        padding: 40px 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- HTML5 CANVAS PARTICLE CONSTELLATION -->
+  <canvas id="particleCanvas"></canvas>
+  <div class="blueprint-grid"></div>
+
+  <div class="auth-page">
+
+    <!-- LEFT INTERACTIVE SHOWCASE PANEL -->
+    <div class="auth-showcase">
+      <div class="brand-row">
+        <div class="brand-logo">
+          <div class="mark-icon">✨</div>
+          <span>LUMINA ANALYST</span>
+        </div>
+        <div class="brand-badge">
+          <span class="pulse-dot"></span> ENGINE 200 OK
+        </div>
+      </div>
+
+      <div class="showcase-hero">
+        <div class="showcase-kicker">⚡ Next-Gen Multi-Agent Architecture</div>
+        <h1 class="showcase-title">
+          Your Senior AI Analyst is <span class="highlight">Ready to Reason</span>.
+        </h1>
+        <p class="showcase-desc">
+          Sign in to query databases in plain English, inspect executable SQL citations, and receive 3-tier Decision
+          Intelligence recommendations in 4 seconds.
+        </p>
+
+        <!-- INTERACTIVE MODE SELECTOR -->
+        <div class="mode-tabs">
+          <button type="button" class="mode-tab active" onclick="switchMode('db')">🏢 SQL Database</button>
+          <button type="button" class="mode-tab" onclick="switchMode('rag')">📄 RAG Vector Docs</button>
+          <button type="button" class="mode-tab" onclick="switchMode('hybrid')">⚡ Hybrid Multi-Agent</button>
+        </div>
+
+        <!-- LIVE TERMINAL SIMULATOR -->
+        <div class="terminal-window">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <span class="terminal-dot r"></span>
+              <span class="terminal-dot y"></span>
+              <span class="terminal-dot g"></span>
+            </div>
+            <div class="terminal-title" id="terminalTitle">LIVE EXECUTION STREAM · DATABASE ROUTE</div>
+          </div>
+          <div class="terminal-body" id="terminalBody">
+            <!-- Populated by JavaScript simulator -->
+          </div>
+        </div>
+      </div>
+
+      <div class="showcase-footer">
+        <div class="security-badges">
+          <span class="sec-badge">🔒 256-Bit SSL</span>
+          <span class="sec-badge">🛡️ JWT Auth</span>
+          <span class="sec-badge">⚡ 4s SLA</span>
+        </div>
+        <div>© 2025 Lumina Analyst</div>
+      </div>
+    </div>
+
+    <!-- RIGHT FORM PANEL -->
+    <div class="auth-form-panel">
+      <div class="auth-card">
+        <div class="auth-header">
+          <h2 class="auth-title" id="authTitle">Sign In to Workspace</h2>
+          <p class="auth-sub" id="authSub">Access your enterprise business analyst platform.</p>
+        </div>
+
+        <div class="tab-switcher">
+          <button type="button" id="tab-login" class="tab-btn active" onclick="switchTab('login')">Sign In</button>
+          <button type="button" id="tab-register" class="tab-btn" onclick="switchTab('register')">Create
+            Account</button>
+        </div>
+
+        <div id="error-banner" class="error-banner"></div>
+
+        <form id="auth-form" onsubmit="handleSubmit(event)">
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="username">Username</label>
+            </div>
+            <div class="input-wrap">
+              <input type="text" id="username" class="input-field" placeholder="e.g. admin or guest" required
+                autocomplete="username">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="password">Password</label>
+              <a href="javascript:void(0)" onclick="forgotPwdHint()" class="forgot-link">Forgot password?</a>
+            </div>
+            <div class="input-wrap">
+              <input type="password" id="password" class="input-field" placeholder="••••••••" required
+                autocomplete="current-password" oninput="checkPwdStrength(this.value)">
+              <button type="button" class="toggle-pwd" onclick="togglePasswordVisibility()">👁️</button>
+            </div>
+            <div class="pwd-meter" id="pwdMeter">
+              <div class="pwd-meter-bar" id="pwdMeterBar"></div>
+            </div>
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn-submit">
+            <span id="btn-text">SIGN IN TO WORKSPACE →</span>
+          </button>
+        </form>
+
+        <div class="divider">Or 1-Click Instant Access</div>
+
+        <div class="quick-roles">
+          <button type="button" onclick="loginQuick('guest', 'guest')" class="quick-btn">
+            <span>⚡ <strong>Instant Guest Demo</strong> (No signup)</span>
+            <span style="color:var(--red);">Run Demo →</span>
+          </button>
+          <button type="button" onclick="loginQuick('admin', 'admin')" class="quick-btn admin">
+            <span>🔑 <strong>Admin Account</strong> (Full privileges)</span>
+            <span style="color:var(--blue-line);">Login →</span>
+          </button>
+        </div>
+
+        <a href="/pages/landing.html" class="back-home">← Back to Landing Page</a>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let mode = 'login';
+    let currentMode = 'db';
+
+    // ═══════════════════════════════════════════════════════════════════════════════
+    // PARTICLE CONSTELLATION CANVAS ENGINE
+    // ═══════════════════════════════════════════════════════════════════════════════
+    const canvas = document.getElementById('particleCanvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    let mouse = { x: null, y: null };
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('mousemove', e => { mouse.x = e.x; mouse.y = e.y; });
+    resizeCanvas();
+
+    class Particle {
+      constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.vx = (Math.random() - 0.5) * 0.6;
+        this.vy = (Math.random() - 0.5) * 0.6;
+        this.radius = Math.random() * 2 + 1;
+        this.color = Math.random() > 0.4 ? '#E85A4F' : '#8AB4D6';
+      }
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+        if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+      }
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.globalAlpha = 0.6;
+        ctx.fill();
+      }
+    }
+
+    for (let i = 0; i < 45; i++) particles.push(new Particle());
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].update();
+        particles[i].draw();
+        for (let j = i + 1; j < particles.length; j++) {
+          const dx = particles[i].x - particles[j].x;
+          const dy = particles[i].y - particles[j].y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 120) {
+            ctx.beginPath();
+            ctx.moveTo(particles[i].x, particles[i].y);
+            ctx.lineTo(particles[j].x, particles[j].y);
+            ctx.strokeStyle = '#8AB4D6';
+            ctx.globalAlpha = (1 - dist / 120) * 0.15;
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          }
+        }
+      }
+      requestAnimationFrame(animateParticles);
+    }
+    animateParticles();
+
+    // ═══════════════════════════════════════════════════════════════════════════════
+    // LIVE TERMINAL STREAM SIMULATOR
+    // ═══════════════════════════════════════════════════════════════════════════════
+    const modePayloads = {
+      db: [
+        { agent: "Planner", msg: "Query intent resolved → SQL_DATABASE_ROUTE", time: "10:04:12" },
+        { agent: "SQLAgent", msg: "Executed SELECT r.name, SUM(s.revenue) FROM sales GROUP BY region", time: "10:04:13", isSql: true },
+        { agent: "Analytics", msg: "Computed regional metrics: North $8.9M, South $6.5M", time: "10:04:14" },
+        { agent: "DecisionAI", msg: "Generated 3 recommended actions (Urgent, Week, Month)", time: "10:04:15" },
+        { agent: "System", msg: "Response ready • Status 200 OK (1.2s)", time: "10:04:16", isOk: true }
+      ],
+      rag: [
+        { agent: "Planner", msg: "Query intent resolved → DOCUMENT_VECTOR_ROUTE", time: "10:04:12" },
+        { agent: "RAGAgent", msg: "Queried ChromaDB vector store for 'Q3 Financial PDF'", time: "10:04:13" },
+        { agent: "Embeddings", msg: "Retrieved 10 top chunks (Cosine Similarity 0.94)", time: "10:04:14" },
+        { agent: "DecisionAI", msg: "Extracted citations & key risk factors", time: "10:04:15" },
+        { agent: "System", msg: "Document RAG Ready • Status 200 OK (0.9s)", time: "10:04:16", isOk: true }
+      ],
+      hybrid: [
+        { agent: "Planner", msg: "Query intent resolved → HYBRID_MULTI_AGENT_ROUTE", time: "10:04:12" },
+        { agent: "SQLAgent", msg: "Fetched SQLite numerical totals ($21.3M)", time: "10:04:13", isSql: true },
+        { agent: "RAGAgent", msg: "Fused qualitative document insights", time: "10:04:14" },
+        { agent: "VizAgent", msg: "Rendered interactive Chart.js canvas", time: "10:04:15" },
+        { agent: "System", msg: "Hybrid Intelligence Ready • Status 200 OK (1.4s)", time: "10:04:16", isOk: true }
+      ]
+    };
+
+    function switchMode(m) {
+      currentMode = m;
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+      event.target.classList.add('active');
+
+      const titles = {
+        db: "LIVE EXECUTION STREAM · DATABASE ROUTE",
+        rag: "LIVE EXECUTION STREAM · VECTOR DOCS ROUTE",
+        hybrid: "LIVE EXECUTION STREAM · HYBRID MULTI-AGENT"
+      };
+      document.getElementById('terminalTitle').textContent = titles[m];
+      renderTerminalLogs(modePayloads[m]);
+    }
+
+    function renderTerminalLogs(logs) {
+      const body = document.getElementById('terminalBody');
+      body.innerHTML = '';
+      logs.forEach((log, idx) => {
+        setTimeout(() => {
+          const line = document.createElement('div');
+          line.className = 'terminal-line';
+          line.innerHTML = `
+        <span class="t-time">[${log.time}]</span>
+        <span class="t-agent">${log.agent}:</span>
+        <span class="${log.isSql ? 't-sql' : (log.isOk ? 't-ok' : 't-msg')}">${log.msg}</span>
+      `;
+          body.appendChild(line);
+          body.scrollTop = body.scrollHeight;
+        }, idx * 180);
+      });
+    }
+
+    // Initial terminal render
+    renderTerminalLogs(modePayloads.db);
+
+    // ═══════════════════════════════════════════════════════════════════════════════
+    // AUTH LOGIC & FORM HANDLERS
+    // ═══════════════════════════════════════════════════════════════════════════════
+    function switchTab(newMode) {
+      mode = newMode;
+      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+
+      if (mode === 'login') {
+        document.getElementById('authTitle').textContent = 'Sign In to Workspace';
+        document.getElementById('authSub').textContent = 'Access your enterprise business analyst platform.';
+        document.getElementById('btn-text').textContent = 'SIGN IN TO WORKSPACE →';
+        document.getElementById('pwdMeter').style.display = 'none';
+      } else {
+        document.getElementById('authTitle').textContent = 'Create Developer Account';
+        document.getElementById('authSub').textContent = 'Register a new account to unlock multi-agent data analytics.';
+        document.getElementById('btn-text').textContent = 'CREATE ACCOUNT & ENTER →';
+        document.getElementById('pwdMeter').style.display = 'block';
+      }
+      document.getElementById('error-banner').style.display = 'none';
+    }
+
+    function checkPwdStrength(val) {
+      if (mode !== 'register') return;
+      const bar = document.getElementById('pwdMeterBar');
+      const meter = document.getElementById('pwdMeter');
+      meter.style.display = 'block';
+
+      let score = 0;
+      if (val.length >= 6) score += 33;
+      if (val.length >= 10) score += 33;
+      if (/[A-Z]/.test(val) && /[0-9]/.test(val)) score += 34;
+
+      bar.style.width = score + '%';
+      if (score < 50) bar.style.background = 'var(--red)';
+      else if (score < 80) bar.style.background = 'var(--warning)';
+      else bar.style.background = 'var(--success)';
+    }
+
+    function togglePasswordVisibility() {
+      const pwdInput = document.getElementById('password');
+      pwdInput.type = pwdInput.type === 'password' ? 'text' : 'password';
+    }
+
+    function forgotPwdHint() {
+      alert("🔑 Demo Access Mode:\n\nClick '⚡ Instant Guest Demo' or '🔑 Admin Account' below for 1-click instant login!");
+    }
+
+    async function handleSubmit(e) {
+      e.preventDefault();
+      const user = document.getElementById('username').value.trim();
+      const pass = document.getElementById('password').value.trim();
+      const btn = document.getElementById('submit-btn');
+      const errBanner = document.getElementById('error-banner');
+
+      if (!user || !pass) return;
+
+      btn.disabled = true;
+      document.getElementById('btn-text').textContent = 'AUTHENTICATING...';
+      errBanner.style.display = 'none';
+
+      try {
+        const API_BASE = (() => { if (typeof window === 'undefined' || !window.location) return 'http://127.0.0.1:8000'; const { protocol, hostname, port } = window.location; if (!port || port === '80' || port === '443') return `${protocol}//${hostname}`; return `${protocol}//${hostname}:${port}`; })();
+        let endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
+        let res = await fetch(API_BASE + endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: user, password: pass })
+        });
+
+        if (!res.ok && mode === 'login') {
+          const regRes = await fetch(API_BASE + '/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: user, password: pass })
+          });
+          if (regRes.ok) {
+            res = regRes;
+          }
+        }
+
+        const data = await res.json();
+        if (res.ok && data.access_token) {
+          localStorage.setItem('lumina_token', data.access_token);
+          const params = new URLSearchParams(window.location.search);
+          const redirect = params.get('redirect');
+          if (redirect && redirect.endsWith('.html')) {
+            window.location.href = '/pages/' + redirect;
+          } else {
+            window.location.href = '/pages/home.html';
+          }
+        } else {
+          errBanner.textContent = data.detail || 'Authentication failed. Please verify credentials.';
+          errBanner.style.display = 'block';
+        }
+      } catch (err) {
+        errBanner.textContent = 'Connection error. Please verify backend is running on :8000.';
+        errBanner.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        document.getElementById('btn-text').textContent = mode === 'login' ? 'SIGN IN TO WORKSPACE →' : 'CREATE ACCOUNT & ENTER →';
+      }
+    }
+
+    async function loginQuick(user, pass) {
+      if (mode !== 'login') switchTab('login');
+      document.getElementById('username').value = user;
+      document.getElementById('password').value = pass;
+      const btn = document.getElementById('submit-btn');
+      btn.click();
+    }
+  </script>
+</body>
+
+</html>

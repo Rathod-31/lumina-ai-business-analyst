@@ -1,0 +1,66 @@
+LUMINA AI - TECHNOLOGY AND AI STRATEGY DOCUMENT
+============================================================
+
+SECTION 1: RAG PIPELINE ARCHITECTURE
+----------------------------------------
+Stage 1 - Document Ingestion:
+  Supported formats: PDF, TXT, MD, CSV, JSON, DOCX, XLSX
+  Chunker: RecursiveChunker with max_size=300 tokens
+  Overlap: 50 tokens between chunks
+
+Stage 2 - Embedding:
+  Primary: sentence-transformers (all-MiniLM-L6-v2) 384 dimensions
+  Fallback: Hash-based 64-dim embedding (offline mode)
+
+Stage 3 - Vector Storage Failover Topology:
+  Primary:   Qdrant (bolt://localhost:6333)
+  Mirror:    ChromaDB (async best-effort replication)
+  Emergency: InMemoryVectorStore (always available)
+
+Stage 4 - Retrieval Strategies:
+  a) SimilarityRetriever - cosine distance in embedding space
+  b) MMRRetriever - Maximal Marginal Relevance (lambda=0.5)
+  c) HybridRetriever - BM25 plus vector fusion (alpha=0.5)
+  d) HyDERetriever - Hypothetical Document Embeddings via LLM
+  e) ParentChildRetriever - child chunks return parent documents
+  f) CrossEncoderReranker - re-rank candidates by relevance
+
+Stage 5 - Guardrails:
+  Grounding check: answer must be supported by retrieved context
+  Refusal mechanism: safe message if context insufficient
+  Citation builder: attaches source references to every answer
+
+Stage 6 - RAGAS Evaluation:
+  Metrics: Faithfulness, Answer Relevance, Context Precision
+
+SECTION 2: LLM PROVIDERS
+----------------------------------------
+Primary:   Groq (llama3-8b-8192) - latency ~500ms
+Secondary: Google Gemini Pro - latency ~2.8s
+Tertiary:  Ollama (llama3:8b) - local fallback - latency ~15s
+
+SECTION 3: DATABASE ARCHITECTURE
+----------------------------------------
+Primary Database: business.sqlite3
+Tables: sales (1000 rows), regions (5), products (20)
+        customers (50), companies (5)
+Date range: 2024-07 to 2026-07 (25 months)
+
+SECTION 4: FORECASTING MODELS
+----------------------------------------
+ARIMA:    Best for stationary time series, short-term forecasts
+Prophet:  Best for data with strong seasonality
+XGBoost:  Best for complex patterns with lag features
+LSTM:     Best for long-range sequential dependencies
+Ensemble: Weighted combination - most accurate overall
+
+SECTION 5: PERFORMANCE BENCHMARKS
+----------------------------------------
+SQL Query simple:       < 100ms
+SQL Query complex:      100-500ms
+LLM Query Groq:         400-800ms
+LLM Query Gemini:       1-3 seconds
+LLM Query Ollama:       3-30 seconds
+RAG Retrieval:          50-200ms
+Document Upload 1MB:    2-5 seconds
+Vector Search 1000 docs: < 10ms

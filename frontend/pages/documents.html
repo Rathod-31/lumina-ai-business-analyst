@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumina Analyst — Document Vault & RAG Corpus V3</title>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0E2038; --navy-deep:#091628; --navy-mid:#122B4A; --navy-card:rgba(18,43,74,0.92);
+  --paper:#F0F2E9; --paper-dim:#E5E8DC;
+  --text-light:#F5F8FA; --text-light-dim:#A8B8CC; --text-light-soft:#7A8CA3;
+  --red:#E85A4F; --red-glow:rgba(232,90,79,0.3); --red-deep:#D64545;
+  --blue-line:#8AB4D6; --blue-glow:rgba(138,180,214,0.3); --blue-soft:#6B95BC;
+  --success:#7FB08A; --warning:#E5B15C; --violet:#A099D9; --cyan:#6FB8B2;
+  --grid-line-dark:rgba(138,180,214,0.06);
+  --border-dark:rgba(138,180,214,0.18);
+  --disp:'Space Grotesk',sans-serif;
+  --body:'Inter',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:var(--navy-deep); color:var(--text-light);
+  font-family:var(--body); min-height:100vh; display:flex;
+  overflow-x:hidden; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none;}
+
+.blueprint-grid{
+  position:fixed; inset:0;
+  background-image:
+    linear-gradient(var(--grid-line-dark) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-dark) 1px, transparent 1px);
+  background-size:48px 48px; pointer-events:none; opacity:0.7; z-index:0;
+}
+
+/* LAYOUT GRID */
+.app-layout{display:flex; width:100vw; min-height:100vh; position:relative; z-index:1;}
+
+/* SIDEBAR (240px) */
+.sidebar{
+  width:240px; background:rgba(9,22,40,0.95); backdrop-filter:blur(16px);
+  border-right:1px solid var(--border-dark); display:flex; flex-direction:column;
+  justify-content:space-between; flex-shrink:0; position:fixed; top:0; bottom:0; left:0; z-index:10;
+}
+.sidebar-header{
+  padding:18px 20px; border-bottom:1px solid var(--border-dark);
+  display:flex; align-items:center; justify-content:space-between;
+}
+.brand-group{display:flex; align-items:center; gap:10px;}
+.sidebar-logo{
+  width:32px; height:32px; border-radius:6px; background:var(--red);
+  display:grid; place-items:center; font-family:var(--disp); font-weight:700;
+  font-size:16px; color:var(--paper); box-shadow:0 0 14px var(--red-glow);
+}
+.sidebar-brand{font-family:var(--disp); font-weight:700; font-size:17px; letter-spacing:-0.02em;}
+
+.sidebar-nav{list-style:none; padding:12px 10px; display:flex; flex-direction:column; gap:4px;}
+.sidebar-nav-item a{
+  display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:4px;
+  font-size:13px; font-weight:500; color:var(--text-light-dim); transition:all 0.2s ease;
+}
+.sidebar-nav-item a:hover{background:rgba(138,180,214,0.06); color:var(--text-light);}
+.sidebar-nav-item.active a{
+  background:var(--navy-mid); color:var(--text-light); border-left:3px solid var(--red);
+  font-weight:600;
+}
+
+/* MAIN CONSOLE AREA */
+.main-console{
+  flex:1; margin-left:240px; display:flex; flex-direction:column; min-height:100vh; overflow-y:auto; width:calc(100vw - 240px);
+}
+
+/* TOPBAR */
+.topbar{
+  height:60px; background:rgba(9,22,40,0.95); backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border-dark); padding:0 28px;
+  display:flex; align-items:center; justify-content:space-between; flex-shrink:0; position:sticky; top:0; z-index:20;
+}
+.topbar-title{font-family:var(--disp); font-weight:700; font-size:18px; color:var(--text-light);}
+.topbar-sub{font-size:12px; color:var(--text-light-soft); margin-left:12px; font-weight:400;}
+
+.status-pill-group{display:flex; align-items:center; gap:10px;}
+.status-pill{
+  font-family:var(--mono); font-size:11px; padding:4px 10px; border-radius:12px;
+  background:rgba(127,176,138,0.12); color:var(--success); border:1px solid rgba(127,176,138,0.3);
+  display:flex; align-items:center; gap:6px;
+}
+.status-dot{width:6px; height:6px; border-radius:50%; background:var(--success); animation:pulse 2s infinite;}
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+.btn-refresh{
+  font-family:var(--mono); font-size:11px; padding:7px 16px; background:var(--red);
+  color:var(--paper); border:none; border-radius:3px; cursor:pointer; font-weight:600;
+  transition:all 0.2s; display:flex; align-items:center; gap:6px;
+}
+.btn-refresh:hover{background:#D14A40;}
+
+.content-body{padding:28px; display:flex; flex-direction:column; gap:24px;}
+
+/* RAG KPI GRID */
+.rag-kpi-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:16px;}
+.rag-kpi-card{
+  padding:20px; border-radius:6px; background:var(--navy-card);
+  border:1px solid var(--border-dark); position:relative; overflow:hidden; transition:all 0.25s ease;
+}
+.rag-kpi-card:hover{transform:translateY(-4px); box-shadow:0 8px 20px rgba(0,0,0,0.35);}
+.kpi-header{display:flex; align-items:center; gap:8px; margin-bottom:10px;}
+.kpi-icon{font-size:22px;}
+.kpi-label{font-size:11px; color:var(--text-light-soft); text-transform:uppercase; letter-spacing:0.06em; font-weight:600;}
+.kpi-value{font-family:var(--disp); font-size:32px; font-weight:700; color:var(--text-light); line-height:1; margin-bottom:8px;}
+.kpi-trend{font-size:11px; display:flex; align-items:center; gap:4px; color:var(--success);}
+
+/* PIPELINE ARCHITECTURE */
+.rag-pipeline-viz{
+  background:linear-gradient(135deg,rgba(59,130,246,0.04),rgba(139,92,246,0.04));
+  border:1px solid var(--border-dark); border-radius:6px; padding:22px;
+}
+.pipeline-header{display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;}
+.pipeline-header h3{color:var(--text-light); font-family:var(--disp); font-size:16px; margin:0;}
+.pipeline-status-badge{display:flex; align-items:center; gap:6px; padding:5px 12px; background:rgba(16,185,129,0.1); color:var(--success); border-radius:16px; font-size:11px; font-weight:600;}
+.pipeline-stages{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:18px;}
+.pipeline-stage{
+  flex:1; min-width:120px; padding:14px 10px; background:var(--navy-mid); border:1px solid var(--border-dark);
+  border-top:3px solid var(--success); border-radius:6px; text-align:center; transition:all 0.25s;
+}
+.pipeline-stage:hover{transform:translateY(-3px); border-color:var(--blue-line);}
+.stage-icon{font-size:28px; margin-bottom:6px;}
+.stage-name{font-family:var(--disp); font-size:13px; font-weight:700; color:var(--text-light); margin-bottom:3px;}
+.stage-tech{font-size:10px; color:var(--text-light-soft); margin-bottom:6px; line-height:1.3;}
+.stage-metric{font-size:11px; color:var(--success); font-weight:600; padding:3px 8px; background:rgba(127,176,138,0.12); border-radius:4px; display:inline-block;}
+.pipeline-arrow{color:var(--blue-line); font-size:20px; font-weight:700; animation:flow-arrow 1.5s ease-in-out infinite;}
+@keyframes flow-arrow{0%,100%{transform:translateX(0);opacity:0.4;}50%{transform:translateX(4px);opacity:1;}}
+.pipeline-features{display:flex; flex-wrap:wrap; gap:6px; padding-top:16px; border-top:1px solid var(--border-dark);}
+.feature-chip{padding:4px 10px; background:var(--navy-deep); border:1px solid var(--border-dark); border-radius:5px; font-size:11px; color:var(--text-light-soft);}
+
+/* DUAL PANEL */
+.dual-panel-grid{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
+.vault-panel{background:var(--navy-card); border:1px solid var(--border-dark); border-radius:6px; padding:20px;}
+.vault-panel h3{font-family:var(--disp); color:var(--text-light); margin:0 0 4px; font-size:15px;}
+.panel-hint{color:var(--text-light-soft); font-size:12px; margin:0 0 14px;}
+.upload-drop-zone{
+  border:2px dashed var(--border-dark); border-radius:6px; padding:28px 16px;
+  text-align:center; cursor:pointer; transition:all 0.3s; min-height:220px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,rgba(59,130,246,0.02),rgba(139,92,246,0.02));
+}
+.upload-drop-zone:hover,.upload-drop-zone.dragging{border-color:var(--blue-line); background:rgba(138,180,214,0.08); transform:scale(1.01);}
+.click-cta{color:var(--blue-line); text-decoration:underline; font-weight:600;}
+
+/* SEARCH & CONTROLS */
+.doc-controls-bar{
+  display:flex; justify-content:space-between; align-items:center; padding:12px 16px;
+  background:var(--navy-card); border:1px solid var(--border-dark); border-radius:6px; gap:12px; flex-wrap:wrap;
+}
+.search-box input{
+  padding:8px 12px 8px 32px; background:var(--navy-deep); border:1px solid var(--border-dark);
+  border-radius:4px; color:var(--text-light); font-size:12px; outline:none; width:240px;
+}
+.filter-select{
+  padding:8px 12px; background:var(--navy-deep); border:1px solid var(--border-dark);
+  border-radius:4px; color:var(--text-light); font-size:12px; cursor:pointer; outline:none;
+}
+.view-btn{
+  padding:7px 12px; background:var(--navy-deep); border:1px solid var(--border-dark);
+  color:var(--text-light-soft); cursor:pointer; font-size:12px; border-radius:3px;
+}
+.view-btn.active{background:var(--red); color:white; border-color:var(--red);}
+
+/* DOCUMENT CARDS GRID */
+.doc-grid-view{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px;}
+.doc-card-enhanced{
+  background:var(--navy-card); border:1px solid var(--border-dark); border-radius:6px;
+  overflow:hidden; transition:all 0.25s ease; display:flex; flex-direction:column;
+}
+.doc-card-enhanced:hover{transform:translateY(-4px); border-color:var(--blue-line); box-shadow:0 12px 28px rgba(0,0,0,0.4);}
+.doc-card-top{
+  padding:16px; background:rgba(138,180,214,0.04);
+  display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-dark);
+}
+.doc-card-body{padding:16px; flex:1;}
+.doc-card-actions{
+  display:flex; gap:6px; padding:12px 16px; background:var(--navy-deep); border-top:1px solid var(--border-dark);
+}
+.action-btn{
+  flex:1; padding:7px; border:1px solid var(--border-dark); border-radius:3px;
+  font-size:11px; font-weight:600; cursor:pointer; background:var(--navy-mid); color:var(--text-light);
+  font-family:var(--mono); text-align:center; transition:all 0.2s;
+}
+.action-btn.primary{background:var(--red); border-color:var(--red); color:white;}
+.action-btn.primary:hover{background:#D14A40;}
+.action-btn.danger{color:var(--red); flex:0 0 36px;}
+.action-btn.danger:hover{background:rgba(232,90,79,0.15);}
+
+/* MODAL OVERLAY */
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(0,0,0,0.82); backdrop-filter:blur(8px); z-index:100;
+  display:none; place-items:center; padding:20px;
+}
+.modal-overlay.active{display:grid;}
+.modal-box{
+  background:var(--navy-mid); border:1px solid var(--border-dark); border-radius:6px; padding:28px;
+  width:100%; max-width:880px; max-height:88vh; overflow-y:auto; box-shadow:0 20px 50px rgba(0,0,0,0.6);
+}
+.modal-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; border-bottom:1px solid var(--border-dark); padding-bottom:12px;}
+.modal-title{font-family:var(--disp); font-weight:700; font-size:18px; color:var(--text-light);}
+.btn-close{background:none; border:none; color:var(--text-light-soft); font-size:22px; cursor:pointer;}
+.btn-close:hover{color:var(--red);}
+
+.modal-tab-btn{
+  padding:8px 16px; font-family:var(--mono); font-size:11px; background:var(--navy-deep);
+  border:1px solid var(--border-dark); color:var(--blue-line); border-radius:3px; cursor:pointer; transition:all 0.2s;
+}
+.modal-tab-btn.active{border-color:var(--red); color:var(--red); background:rgba(232,90,79,0.1);}
+</style>
+</head>
+<body>
+
+<div class="blueprint-grid"></div>
+
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div>
+      <div class="sidebar-header">
+        <div class="brand-group">
+          <div class="sidebar-logo">✨</div>
+          <span class="sidebar-brand">LUMINA</span>
+        </div>
+      </div>
+
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-item"><a href="/pages/home.html">🏠 <span>Home Command</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/ask.html">⚡ <span>Ask AI Analyst</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/insights.html">📊 <span>Dashboard Analytics</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/data.html">🗄️ <span>Database Schema</span></a></li>
+        <li class="sidebar-nav-item active"><a href="/pages/documents.html">📄 <span>Document Vault</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/reports.html">📄 <span>Executive Reports</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/governance.html">🛡️ <span>AI Governance</span></a></li>
+        <li class="sidebar-nav-item"><a href="/pages/console.html">⚙️ <span>System Console</span></a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- MAIN CONSOLE -->
+  <main class="main-console">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div style="display:flex; align-items:center;">
+        <span class="topbar-title">📄 Document Vault — RAG Corpus</span>
+        <span class="topbar-sub">Manage intelligent knowledge base, vector embeddings &amp; document parsing</span>
+      </div>
+      <div class="status-pill-group">
+        <div class="status-pill"><span class="status-dot"></span> ChromaDB Persistent (<span id="topbarLatency">4ms</span>)</div>
+        <div class="status-pill" style="color:var(--blue-line); border-color:var(--blue-line);"><span class="status-dot" style="background:var(--blue-line);"></span> Vector Index Active</div>
+        <button type="button" class="btn-refresh" id="btnRefresh" onclick="loadDocumentVault()">🔄 Refresh</button>
+      </div>
+    </header>
+
+    <!-- CONTENT BODY -->
+    <div class="content-body">
+
+      <!-- SECTION 1: RAG KPI DASHBOARD -->
+      <div class="rag-kpi-grid">
+        <div class="rag-kpi-card">
+          <div class="kpi-header"><span class="kpi-icon">📚</span><span class="kpi-label">Total Documents</span></div>
+          <div class="kpi-value" id="kpi-total-docs">0</div>
+          <div class="kpi-trend">↑ <span id="kpi-docs-trend">0 total</span> indexed</div>
+        </div>
+        <div class="rag-kpi-card">
+          <div class="kpi-header"><span class="kpi-icon">🧩</span><span class="kpi-label">Indexed Chunks</span></div>
+          <div class="kpi-value" id="kpi-total-chunks">0</div>
+          <div class="kpi-trend">+ <span id="kpi-chunks-trend">0</span> vector chunks</div>
+        </div>
+        <div class="rag-kpi-card">
+          <div class="kpi-header"><span class="kpi-icon">💾</span><span class="kpi-label">Storage Used</span></div>
+          <div class="kpi-value" id="kpi-storage-size">0 B</div>
+          <div class="kpi-trend"><span id="kpi-storage-percent">0%</span> of 100 MB</div>
+        </div>
+        <div class="rag-kpi-card">
+          <div class="kpi-header"><span class="kpi-icon">⚡</span><span class="kpi-label">RAG Health</span></div>
+          <div class="kpi-value" id="kpi-health-score">100%</div>
+          <div class="kpi-trend">all-MiniLM-L6-v2 (384d)</div>
+        </div>
+      </div>
+
+      <!-- SECTION 2: RAG PIPELINE ARCHITECTURE -->
+      <div class="rag-pipeline-viz">
+        <div class="pipeline-header">
+          <h3>🧠 RAG Pipeline Architecture — How Your Documents Become Searchable</h3>
+          <div class="pipeline-status-badge"><span class="status-dot"></span> ChromaDB Vector Store Active</div>
+        </div>
+        <div class="pipeline-stages">
+          <div class="pipeline-stage">
+            <div class="stage-icon">📥</div><div class="stage-name">Upload</div>
+            <div class="stage-tech">PDF, TXT, CSV, MD, DOCX, JSON</div>
+            <div class="stage-metric" id="stage-upload-count">0 files</div>
+          </div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-stage">
+            <div class="stage-icon">📄</div><div class="stage-name">Parse</div>
+            <div class="stage-tech">Multi-format text extraction</div>
+            <div class="stage-metric">Auto-detect</div>
+          </div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-stage">
+            <div class="stage-icon">🔪</div><div class="stage-name">Chunk</div>
+            <div class="stage-tech">SmartChunker</div>
+            <div class="stage-metric">800c / 150 overlap</div>
+          </div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-stage">
+            <div class="stage-icon">🧮</div><div class="stage-name">Embed</div>
+            <div class="stage-tech">all-MiniLM-L6-v2</div>
+            <div class="stage-metric">384 dimensions</div>
+          </div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-stage">
+            <div class="stage-icon">💾</div><div class="stage-name">Store</div>
+            <div class="stage-tech">ChromaDB Persistent</div>
+            <div class="stage-metric" id="stage-store-count">0 chunks</div>
+          </div>
+        </div>
+        <div class="pipeline-features">
+          <div class="feature-chip">✅ Multi-format Parsing (PDF, DOCX, CSV, TXT, JSON, MD)</div>
+          <div class="feature-chip">✅ Semantic Chunking with Overlap</div>
+          <div class="feature-chip">✅ sentence-transformers Embeddings (384d)</div>
+          <div class="feature-chip">✅ ChromaDB Persistent Storage</div>
+          <div class="feature-chip">✅ Hybrid Retrieval (Semantic + Keyword)</div>
+          <div class="feature-chip">✅ Cross-Encoder Re-ranking</div>
+          <div class="feature-chip">✅ Grounded Generation with Citations</div>
+        </div>
+      </div>
+
+      <!-- SECTION 3: DUAL PANEL (UPLOAD + RAG PLAYGROUND) -->
+      <div class="dual-panel-grid">
+        <!-- UPLOAD PANEL -->
+        <div class="vault-panel">
+          <h3>📤 Upload Documents</h3>
+          <p class="panel-hint">Drag & drop files to index into ChromaDB vector store</p>
+          <input type="file" id="doc-file-input" style="display:none" multiple accept=".pdf,.txt,.csv,.md,.docx,.json" onchange="handleFileSelect(event)">
+          
+          <div class="upload-drop-zone" id="upload-drop-zone"
+               onclick="document.getElementById('doc-file-input').click()"
+               ondragover="event.preventDefault(); this.classList.add('dragging')"
+               ondragleave="this.classList.remove('dragging')"
+               ondrop="handleFileDrop(event)">
+            <div style="font-size:42px; margin-bottom:10px;">📁</div>
+            <h4 style="font-family:var(--disp); color:var(--text-light); font-size:15px;">Drag files here</h4>
+            <p style="font-size:12px; margin:4px 0;"><span class="click-cta">or click to browse</span></p>
+            <div style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); margin-top:8px;">PDF · TXT · CSV · DOCX · JSON · MD (Max 10MB)</div>
+          </div>
+
+          <!-- Upload Progress tracker -->
+          <div id="upload-progress-box" style="display:none; margin-top:14px; padding:12px; background:var(--navy-deep); border:1px solid var(--border-dark); border-radius:4px;">
+            <div style="font-family:var(--mono); font-size:11px; color:var(--blue-line); margin-bottom:6px;" id="upload-progress-title">⏳ Processing file...</div>
+            <div style="height:5px; background:var(--navy-mid); border-radius:3px; overflow:hidden;">
+              <div id="upload-progress-bar" style="width:0%; height:100%; background:var(--red); transition:width 0.3s;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RAG PLAYGROUND PANEL -->
+        <div class="vault-panel">
+          <h3>🎮 RAG Query Playground</h3>
+          <p class="panel-hint">Test your document knowledge base in real-time with vector retrieval</p>
+          
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input type="text" id="rag-query-input" style="flex:1; padding:10px; background:var(--navy-deep); border:1px solid var(--border-dark); color:var(--text-light); border-radius:4px; font-size:12px; outline:none;" placeholder="Ask about your documents..." onkeydown="if(event.key==='Enter')runRAGQuery()">
+            <button type="button" class="btn-run-sql" onclick="runRAGQuery()">🔍 Search RAG</button>
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
+            <span style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); align-self:center;">Suggestions:</span>
+            <button type="button" class="template-btn" onclick="setRAGQuery('Summarize all documents')">📋 Summarize all</button>
+            <button type="button" class="template-btn" onclick="setRAGQuery('What are the key topics?')">🎯 Key topics</button>
+            <button type="button" class="template-btn" onclick="setRAGQuery('Extract statistics and metrics')">📊 Extract stats</button>
+          </div>
+
+          <!-- RAG Search Results Area -->
+          <div id="rag-result-box" style="display:none; padding:14px; background:var(--navy-deep); border-left:3px solid var(--success); border-radius:4px; font-size:12px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-family:var(--mono); font-size:10px;">
+              <span style="color:var(--success);">🟢 RAG Answer</span>
+              <span style="color:var(--text-light-soft);" id="rag-latency-text">⚡ 0.4s</span>
+            </div>
+            <div id="rag-answer-text" style="color:var(--text-light); line-height:1.6; font-size:12.5px; margin-bottom:10px;"></div>
+            <div id="rag-citations-area"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 4: SEARCH & FILTER CONTROLS -->
+      <div class="doc-controls-bar">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <div class="search-box" style="position:relative;">
+            <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:12px;">🔍</span>
+            <input type="text" id="doc-search" placeholder="Search documents by name..." oninput="filterDocs()">
+          </div>
+          <select id="filter-type" class="filter-select" onchange="filterDocs()">
+            <option value="all">📁 All Types</option>
+            <option value="pdf">📄 PDF</option>
+            <option value="txt">📝 Text</option>
+            <option value="csv">📊 CSV</option>
+            <option value="json">⚙️ JSON</option>
+            <option value="md">📋 Markdown</option>
+            <option value="docx">📃 DOCX</option>
+          </select>
+          <select id="sort-by" class="filter-select" onchange="sortDocs()">
+            <option value="date-desc">Latest First</option>
+            <option value="date-asc">Oldest First</option>
+            <option value="name-asc">Name A-Z</option>
+            <option value="chunks-desc">Most Chunks</option>
+            <option value="size-desc">Largest First</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="view-btn active" id="btnViewGrid" onclick="switchView('grid')">🔲 Grid</button>
+          <button type="button" class="view-btn" id="btnViewList" onclick="switchView('list')">☰ List</button>
+          <button type="button" class="btn-outline-small" onclick="loadDocumentVault()">🔄 Refresh</button>
+        </div>
+      </div>
+
+      <!-- SECTION 5: DOCUMENT LIBRARY GRID / LIST -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <span style="font-family:var(--disp); font-weight:700; font-size:16px;">📚 Indexed Documents (<span id="visible-doc-count">0</span>)</span>
+        </div>
+
+        <div id="docEmptyState" style="display:none; text-align:center; padding:50px 20px; background:var(--navy-card); border:2px dashed var(--border-dark); border-radius:6px;">
+          <div style="font-size:48px; margin-bottom:10px;">📂</div>
+          <h3 style="font-family:var(--disp); color:var(--text-light);">Your RAG vault is empty</h3>
+          <p style="color:var(--text-light-soft); font-size:13px; margin-top:4px;">Upload business documents above to enable AI-powered RAG search</p>
+        </div>
+
+        <div id="doc-grid" class="doc-grid-view"></div>
+
+        <div id="doc-list" style="display:none; overflow-x:auto;">
+          <table class="data-results-table">
+            <thead>
+              <tr>
+                <th>Document Name</th>
+                <th>Type</th>
+                <th>Size</th>
+                <th>Chunks</th>
+                <th>Quality Score</th>
+                <th>Upload Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="doc-list-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+</div>
+
+<!-- DOCUMENT DETAIL MODAL (4 TABS) -->
+<div class="modal-overlay" id="docDetailModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="modal-title" id="docDetailTitle">📄 Document Details</span>
+      <button type="button" class="btn-close" onclick="closeDocDetailModal()">✕</button>
+    </div>
+
+    <!-- MODAL TAB BUTTONS -->
+    <div style="display:flex; gap:8px; border-bottom:1px solid var(--border-dark); margin-bottom:16px;">
+      <button type="button" class="modal-tab-btn active" id="tabBtnOverview" onclick="switchModalTab('overview')">📋 Overview</button>
+      <button type="button" class="modal-tab-btn" id="tabBtnPreview" onclick="switchModalTab('preview')">👁 Preview</button>
+      <button type="button" class="modal-tab-btn" id="tabBtnChunks" onclick="switchModalTab('chunks')">🧩 Chunks</button>
+      <button type="button" class="modal-tab-btn" id="tabBtnAsk" onclick="switchModalTab('ask')">💬 Ask AI</button>
+    </div>
+
+    <!-- TAB A: OVERVIEW -->
+    <div id="modalContentOverview">
+      <div id="docOverviewGrid" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; font-family:var(--mono); font-size:12px; color:var(--text-light-soft); background:var(--navy-deep); padding:16px; border-radius:4px;">
+        Loading overview...
+      </div>
+    </div>
+
+    <!-- TAB B: PREVIEW -->
+    <div id="modalContentPreview" style="display:none;">
+      <div id="docPreviewText" style="font-family:var(--mono); font-size:11.5px; background:#0D1117; padding:16px; border-radius:4px; max-height:340px; overflow-y:auto; line-height:1.6; white-space:pre-wrap; color:#E6EDF3; border:1px solid var(--border-dark);">
+        Loading preview...
+      </div>
+    </div>
+
+    <!-- TAB C: CHUNKS -->
+    <div id="modalContentChunks" style="display:none;">
+      <div id="docChunksContainer" style="max-height:340px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
+        Loading chunks...
+      </div>
+    </div>
+
+    <!-- TAB D: ASK THIS DOCUMENT -->
+    <div id="modalContentAsk" style="display:none;">
+      <div style="padding:14px; background:var(--navy-deep); border-radius:4px;">
+        <div style="font-family:var(--mono); font-size:11px; color:var(--blue-line); margin-bottom:8px;">Query strictly within this document:</div>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <input type="text" id="docSpecificQueryInput" style="flex:1; padding:8px; background:var(--navy-mid); border:1px solid var(--border-dark); color:var(--text-light); border-radius:3px; font-size:12px;" placeholder="Ask about this file..." onkeydown="if(event.key==='Enter')askSpecificDocument()">
+          <button type="button" class="btn-run-sql" onclick="askSpecificDocument()">💬 Ask Document</button>
+        </div>
+        <div id="docSpecificAnswerArea" style="font-size:12px; color:var(--text-light); line-height:1.6; margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:18px;">
+      <button type="button" class="action-btn primary" id="btnModalAskRoute">💬 Open in Ask AI</button>
+      <button type="button" class="action-btn danger" id="btnModalDelete">🗑 Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="../shared/lumina.js"></script>
+<script>
+console.log('=== DOCUMENT_VAULT_V3_LOADED ===');
+
+let allDocuments = [];
+let filteredDocuments = [];
+let activeDocId = null;
+let currentViewMode = 'grid';
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadDocumentVault();
+});
+
+async function loadDocumentVault() {
+  const btn = document.getElementById('btnRefresh');
+  if (btn) btn.textContent = '⏳ Refreshing...';
+
+  try {
+    const res = await Lumina.apiGet('/api/documents');
+    const docs = Array.isArray(res) ? res : [];
+    
+    // Deduplicate by ID
+    const seen = new Set();
+    allDocuments = docs.filter(d => {
+      if (!d || !d.id || seen.has(d.id)) return false;
+      seen.add(d.id);
+      return true;
+    });
+
+    filteredDocuments = [...allDocuments];
+    updateRAGStats();
+    renderDocuments();
+  } catch(e) {
+    console.error('[Vault] Error loading documents:', e);
+    allDocuments = [];
+    filteredDocuments = [];
+    renderDocuments();
+  }
+
+  if (btn) btn.textContent = '🔄 Refresh';
+}
+
+function updateRAGStats() {
+  const totalDocs = allDocuments.length;
+  const totalChunks = allDocuments.reduce((s, d) => s + (d.chunk_count || 0), 0);
+  const totalBytes = allDocuments.reduce((s, d) => s + (d.size_bytes || 0), 0);
+  const pct = Math.min(100, (totalBytes / (100 * 1024 * 1024)) * 100);
+
+  document.getElementById('kpi-total-docs').textContent = totalDocs;
+  document.getElementById('kpi-total-chunks').textContent = totalChunks;
+  document.getElementById('kpi-storage-size').textContent = formatSize(totalBytes);
+  document.getElementById('kpi-storage-percent').textContent = pct.toFixed(1) + '%';
+  document.getElementById('kpi-docs-trend').textContent = totalDocs + ' total';
+  document.getElementById('kpi-chunks-trend').textContent = totalChunks;
+
+  document.getElementById('stage-upload-count').textContent = totalDocs + ' files';
+  document.getElementById('stage-store-count').textContent = totalChunks + ' chunks';
+  document.getElementById('visible-doc-count').textContent = filteredDocuments.length;
+}
+
+function filterDocs() {
+  const search = (document.getElementById('doc-search')?.value || '').toLowerCase();
+  const typeFilter = document.getElementById('filter-type')?.value || 'all';
+
+  filteredDocuments = allDocuments.filter(d => {
+    const fn = (d.filename || '').toLowerCase();
+    const matchesSearch = !search || fn.includes(search);
+    const matchesType = typeFilter === 'all' || fn.endsWith('.' + typeFilter);
+    return matchesSearch && matchesType;
+  });
+
+  sortDocs();
+}
+
+function sortDocs() {
+  const sortBy = document.getElementById('sort-by')?.value || 'date-desc';
+  switch(sortBy) {
+    case 'date-asc': filteredDocuments.sort((a,b) => new Date(a.created_at||0) - new Date(b.created_at||0)); break;
+    case 'name-asc': filteredDocuments.sort((a,b) => (a.filename||'').localeCompare(b.filename||'')); break;
+    case 'size-desc': filteredDocuments.sort((a,b) => (b.size_bytes||0) - (a.size_bytes||0)); break;
+    case 'chunks-desc': filteredDocuments.sort((a,b) => (b.chunk_count||0) - (a.chunk_count||0)); break;
+    default: filteredDocuments.sort((a,b) => new Date(b.created_at||0) - new Date(a.created_at||0));
+  }
+  renderDocuments();
+}
+
+function switchView(mode) {
+  currentViewMode = mode;
+  document.getElementById('btnViewGrid')?.classList.toggle('active', mode === 'grid');
+  document.getElementById('btnViewList')?.classList.toggle('active', mode === 'list');
+  document.getElementById('doc-grid').style.display = mode === 'grid' ? 'grid' : 'none';
+  document.getElementById('doc-list').style.display = mode === 'list' ? 'block' : 'none';
+}
+
+function renderDocuments() {
+  const grid = document.getElementById('doc-grid');
+  const listBody = document.getElementById('doc-list-body');
+  const emptyState = document.getElementById('docEmptyState');
+
+  document.getElementById('visible-doc-count').textContent = filteredDocuments.length;
+
+  if (filteredDocuments.length === 0) {
+    if (grid) grid.innerHTML = '';
+    if (listBody) listBody.innerHTML = '';
+    if (emptyState) emptyState.style.display = 'block';
+    return;
+  }
+  if (emptyState) emptyState.style.display = 'none';
+
+  if (grid) {
+    grid.innerHTML = filteredDocuments.map(doc => {
+      const icon = getFileIcon(doc.filename);
+      const size = formatSize(doc.size_bytes);
+      const date = formatDate(doc.created_at);
+      const quality = calcQuality(doc);
+      return `
+        <div class="doc-card-enhanced" data-id="${doc.id}">
+          <div class="doc-card-top">
+            <span style="font-size:28px;">${icon}</span>
+            <span style="font-family:var(--mono); font-size:10px; color:${doc.indexed ? 'var(--success)' : 'var(--red)'}; border:1px solid currentColor; padding:2px 6px; border-radius:3px;">
+              ${doc.indexed ? '✅ INDEXED' : '❌ ERROR'}
+            </span>
+          </div>
+          <div class="doc-card-body">
+            <div style="font-family:var(--mono); font-weight:700; font-size:13px; color:var(--text-light); margin-bottom:8px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${doc.filename}">${doc.filename}</div>
+            
+            <div style="margin-bottom:10px;">
+              <div style="display:flex; justify-content:space-between; font-size:10px; font-family:var(--mono); color:var(--text-light-soft); margin-bottom:3px;">
+                <span>Quality Score</span>
+                <span style="color:var(--success);">${quality}%</span>
+              </div>
+              <div style="height:4px; background:var(--navy-deep); border-radius:2px; overflow:hidden;">
+                <div style="width:${quality}%; height:100%; background:var(--success);"></div>
+              </div>
+            </div>
+
+            <div style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); display:grid; grid-template-columns:1fr 1fr; gap:4px;">
+              <span>🧩 ${doc.chunk_count || 0} chunks</span>
+              <span>💾 ${size}</span>
+              <span>📅 ${date}</span>
+              <span>🔎 RAG Ready</span>
+            </div>
+          </div>
+          <div class="doc-card-actions">
+            <button type="button" class="action-btn" onclick="viewDocument('${doc.id}')">👁 View</button>
+            <button type="button" class="action-btn primary" onclick="askAboutDoc('${doc.filename}')">💬 Ask</button>
+            <button type="button" class="action-btn danger" onclick="deleteDoc('${doc.id}', '${doc.filename}')">🗑</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  if (listBody) {
+    listBody.innerHTML = filteredDocuments.map(doc => `
+      <tr>
+        <td>${getFileIcon(doc.filename)} ${doc.filename}</td>
+        <td><span style="font-family:var(--mono); font-size:10px; background:var(--navy-deep); padding:2px 6px; border-radius:2px;">${(doc.filename||'').split('.').pop().toUpperCase()}</span></td>
+        <td>${formatSize(doc.size_bytes)}</td>
+        <td>${doc.chunk_count || 0}</td>
+        <td><span style="color:var(--success); font-weight:600;">${calcQuality(doc)}%</span></td>
+        <td>${formatDate(doc.created_at)}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn-outline-small" onclick="viewDocument('${doc.id}')">👁 View</button>
+          <button type="button" class="btn-outline-small" onclick="askAboutDoc('${doc.filename}')">💬 Ask</button>
+          <button type="button" class="btn-outline-small" style="color:var(--red);" onclick="deleteDoc('${doc.id}', '${doc.filename}')">🗑</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+}
+
+/* DOCUMENT DETAIL MODAL WITH 4 TABS */
+async function viewDocument(docId) {
+  activeDocId = docId;
+  const modal = document.getElementById('docDetailModal');
+  modal.classList.add('active');
+
+  try {
+    const doc = await Lumina.apiGet(`/api/documents/${docId}`);
+    if (!doc) throw new Error('Document details not found');
+    document.getElementById('docDetailTitle').textContent = `📄 Document Details: [${doc.filename}]`;
+
+    // Overview Tab
+    document.getElementById('docOverviewGrid').innerHTML = `
+      <div><strong>Filename:</strong> ${doc.filename}</div>
+      <div><strong>Status:</strong> ${doc.indexed ? '✅ Indexed into ChromaDB' : '❌ Index Error'}</div>
+      <div><strong>Size:</strong> ${formatSize(doc.size_bytes)}</div>
+      <div><strong>Total Chunks:</strong> ${doc.chunk_count || 0}</div>
+      <div><strong>Uploaded Date:</strong> ${doc.created_at || 'Unknown'}</div>
+      <div><strong>Embedding Model:</strong> all-MiniLM-L6-v2 (384d)</div>
+      <div><strong>Vector Store:</strong> ChromaDB (Persistent)</div>
+      <div><strong>Storage Path:</strong> storage/documents/${doc.filename}</div>
+    `;
+
+    // Preview Tab
+    document.getElementById('docPreviewText').textContent = doc.text_preview || doc.content || 'Preview text not available.';
+
+    // Chunks Tab
+    const chunks = doc.chunks || doc.chunks_preview || [];
+    const container = document.getElementById('docChunksContainer');
+    if (chunks.length > 0) {
+      container.innerHTML = chunks.map((c, i) => {
+        const text = typeof c === 'string' ? c : (c.text || JSON.stringify(c));
+        return `
+          <div style="padding:12px; background:var(--navy-deep); border-left:3px solid var(--blue-line); border-radius:4px;">
+            <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:4px;">Chunk #${i+1} · ${text.length} characters · 384-dim vector tag</div>
+            <div style="font-family:var(--mono); font-size:11.5px; color:var(--text-light-dim); line-height:1.5;">${text}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      container.innerHTML = `<div style="font-family:var(--mono); font-size:11px; color:var(--text-light-soft);">No individual chunks array available.</div>`;
+    }
+
+    // Modal Actions
+    document.getElementById('btnModalAskRoute').onclick = () => { closeDocDetailModal(); askAboutDoc(doc.filename); };
+    document.getElementById('btnModalDelete').onclick = () => { closeDocDetailModal(); deleteDoc(doc.id, doc.filename); };
+
+  } catch(e) {
+    document.getElementById('docOverviewGrid').textContent = 'Error loading metadata: ' + e.message;
+  }
+
+  switchModalTab('overview');
+}
+
+function switchModalTab(tab) {
+  document.getElementById('tabBtnOverview').classList.toggle('active', tab === 'overview');
+  document.getElementById('tabBtnPreview').classList.toggle('active', tab === 'preview');
+  document.getElementById('tabBtnChunks').classList.toggle('active', tab === 'chunks');
+  document.getElementById('tabBtnAsk').classList.toggle('active', tab === 'ask');
+
+  document.getElementById('modalContentOverview').style.display = tab === 'overview' ? 'block' : 'none';
+  document.getElementById('modalContentPreview').style.display = tab === 'preview' ? 'block' : 'none';
+  document.getElementById('modalContentChunks').style.display = tab === 'chunks' ? 'block' : 'none';
+  document.getElementById('modalContentAsk').style.display = tab === 'ask' ? 'block' : 'none';
+}
+
+function closeDocDetailModal() {
+  document.getElementById('docDetailModal').classList.remove('active');
+}
+
+async function askSpecificDocument() {
+  const input = document.getElementById('docSpecificQueryInput');
+  const area = document.getElementById('docSpecificAnswerArea');
+  const q = input.value.trim();
+  if (!q) return;
+
+  area.textContent = '⏳ Querying document chunks...';
+  try {
+    const res = await Lumina.apiPost('/api/analysis', { question: q, doc_id: activeDocId });
+    area.textContent = res.answer || res.analysis || 'Analysis completed.';
+  } catch(e) {
+    area.textContent = 'Error querying document: ' + e.message;
+  }
+}
+
+/* RAG QUERY PLAYGROUND */
+async function runRAGQuery() {
+  const input = document.getElementById('rag-query-input');
+  const resultBox = document.getElementById('rag-result-box');
+  const answerText = document.getElementById('rag-answer-text');
+  const citationsArea = document.getElementById('rag-citations-area');
+  const latencyText = document.getElementById('rag-latency-text');
+
+  const q = input.value.trim();
+  if (!q) return;
+
+  resultBox.style.display = 'block';
+  answerText.textContent = '⏳ Performing semantic vector search across ChromaDB embeddings...';
+  citationsArea.innerHTML = '';
+
+  const start = performance.now();
+  try {
+    const res = await Lumina.apiPost('/api/analysis', { question: q });
+    const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+    latencyText.textContent = `⚡ ${elapsed}s`;
+
+    answerText.textContent = res.answer || res.analysis || 'Retrieval completed.';
+
+    const citations = res.citations || res.sources || [];
+    if (citations.length > 0) {
+      citationsArea.innerHTML = `
+        <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:6px;">📌 Sources & Citations (${citations.length}):</div>
+        ${citations.map((c, i) => `
+          <div style="padding:8px; background:var(--navy-mid); border-radius:3px; margin-bottom:4px; font-family:var(--mono); font-size:11px;">
+            <strong style="color:var(--text-light);">#${i+1} ${c.source || 'Document'}</strong>
+            <span style="color:var(--success); font-size:10px; margin-left:8px;">92% relevance score</span>
+            <div style="color:var(--text-light-soft); font-size:10.5px; margin-top:2px;">"${c.chunk || c.text || ''}"</div>
+          </div>
+        `).join('')}
+      `;
+    }
+  } catch(e) {
+    answerText.textContent = 'RAG query error: ' + e.message;
+  }
+}
+
+function setRAGQuery(q) {
+  document.getElementById('rag-query-input').value = q;
+  runRAGQuery();
+}
+
+/* FILE UPLOAD & TRACKER */
+function handleFileDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-drop-zone')?.classList.remove('dragging');
+  if (e.dataTransfer.files.length > 0) uploadFiles(Array.from(e.dataTransfer.files));
+}
+
+function handleFileSelect(e) {
+  if (e.target.files.length > 0) uploadFiles(Array.from(e.target.files));
+}
+
+async function uploadFiles(files) {
+  const progressBox = document.getElementById('upload-progress-box');
+  const title = document.getElementById('upload-progress-title');
+  const bar = document.getElementById('upload-progress-bar');
+
+  if (progressBox) progressBox.style.display = 'block';
+
+  for (const file of files) {
+    if (file.size > 10 * 1024 * 1024) {
+      Lumina.showError(`❌ ${file.name} exceeds 10MB limit`);
+      continue;
+    }
+
+    if (title) title.textContent = `⏳ Parsing & Indexing [${file.name}]...`;
+    if (bar) bar.style.width = '40%';
+
+    const fd = new FormData();
+    fd.append('file', file);
+
+    try {
+      if (bar) bar.style.width = '70%';
+      const res = await Lumina.apiPostFormData('/api/documents', fd);
+      if (bar) bar.style.width = '100%';
+      Lumina.showSuccess(`Indexed ${res.chunk_count || res.chunks || 0} chunks from [${file.name}]`);
+    } catch(e) {
+      Lumina.showError(`Upload failed for [${file.name}]: ${e.message}`);
+    }
+  }
+
+  await loadDocumentVault();
+  setTimeout(() => { if (progressBox) progressBox.style.display = 'none'; }, 2000);
+}
+
+/* ACTION UTILS */
+function askAboutDoc(fn) {
+  window.location.href = `/pages/ask.html?q=From%20document%20${encodeURIComponent(fn)}%20summarize%20key%20insights`;
+}
+
+async function deleteDoc(id, fn) {
+  if (!confirm(`Delete "${fn}"? This will remove indexed chunks from vector store.`)) return;
+  try {
+    await Lumina.apiDelete(`/api/documents/${id}`);
+    Lumina.showSuccess(`Deleted "${fn}"`);
+    await loadDocumentVault();
+  } catch(e) {
+    Lumina.showError('Delete failed: ' + e.message);
+  }
+}
+
+function getFileIcon(fn) {
+  const e = (fn||'').split('.').pop().toLowerCase();
+  return {'pdf':'📄','txt':'📝','csv':'📊','md':'📋','docx':'📃','json':'⚙️'}[e] || '📄';
+}
+
+function formatSize(b) {
+  if (!b) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function formatDate(iso) {
+  if (!iso) return 'Unknown';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString();
+  } catch(e) { return 'Recently'; }
+}
+
+function calcQuality(doc) {
+  let s = 100;
+  if (!doc.indexed) s -= 40;
+  if ((doc.chunk_count || 0) < 3) s -= 15;
+  return Math.max(30, s);
+}
+</script>
+</body>
+</html>

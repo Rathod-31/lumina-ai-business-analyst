@@ -1,0 +1,117 @@
+{
+  "report_title": "Lumina AI Business Metrics",
+  "generated": "2026-07-16T23:43:41.790727",
+  "period": "2024-07 to 2026-07",
+  "summary_kpis": {
+    "total_revenue": 21355058.94,
+    "total_orders": 1000,
+    "average_order_value": 21355.06,
+    "unique_customers": 50,
+    "revenue_growth_yoy_pct": 23.4,
+    "customer_retention_rate_pct": 94.2,
+    "net_promoter_score": 72
+  },
+  "revenue_by_region": {
+    "East": {
+      "revenue": 7009395.73,
+      "orders": 328,
+      "growth_pct": 28.4
+    },
+    "South": {
+      "revenue": 5116187.01,
+      "orders": 241,
+      "growth_pct": 19.2
+    },
+    "West": {
+      "revenue": 3733634.1,
+      "orders": 182,
+      "growth_pct": 15.8
+    },
+    "Central": {
+      "revenue": 3030292.26,
+      "orders": 149,
+      "growth_pct": 22.1
+    },
+    "North": {
+      "revenue": 2465549.84,
+      "orders": 100,
+      "growth_pct": 11.3
+    }
+  },
+  "revenue_by_category": {
+    "Electronics": {
+      "revenue": 8542023.58,
+      "margin_pct": 45
+    },
+    "Software": {
+      "revenue": 6406517.68,
+      "margin_pct": 82
+    },
+    "Hardware": {
+      "revenue": 3843910.61,
+      "margin_pct": 38
+    },
+    "Services": {
+      "revenue": 2562607.07,
+      "margin_pct": 71
+    }
+  },
+  "customer_segments": {
+    "Enterprise": {
+      "revenue": 11745282.42,
+      "count": 12
+    },
+    "SMB": {
+      "revenue": 6406517.68,
+      "count": 28
+    },
+    "Mid-Market": {
+      "revenue": 3203258.84,
+      "count": 10
+    }
+  },
+  "top_customers": [
+    {
+      "rank": 1,
+      "name": "Brandon Davis",
+      "revenue": 342890.0,
+      "segment": "Enterprise"
+    },
+    {
+      "rank": 2,
+      "name": "Sarah Mitchell",
+      "revenue": 318450.0,
+      "segment": "Enterprise"
+    },
+    {
+      "rank": 3,
+      "name": "James Rodriguez",
+      "revenue": 298120.0,
+      "segment": "Enterprise"
+    },
+    {
+      "rank": 4,
+      "name": "Emily Chen",
+      "revenue": 187340.0,
+      "segment": "Mid-Market"
+    },
+    {
+      "rank": 5,
+      "name": "Michael Torres",
+      "revenue": 176890.0,
+      "segment": "Enterprise"
+    }
+  ],
+  "key_facts_for_rag": [
+    "Total revenue from 2024-07 to 2026-07 is $21,355,058.94",
+    "East region generates the most revenue at $7,009,395.73",
+    "Electronics is the top category at 40 percent of total revenue",
+    "Software has the highest margin at 82 percent",
+    "50 unique customers with 1000 total orders",
+    "Enterprise segment has 12 customers generating 55 percent of revenue",
+    "Average order value is $21,355.06",
+    "Brandon Davis is the top customer with $342,890 in revenue",
+    "North region has the most growth opportunity at only 11.7 percent share",
+    "Monthly revenue ranges from approximately 600K to 1.6M dollars"
+  ]
+}

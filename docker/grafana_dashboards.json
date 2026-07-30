@@ -1,0 +1,11 @@
+{
+  "dashboards": [
+    {"title": "API Overview", "panels": ["api_request_total", "active_sessions"]},
+    {"title": "Agent Performance", "panels": ["agent_execution_time"]},
+    {"title": "LLM Usage", "panels": ["llm_calls_total", "llm_fallback_total"]},
+    {"title": "RAG Health", "panels": ["rag_retrieval_time"]},
+    {"title": "DB Performance", "panels": ["sql_success_rate"]},
+    {"title": "Cost", "panels": ["llm_calls_total", "estimated_cost"]}
+  ],
+  "note": "Provisioning stubs mapping Prometheus metrics (Phase 6.10) to Grafana panels (Phase 9.4)."
+}

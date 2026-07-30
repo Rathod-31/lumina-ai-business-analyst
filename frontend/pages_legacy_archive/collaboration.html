@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Lumina — Collaboration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#0E2038;--navy-mid:#162C4A;--paper:#F0F2E9;--red:#E85A4F;--blue:#8AB4D6;--gold:#E5B15C;--teal:#6FB8B2;--purple:#A099D9;--green:#7FB08A;--text-bright:#F0F2E9;--text-mid:#A8B8C8;--text-dim:#5A7A9A;--border:rgba(138,180,214,.15);--border-mid:rgba(138,180,214,.25);--card-bg:#162C4A;--radius:6px;--radius-lg:10px;--shadow-card:0 2px 12px rgba(0,0,0,.25)}
+html,body{height:100%;background:var(--navy);color:var(--text-bright);font-family:'Inter',sans-serif;font-size:14px;overflow:hidden}
+.app{display:flex;height:100vh;overflow:hidden}
+
+.sidebar{width:220px;min-width:220px;background:var(--navy-mid);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.sidebar-logo{padding:20px 20px 16px;border-bottom:1px solid var(--border)}
+.sidebar-logo .wordmark{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--paper);letter-spacing:.08em}
+.sidebar-logo .tagline{font-size:10px;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase;margin-top:2px}
+.sidebar-nav{flex:1;overflow-y:auto;padding:12px 0}
+.sidebar-nav::-webkit-scrollbar{width:3px}.sidebar-nav::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:2px}
+.nav-section-label{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim);padding:12px 20px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:var(--text-mid);text-decoration:none;font-size:13px;font-weight:500;transition:all .18s;border-left:2px solid transparent;cursor:pointer}
+.nav-item:hover{color:var(--text-bright);background:rgba(138,180,214,.07)}
+.nav-item.active{color:var(--teal);background:rgba(111,184,178,.08);border-left-color:var(--teal)}
+.nav-item .nav-icon{width:16px;height:16px;opacity:.8;flex-shrink:0}
+.sidebar-footer{padding:14px 20px;border-top:1px solid var(--border)}
+.user-row{display:flex;align-items:center;gap:10px}
+.user-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:var(--navy)}
+.user-info{flex:1;min-width:0}.user-name{font-size:12px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-role{font-size:10px;color:var(--text-dim);letter-spacing:.06em}
+.logout-btn{background:none;border:none;color:var(--text-dim);cursor:pointer;padding:4px;border-radius:var(--radius);display:flex;align-items:center;transition:color .18s}.logout-btn:hover{color:var(--red)}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.main::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(138,180,214,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(138,180,214,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;z-index:0}
+.main::after{content:'';position:absolute;top:16px;left:16px;width:24px;height:24px;border-top:1px solid rgba(138,180,214,.2);border-left:1px solid rgba(138,180,214,.2);pointer-events:none;z-index:1}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:60px;border-bottom:1px solid var(--border);background:rgba(14,32,56,.85);backdrop-filter:blur(8px);flex-shrink:0;position:relative;z-index:10}
+.topbar-left{display:flex;flex-direction:column;gap:2px}
+.topbar-title{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--paper);letter-spacing:.03em}
+.topbar-fig{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.topbar-badge{display:flex;align-items:center;gap:6px;background:rgba(138,180,214,.1);border:1px solid var(--border-mid);border-radius:var(--radius);padding:5px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--blue)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:var(--radius);font-size:12px;font-weight:600;cursor:pointer;transition:all .18s;border:1px solid transparent;white-space:nowrap;font-family:'Inter',sans-serif}
+.btn-red{background:var(--red);color:#fff;border-color:var(--red)}.btn-red:hover{background:#d44a3f;transform:translateY(-1px)}
+.btn-ghost{background:transparent;color:var(--text-mid);border-color:var(--border)}.btn-ghost:hover{color:var(--text-bright);border-color:var(--border-mid);background:rgba(138,180,214,.08)}
+.btn-blue{background:rgba(138,180,214,.15);color:var(--blue);border-color:rgba(138,180,214,.3)}.btn-blue:hover{background:rgba(138,180,214,.25)}
+.btn-teal{background:rgba(111,184,178,.15);color:var(--teal);border-color:rgba(111,184,178,.3)}.btn-teal:hover{background:rgba(111,184,178,.25)}
+.btn-sm{padding:4px 10px;font-size:11px}
+
+.content{flex:1;overflow-y:auto;padding:24px 28px 40px;position:relative;z-index:1}
+.content::-webkit-scrollbar{width:6px}.content::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:3px}
+
+.section{margin-bottom:26px}
+.section-header{display:flex;align-items:center;margin-bottom:14px;gap:10px}
+.section-fig{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.section-line{flex:1;height:1px;background:var(--border)}
+.section-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--paper);letter-spacing:.02em;white-space:nowrap}
+
+/* HERO STATS */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:1100px){.stats-row{grid-template-columns:repeat(2,1fr)}}
+.stat-card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;position:relative;overflow:hidden;transition:all .22s}
+.stat-card:hover{border-color:var(--border-mid);transform:translateY(-2px);box-shadow:var(--shadow-card)}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.stat-card.s1::before{background:var(--teal)}.stat-card.s2::before{background:var(--blue)}.stat-card.s3::before{background:var(--purple)}.stat-card.s4::before{background:var(--gold)}
+.stat-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+.stat-icon{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.stat-card.s1 .stat-icon{background:rgba(111,184,178,.12);color:var(--teal)}
+.stat-card.s2 .stat-icon{background:rgba(138,180,214,.12);color:var(--blue)}
+.stat-card.s3 .stat-icon{background:rgba(160,153,217,.12);color:var(--purple)}
+.stat-card.s4 .stat-icon{background:rgba(229,177,92,.12);color:var(--gold)}
+.stat-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px}
+.stat-value{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--paper);line-height:1.1}
+.stat-sub{font-size:11px;color:var(--text-dim);margin-top:4px;display:flex;align-items:center;gap:4px}
+
+/* TEAM PRESENCE */
+.presence-card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px 20px;transition:all .22s}
+.presence-card:hover{border-color:var(--border-mid);box-shadow:var(--shadow-card)}
+.presence-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.presence-title{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--paper)}
+.presence-avatars{display:flex;align-items:center;gap:-4px;flex-wrap:wrap}
+.pres-av{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--navy);border:3px solid var(--card-bg);margin-left:-8px;position:relative;cursor:default;transition:all .2s}
+.pres-av:first-child{margin-left:0}
+.pres-av:hover{transform:translateY(-3px) scale(1.08);z-index:5}
+.pres-av::after{content:'';position:absolute;bottom:-2px;right:-2px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card-bg)}
+.pres-av.online::after{background:var(--green)}
+.pres-av.idle::after{background:var(--gold)}
+.pres-av.offline::after{background:var(--text-dim)}
+.pres-more{width:38px;height:38px;border-radius:50%;background:rgba(138,180,214,.1);border:3px solid var(--card-bg);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:var(--text-mid);margin-left:-8px;cursor:pointer;transition:all .2s}
+.pres-more:hover{background:rgba(138,180,214,.2);transform:translateY(-3px) scale(1.08)}
+.presence-summary{display:flex;gap:16px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:11px}
+.presence-summary span{display:flex;align-items:center;gap:5px;color:var(--text-mid)}
+.presence-summary .dot{width:7px;height:7px;border-radius:50%}
+
+/* GRID */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid-21{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+.grid-12{display:grid;grid-template-columns:1fr 2fr;gap:18px}
+@media(max-width:1200px){.grid-2,.grid-21,.grid-12{grid-template-columns:1fr}}
+
+.card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;transition:all .22s}
+.card:hover{border-color:var(--border-mid);box-shadow:var(--shadow-card)}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border)}
+.card-title{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--paper)}
+.card-badge{font-family:'JetBrains Mono',monospace;font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(138,180,214,.1);color:var(--blue)}
+
+/* SHARED SESSIONS */
+.sess-list{max-height:480px;overflow-y:auto}
+.sess-list::-webkit-scrollbar{width:4px}.sess-list::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:2px}
+.sess-item{padding:14px 20px;border-bottom:1px solid rgba(138,180,214,.05);transition:background .12s;cursor:pointer;position:relative}
+.sess-item:hover{background:rgba(138,180,214,.04)}
+.sess-item:last-child{border-bottom:none}
+.sess-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+.sess-name{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:var(--paper);display:flex;align-items:center;gap:8px}
+.sess-icon{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0}
+.sess-icon.chat{background:rgba(138,180,214,.15);color:var(--blue)}
+.sess-icon.analytics{background:rgba(232,90,79,.15);color:var(--red)}
+.sess-icon.report{background:rgba(127,176,138,.15);color:var(--green)}
+.sess-icon.query{background:rgba(229,177,92,.15);color:var(--gold)}
+.sess-status{font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:3px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.sess-status.live{background:rgba(232,90,79,.15);color:var(--red);animation:pulse 1.5s ease-in-out infinite}
+.sess-status.active{background:rgba(127,176,138,.15);color:var(--green)}
+.sess-status.archived{background:rgba(138,180,214,.1);color:var(--text-dim)}
+.sess-desc{font-size:12px;color:var(--text-mid);line-height:1.5;margin-bottom:10px}
+.sess-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Lumina — Collaboration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#0E2038;--navy-mid:#162C4A;--paper:#F0F2E9;--red:#E85A4F;--blue:#8AB4D6;--gold:#E5B15C;--teal:#6FB8B2;--purple:#A099D9;--green:#7FB08A;--text-bright:#F0F2E9;--text-mid:#A8B8C8;--text-dim:#5A7A9A;--border:rgba(138,180,214,.15);--border-mid:rgba(138,180,214,.25);--card-bg:#162C4A;--radius:6px;--radius-lg:10px;--shadow-card:0 2px 12px rgba(0,0,0,.25)}
+html,body{height:100%;background:var(--navy);color:var(--text-bright);font-family:'Inter',sans-serif;font-size:14px;overflow:hidden}
+.app{display:flex;height:100vh;overflow:hidden}
+
+.sidebar{width:220px;min-width:220px;background:var(--navy-mid);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.sidebar-logo{padding:20px 20px 16px;border-bottom:1px solid var(--border)}
+.sidebar-logo .wordmark{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--paper);letter-spacing:.08em}
+.sidebar-logo .tagline{font-size:10px;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase;margin-top:2px}
+.sidebar-nav{flex:1;overflow-y:auto;padding:12px 0}
+.sidebar-nav::-webkit-scrollbar{width:3px}.sidebar-nav::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:2px}
+.nav-section-label{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim);padding:12px 20px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:var(--text-mid);text-decoration:none;font-size:13px;font-weight:500;transition:all .18s;border-left:2px solid transparent;cursor:pointer}
+.nav-item:hover{color:var(--text-bright);background:rgba(138,180,214,.07)}
+.nav-item.active{color:var(--teal);background:rgba(111,184,178,.08);border-left-color:var(--teal)}
+.nav-item .nav-icon{width:16px;height:16px;opacity:.8;flex-shrink:0}
+.sidebar-footer{padding:14px 20px;border-top:1px solid var(--border)}
+.user-row{display:flex;align-items:center;gap:10px}
+.user-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:var(--navy)}
+.user-info{flex:1;min-width:0}.user-name{font-size:12px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-role{font-size:10px;color:var(--text-dim);letter-spacing:.06em}
+.logout-btn{background:none;border:none;color:var(--text-dim);cursor:pointer;padding:4px;border-radius:var(--radius);display:flex;align-items:center;transition:color .18s}.logout-btn:hover{color:var(--red)}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.main::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(138,180,214,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(138,180,214,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none;z-index:0}
+.main::after{content:'';position:absolute;top:16px;left:16px;width:24px;height:24px;border-top:1px solid rgba(138,180,214,.2);border-left:1px solid rgba(138,180,214,.2);pointer-events:none;z-index:1}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:60px;border-bottom:1px solid var(--border);background:rgba(14,32,56,.85);backdrop-filter:blur(8px);flex-shrink:0;position:relative;z-index:10}
+.topbar-left{display:flex;flex-direction:column;gap:2px}
+.topbar-title{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--paper);letter-spacing:.03em}
+.topbar-fig{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.topbar-badge{display:flex;align-items:center;gap:6px;background:rgba(138,180,214,.1);border:1px solid var(--border-mid);border-radius:var(--radius);padding:5px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--blue)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:var(--radius);font-size:12px;font-weight:600;cursor:pointer;transition:all .18s;border:1px solid transparent;white-space:nowrap;font-family:'Inter',sans-serif}
+.btn-red{background:var(--red);color:#fff;border-color:var(--red)}.btn-red:hover{background:#d44a3f;transform:translateY(-1px);box-shadow:0 4px 12px rgba(232,90,79,.3)}
+.btn-ghost{background:transparent;color:var(--text-mid);border-color:var(--border)}.btn-ghost:hover{color:var(--text-bright);border-color:var(--border-mid);background:rgba(138,180,214,.08)}
+.btn-blue{background:rgba(138,180,214,.15);color:var(--blue);border-color:rgba(138,180,214,.3)}.btn-blue:hover{background:rgba(138,180,214,.25)}
+.btn-teal{background:rgba(111,184,178,.15);color:var(--teal);border-color:rgba(111,184,178,.3)}.btn-teal:hover{background:rgba(111,184,178,.25)}
+.btn-sm{padding:4px 10px;font-size:11px}
+
+.content{flex:1;overflow-y:auto;padding:24px 28px 40px;position:relative;z-index:1}
+.content::-webkit-scrollbar{width:6px}.content::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:3px}
+
+.section{margin-bottom:26px}
+.section-header{display:flex;align-items:center;margin-bottom:14px;gap:10px}
+.section-fig{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.section-line{flex:1;height:1px;background:var(--border)}
+.section-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;color:var(--paper);letter-spacing:.02em;white-space:nowrap}
+
+/* HERO */
+.collab-hero{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:20px;position:relative;overflow:hidden}
+.collab-hero::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:linear-gradient(180deg,var(--teal),var(--purple),var(--blue))}
+.hero-left{display:flex;align-items:center;gap:16px}
+.hero-icon{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--teal),var(--purple));display:flex;align-items:center;justify-content:center;font-size:26px;color:#fff}
+.hero-txt-title{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--paper);margin-bottom:2px}
+.hero-txt-sub{font-size:12px;color:var(--text-mid);line-height:1.5;max-width:480px}
+.hero-team-stack{display:flex;align-items:center}
+.team-avatar{width:36px;height:36px;border-radius:50%;border:2px solid var(--card-bg);display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--navy);margin-left:-8px;position:relative;transition:transform .2s;cursor:default}
+.team-avatar:first-child{margin-left:0}
+.team-avatar:hover{transform:translateY(-3px);z-index:5}
+.team-avatar.online::after{content:'';position:absolute;bottom:0;right:0;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--card-bg)}
+.team-more{width:36px;height:36px;border-radius:50%;background:rgba(138,180,214,.15);color:var(--text-mid);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;border:2px solid var(--card-bg);margin-left:-8px}
+
+/* KPI */
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:1100px){.kpi-strip{grid-template-columns:repeat(2,1fr)}}
+.kpi-card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;position:relative;overflow:hidden;transition:all .22s}
+.kpi-card:hover{border-color:var(--border-mid);transform:translateY(-2px);box-shadow:var(--shadow-card)}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.kpi-card.k1::before{background:var(--teal)}.kpi-card.k2::before{background:var(--purple)}.kpi-card.k3::before{background:var(--gold)}.kpi-card.k4::before{background:var(--green)}
+.kpi-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+.kpi-icon{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.kpi-card.k1 .kpi-icon{background:rgba(111,184,178,.12);color:var(--teal)}
+.kpi-card.k2 .kpi-icon{background:rgba(160,153,217,.12);color:var(--purple)}
+.kpi-card.k3 .kpi-icon{background:rgba(229,177,92,.12);color:var(--gold)}
+.kpi-card.k4 .kpi-icon{background:rgba(127,176,138,.12);color:var(--green)}
+.kpi-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px}
+.kpi-value{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:var(--paper);line-height:1.1}
+.kpi-sub{font-size:11px;color:var(--text-dim);margin-top:4px}
+
+/* GRID */
+.grid-21{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:1200px){.grid-21,.grid-2{grid-template-columns:1fr}}
+
+.card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;transition:all .22s}
+.card:hover{border-color:var(--border-mid);box-shadow:var(--shadow-card)}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border)}
+.card-title{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--paper)}
+.card-badge{font-family:'JetBrains Mono',monospace;font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(138,180,214,.1);color:var(--blue)}
+
+/* SHARED SESSIONS */
+.share-list{max-height:500px;overflow-y:auto}
+.share-list::-webkit-scrollbar{width:4px}.share-list::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:2px}
+.share-item{padding:14px 20px;border-bottom:1px solid rgba(138,180,214,.05);transition:background .12s;position:relative}
+.share-item:hover{background:rgba(138,180,214,.04)}
+.share-item:last-child{border-bottom:none}
+.share-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+.share-title{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:var(--paper);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.share-tag{font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border-radius:3px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.share-tag.dashboard{background:rgba(138,180,214,.15);color:var(--blue)}
+.share-tag.analysis{background:rgba(229,177,92,.15);color:var(--gold)}
+.share-tag.report{background:rgba(127,176,138,.15);color:var(--green)}
+.share-tag.query{background:rgba(160,153,217,.15);color:var(--purple)}
+.share-actions{display:flex;gap:4px}
+.share-mini-btn{background:transparent;border:1px solid var(--border);border-radius:4px;color:var(--text-dim);cursor:pointer;padding:3px 6px;font-size:10px;transition:all .15s}
+.share-mini-btn:hover{color:var(--blue);border-color:var(--blue)}
+.share-mini-btn.del:hover{color:var(--red);border-color:var(--red)}
+.share-desc{font-size:12px;color:var(--text-mid);line-height:1.5;margin-bottom:8px}
+.share-meta{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim)}
+.share-meta-l{display:flex;gap:14px;flex-wrap:wrap}
+.share-avatars{display:flex}
+.share-avatars .team-avatar{width:22px;height:22px;font-size:9px;margin-left:-4px}
+
+/* COMMENTS FEED */
+.comment-item{padding:12px 20px;border-bottom:1px solid rgba(138,180,214,.05);display:flex;gap:10px;align-items:flex-start;transition:background .12s}
+.comment-item:hover{background:rgba(138,180,214,.04)}
+.comment-item:last-child{border-bottom:none}
+.comment-av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:var(--navy);flex-shrink:0}
+.comment-body{flex:1;min-width:0}
+.comment-top{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+.comment-name{font-size:12px;font-weight:600;color:var(--text-bright)}
+.comment-time{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim)}
+.comment-target{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--purple);background:rgba(160,153,217,.08);padding:1px 6px;border-radius:3px}
+.comment-text{font-size:12px;color:var(--text-mid);line-height:1.5;word-wrap:break-word}
+.comment-actions{display:flex;gap:10px;margin-top:6px}
+.comment-btn{background:none;border:none;color:var(--text-dim);font-size:10px;cursor:pointer;padding:0;font-family:'JetBrains Mono',monospace;transition:color .15s}
+.comment-btn:hover{color:var(--blue)}
+
+/* COMMENT COMPOSER */
+.composer{padding:14px 20px;border-top:1px solid var(--border);background:rgba(14,32,56,.4);display:flex;gap:10px;align-items:flex-start}
+.composer-av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;color:var(--navy);flex-shrink:0}
+.composer-input{flex:1;display:flex;flex-direction:column;gap:8px}
+.composer textarea{width:100%;background:rgba(14,32,56,.6);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text-bright);font-size:12px;font-family:'Inter',sans-serif;resize:none;outline:none;min-height:60px;transition:border-color .18s}
+.composer textarea:focus{border-color:var(--blue)}
+.composer-actions{display:flex;justify-content:space-between;align-items:center}
+.composer-hint{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim)}
+
+/* TEAM PANEL */
+.team-list{max-height:500px;overflow-y:auto}
+.team-list::-webkit-scrollbar{width:4px}.team-list::-webkit-scrollbar-thumb{background:var(--border-mid);border-radius:2px}
+.team-item{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid rgba(138,180,214,.05);transition:background .12s;cursor:pointer}
+.team-item:hover{background:rgba(138,180,214,.04)}
+.team-item:last-child{border-bottom:none}
+.team-av{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;color:var(--navy);position:relative;flex-shrink:0}
+.team-av.online::after{content:'';position:absolute;bottom:1px;right:1px;width:9px;height:9px;border-radius:50%;background:var(--green);border:2px solid var(--card-bg)}
+.team-av.away::after{content:'';position:absolute;bottom:1px;right:1px;width:9px;height:9px;border-radius:50%;background:var(--gold);border:2px solid var(--card-bg)}
+.team-body{flex:1;min-width:0}
+.team-n{font-size:13px;font-weight:600;color:var(--text-bright);margin-bottom:2px}
+.team-r{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.04em}
+.team-msg{background:transparent;border:1px solid var(--border);border-radius:var(--radius);color:var(--text-dim);cursor:pointer;padding:5px 8px;font-size:11px;transition:all .15s}
+.team-msg:hover{color:var(--blue);border-color:var(--blue)}
+
+/* ACTIVITY FEED */
+.activity-item{display:flex;align-items:flex-start;gap:10px;padding:10px 20px;border-bottom:1px solid rgba(138,180,214,.05);transition:background .12s}
+.activity-item:hover{background:rgba(138,180,214,.04)}
+.activity-item:last-child{border-bottom:none}
+.activity-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0}
+.activity-body{flex:1;min-width:0}
+.activity-text{font-size:12px;color:var(--text-mid);line-height:1.5}
+.activity-text b{color:var(--text-bright);font-weight:600}
+.activity-text .highlight{color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:11px}
+.activity-time{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-dim);margin-top:2px}
+
+/* PROJECT / WORKSPACES */
+.ws-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px 20px}
+@media(max-width:1100px){.ws-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.ws-grid{grid-template-columns:1fr}}
+.ws-card{background:rgba(14,32,56,.5);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;transition:all .22s;cursor:pointer;position:relative;overflow:hidden}
+.ws-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.ws-card.c1::before{background:var(--red)}.ws-card.c2::before{background:var(--blue)}.ws-card.c3::before{background:var(--gold)}.ws-card.c4::before{background:var(--teal)}.ws-card.c5::before{background:var(--purple)}.ws-card.c6::before{background:var(--green)}
+.ws-card:hover{border-color:var(--border-mid);transform:translateY(-2px);box-shadow:var(--shadow-card)}
+.ws-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;margin-bottom:10px}
+.ws-card.c1 .ws-icon{background:rgba(232,90,79,.12);color:var(--red)}
+.ws-card.c2 .ws-icon{background:rgba(138,180,214,.12);color:var(--blue)}
+.ws-card.c3 .ws-icon{background:rgba(229,177,92,.12);color:var(--gold)}
+.ws-card.c4 .ws-icon{background:rgba(111,184,178,.12);color:var(--teal)}
+.ws-card.c5 .ws-icon{background:rgba(160,153,217,.12);color:var(--purple)}
+.ws-card.c6 .ws-icon{background:rgba(127,176,138,.12);color:var(--green)}
+.ws-name{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;color:var(--paper);margin-bottom:4px}
+.ws-desc{font-size:11px;color:var(--text-dim);line-height:1.5;margin-bottom:10px;min-height:32px}
+.ws-footer{display:flex;justify-content:space-between;align-items:center}
+.ws-count{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-mid)}
+.ws-avatars{display:flex}
+.ws-avatars .team-avatar{width:20px;height:20px;font-size:9px;margin-left:-4px;border-width:1.5px}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:1000;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.open{display:flex}
+.modal-box{background:var(--navy-mid);border:1px solid var(--border-mid);border-radius:12px;padding:24px;width:520px;max-width:100%;max-height:90vh;overflow-y:auto}
+.modal-title{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700;color:var(--paper);margin-bottom:4px}
+.modal-sub{font-size:12px;color:var(--text-dim);margin-bottom:18px}
+.modal-label{font-size:11px;font-weight:600;color:var(--text-mid);margin-bottom:6px;display:block;letter-spacing:.04em;text-transform:uppercase;font-family:'JetBrains Mono',monospace}
+.modal-input,.modal-textarea,.modal-select{width:100%;background:rgba(14,32,56,.7);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text-bright);font-size:13px;outline:none;margin-bottom:14px;transition:border-color .18s;font-family:'Inter',sans-serif}
+.modal-input:focus,.modal-textarea:focus,.modal-select:focus{border-color:var(--blue)}
+.modal-textarea{min-height:70px;resize:vertical}
+.modal-select{cursor:pointer}.modal-select option{background:var(--navy-mid)}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+
+/* SHARE LINK */
+.share-link-box{background:rgba(14,32,56,.7);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.share-link-box code{flex:1;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-link-copy{background:var(--teal);color:var(--navy);border:none;border-radius:4px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;transition:all .15s}
+.share-link-copy:hover{background:#5ba89e}
+
+/* MEMBERS CHIPS */
+.member-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.member-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:20px;background:rgba(138,180,214,.1);border:1px solid var(--border);font-size:11px;color:var(--text-bright)}
+.member-chip .mini-av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:10px;font-weight:700;color:var(--navy)}
+
+/* TOAST */
+.toast-stack{position:fixed;bottom:24px;right:24px;display:flex;flex-direction:column;gap:8px;z-index:9999;pointer-events:none}
+.toast{display:flex;gap:10px;padding:12px 16px;border-radius:var(--radius-lg);border:1px solid var(--border);background:var(--navy-mid);min-width:240px;max-width:380px;pointer-events:auto;animation:toastIn .3s ease;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.toast.success{border-left:3px solid var(--green)}.toast.error{border-left:3px solid var(--red)}.toast.info{border-left:3px solid var(--blue)}
+.toast-icon{font-size:15px}.toast-body{flex:1}
+.toast-title{font-size:13px;font-weight:600;color:var(--text-bright);margin-bottom:2px}
+.toast-msg{font-size:12px;color:var(--text-mid)}
+
+.empty-state{padding:30px 20px;text-align:center;color:var(--text-dim);font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-logo"><div class="wordmark">LUMINA</div><div class="tagline">AI Business Intelligence</div></div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Core</div>
+      <a href="dashboard.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Dashboard</a>
+      <a href="chat.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 2h12v9H9l-3 3v-3H2z"/></svg>AI Chat</a>
+      <a href="analytics.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="1,12 5,7 9,9 15,3"/><polyline points="10,3 15,3 15,8"/></svg>Analytics</a>
+      <a href="voice.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="1" width="6" height="10" rx="3"/><path d="M2 7a6 6 0 0 0 12 0"/><line x1="8" y1="13" x2="8" y2="15"/><line x1="5" y1="15" x2="11" y2="15"/></svg>Voice</a>
+      <a href="collaboration.html" class="nav-item active"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="5" r="2.5"/><circle cx="11" cy="5" r="2.5"/><path d="M1 14a4 4 0 0 1 8 0M7 14a4 4 0 0 1 8 0"/></svg>Collaboration</a>
+      <div class="nav-section-label">Data</div>
+      <a href="databases.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="4" rx="6" ry="2"/><path d="M2 4v4c0 1.1 2.7 2 6 2s6-.9 6-2V4"/><path d="M2 8v4c0 1.1 2.7 2 6 2s6-.9 6-2V8"/></svg>Databases</a>
+      <a href="documents.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1h6l4 4v10H4z"/><polyline points="10,1 10,5 14,5"/></svg>Documents</a>
+      <a href="reports.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="1" width="12" height="14" rx="1"/><line x1="5" y1="5" x2="11" y2="5"/><line x1="5" y1="8" x2="11" y2="8"/></svg>Reports</a>
+      <div class="nav-section-label">System</div>
+      <a href="monitoring.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="14" height="10" rx="1"/><polyline points="4,9 6,6 8,8 10,5 12,7"/></svg>Monitoring</a>
+      <a href="governance.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1L2 4v4c0 3.3 2.6 6.4 6 7 3.4-.6 6-3.7 6-7V4z"/></svg>Governance</a>
+      <a href="alerts.html" class="nav-item"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1a5 5 0 0 1 5 5c0 4 2 5 2 5H1s2-1 2-5a5 5 0 0 1 5-5z"/><path d="M6.5 13.5a1.5 1.5 0 0 0 3 0"/></svg>Alerts</a>
+    </nav>
+    <div class="sidebar-footer"><div class="user-row"><div class="user-avatar" id="userAvatar">?</div><div class="user-info"><div class="user-name" id="userName">Loading…</div><div class="user-role">Analyst</div></div><button class="logout-btn" onclick="logout()"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><polyline points="11,5 14,8 11,11"/><line x1="14" y1="8" x2="6" y2="8"/></svg></button></div></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-title">Team Collaboration</div>
+        <div class="topbar-fig">FIG. 17 — SHARED SESSIONS · COMMENTS · TEAM ACTIVITY</div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-ghost btn-sm" onclick="openInviteModal()"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="5" r="3"/><path d="M1 14a5 5 0 0 1 10 0"/><line x1="13" y1="6" x2="13" y2="12"/><line x1="10" y1="9" x2="16" y2="9"/></svg>Invite</button>
+        <button class="btn btn-red btn-sm" onclick="openShareModal()"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="4" cy="8" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="12" cy="12" r="2"/><line x1="6" y1="7" x2="10" y2="5"/><line x1="6" y1="9" x2="10" y2="11"/></svg>New Share</button>
+        <div class="topbar-badge"><div class="status-dot"></div><span id="topBadge">3 online</span></div>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- HERO -->
+      <div class="section">
+        <div class="collab-hero">
+          <div class="hero-left">
+            <div class="hero-icon">👥</div>
+            <div>
+              <div class="hero-txt-title">Team Workspace</div>
+              <div class="hero-txt-sub">Share dashboards, discuss insights, and collaborate on analysis in real-time. All shared sessions maintain access control and audit trails.</div>
+            </div>
+          </div>
+          <div class="hero-team-stack" id="heroTeam"></div>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="section">
+        <div class="section-header"><span class="section-fig">FIG. 17-A</span><div class="section-line"></div><span class="section-title">Team Activity</span></div>
+        <div class="kpi-strip">
+          <div class="kpi-card k1"><div class="kpi-top"><div><div class="kpi-label">Active Members</div><div class="kpi-value" id="kActive">—</div></div><div class="kpi-icon">👥</div></div><div class="kpi-sub">online now</div></div>
+          <div class="kpi-card k2"><div class="kpi-top"><div><div class="kpi-label">Shared Sessions</div><div class="kpi-value" id="kShared">—</div></div><div class="kpi-icon">🔗</div></div><div class="kpi-sub">across team</div></div>
+          <div class="kpi-card k3"><div class="kpi-top"><div><div class="kpi-label">Comments Today</div><div class="kpi-value" id="kComments">—</div></div><div class="kpi-icon">💬</div></div><div class="kpi-sub">discussions active</div></div>
+          <div class="kpi-card k4"><div class="kpi-top"><div><div class="kpi-label">Workspaces</div><div class="kpi-value">6</div></div><div class="kpi-icon">📁</div></div><div class="kpi-sub">projects active</div></div>
+        </div>
+      </div>
+
+      <!-- WORKSPACES -->
+      <div class="section">
+        <div class="section-header"><span class="section-fig">FIG. 17-B</span><div class="section-line"></div><span class="section-title">Workspaces</span></div>
+        <div class="card">
+          <div class="ws-grid">
+            <div class="ws-card c1"><div class="ws-icon">📊</div><div class="ws-name">Q4 Sales Review</div><div class="ws-desc">Quarterly performance analysis and revenue trends</div><div class="ws-footer"><span class="ws-count">8 shares · 24 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--red)">V</div><div class="team-avatar" style="background:var(--blue)">S</div><div class="team-avatar" style="background:var(--gold)">M</div></div></div></div>
+            <div class="ws-card c2"><div class="ws-icon">🌍</div><div class="ws-name">Regional Analysis</div><div class="ws-desc">Deep-dive into regional performance metrics</div><div class="ws-footer"><span class="ws-count">5 shares · 12 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--blue)">S</div><div class="team-avatar" style="background:var(--purple)">A</div></div></div></div>
+            <div class="ws-card c3"><div class="ws-icon">🎯</div><div class="ws-name">Customer Insights</div><div class="ws-desc">Top customer segmentation and behavior</div><div class="ws-footer"><span class="ws-count">6 shares · 18 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--gold)">M</div><div class="team-avatar" style="background:var(--teal)">J</div><div class="team-avatar" style="background:var(--green)">P</div></div></div></div>
+            <div class="ws-card c4"><div class="ws-icon">📦</div><div class="ws-name">Product Catalog</div><div class="ws-desc">Product performance and category breakdowns</div><div class="ws-footer"><span class="ws-count">3 shares · 7 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--teal)">J</div><div class="team-avatar" style="background:var(--red)">V</div></div></div></div>
+            <div class="ws-card c5"><div class="ws-icon">📈</div><div class="ws-name">Executive KPIs</div><div class="ws-desc">Board-level metrics and executive summaries</div><div class="ws-footer"><span class="ws-count">4 shares · 15 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--purple)">A</div><div class="team-avatar" style="background:var(--red)">V</div></div></div></div>
+            <div class="ws-card c6"><div class="ws-icon">🔬</div><div class="ws-name">Data Experiments</div><div class="ws-desc">Ad-hoc queries and experimental analyses</div><div class="ws-footer"><span class="ws-count">12 shares · 32 comments</span><div class="ws-avatars"><div class="team-avatar" style="background:var(--green)">P</div><div class="team-avatar" style="background:var(--blue)">S</div><div class="team-avatar" style="background:var(--gold)">M</div></div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SHARED SESSIONS + TEAM -->
+      <div class="section">
+        <div class="section-header"><span class="section-fig">FIG. 17-C</span><div class="section-line"></div><span class="section-title">Shared Sessions &amp; Team</span></div>
+        <div class="grid-21">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Shared Sessions</div><span class="card-badge" id="sharesBadge">0</span></div>
+            <div class="share-list" id="sharesList"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Team Members</div><span class="card-badge" id="teamBadge">0</span></div>
+            <div class="team-list" id="teamList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMMENTS + ACTIVITY -->
+      <div class="section">
+        <div class="section-header"><span class="section-fig">FIG. 17-D</span><div class="section-line"></div><span class="section-title">Discussion &amp; Activity</span></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Comments Feed</div><span class="card-badge" id="commentsBadge">0</span></div>
+            <div id="commentsList" style="max-height:340px;overflow-y:auto"></div>
+            <div class="composer">
+              <div class="composer-av" id="composerAv">?</div>
+              <div class="composer-input">
+                <textarea id="commentInput" placeholder="Add a comment or @mention a teammate…"></textarea>
+                <div class="composer-actions">
+                  <span class="composer-hint">Press Ctrl+Enter to post</span>
+                  <button class="btn btn-teal btn-sm" onclick="postComment()">Post Comment</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Live Activity</div><span class="card-badge">real-time</span></div>
+            <div id="activityList" style="max-height:440px;overflow-y:auto"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- SHARE MODAL -->
+<div class="modal-overlay" id="shareModal">
+  <div class="modal-box">
+    <div class="modal-title">Share a Session</div>
+    <div class="modal-sub">Create a shareable link for a dashboard, analysis, or report.</div>
+    <label class="modal-label">Title</label>
+    <input type="text" class="modal-input" id="shareTitle" placeholder="e.g. Q4 Revenue Breakdown"/>
+    <label class="modal-label">Description</label>
+    <textarea class="modal-textarea" id="shareDesc" placeholder="What is this session about?"></textarea>
+    <label class="modal-label">Type</label>
+    <select class="modal-select" id="shareType">
+      <option value="dashboard">Dashboard</option>
+      <option value="analysis">Analysis</option>
+      <option value="report">Report</option>
+      <option value="query">SQL Query</option>
+    </select>
+    <label class="modal-label">Access Level</label>
+    <select class="modal-select" id="shareAccess">
+      <option value="view">View Only</option>
+      <option value="comment">Can Comment</option>
+      <option value="edit">Can Edit</option>
+    </select>
+    <label class="modal-label">Share Link</label>
+    <div class="share-link-box"><code id="shareLink">https://lumina.ai/s/abc123xyz</code><button class="share-link-copy" onclick="copyShareLink()">Copy</button></div>
+    <label class="modal-label">Invite Team Members</label>
+    <div class="member-chips" id="memberChips"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeShareModal()">Cancel</button>
+      <button class="btn btn-red" onclick="saveShare()">Create Share</button>
+    </div>
+  </div>
+</div>
+
+<!-- INVITE MODAL -->
+<div class="modal-overlay" id="inviteModal">
+  <div class="modal-box">
+    <div class="modal-title">Invite Team Members</div>
+    <div class="modal-sub">Send email invitations to join your workspace.</div>
+    <label class="modal-label">Email Addresses</label>
+    <textarea class="modal-textarea" id="inviteEmails" placeholder="john@company.com, sarah@company.com"></textarea>
+    <label class="modal-label">Role</label>
+    <select class="modal-select" id="inviteRole">
+      <option value="analyst">Analyst — Full access</option>
+      <option value="viewer">Viewer — Read-only</option>
+      <option value="admin">Admin — All permissions</option>
+    </select>
+    <label class="modal-label">Message (optional)</label>
+    <textarea class="modal-textarea" id="inviteMsg" placeholder="Join us on Lumina to explore data together…"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeInviteModal()">Cancel</button>
+      <button class="btn btn-red" onclick="sendInvites()">Send Invites</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+const TOKEN=sessionStorage.getItem('lumina_token')||sessionStorage.getItem('lumina_token');
+if(!TOKEN) location.href='auth.html';
+const API='http://127.0.0.1:8081';
+function authHeaders(){return{'Authorization':`Bearer ${TOKEN}`,'Content-Type':'application/json'}}
+function logout(){localStorage.clear();sessionStorage.clear();location.href='auth.html'}
+function getUsername(){try{const p=JSON.parse(atob(TOKEN.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return p.sub||p.username||p.name||'Analyst'}catch{return'Analyst'}}
+const ME=getUsername();
+(function(){document.getElementById('userName').textContent=ME;document.getElementById('userAvatar').textContent=ME.charAt(0).toUpperCase();document.getElementById('composerAv').textContent=ME.charAt(0).toUpperCase()})();
+
+function toast(t,m,type='info',dur=2500){const ic={success:'✓',error:'✕',info:'◈'};const el=document.createElement('div');el.className=`toast ${type}`;el.innerHTML=`<div class="toast-icon">${ic[type]}</div><div class="toast-body"><div class="toast-title">${t}</div>${m?`<div class="toast-msg">${m}</div>`:''}</div>`;document.getElementById('toastStack').appendChild(el);setTimeout(()=>{el.style.opacity='0';el.style.transition='.3s';setTimeout(()=>el.remove(),300)},dur)}
+
+/* TEAM DATA */
+const TEAM=[
+  {name:ME,email:`${ME}@lumina.ai`,role:'admin',status:'online',color:'#E85A4F'},
+  {name:'Sarah Chen',email:'sarah.chen@lumina.ai',role:'analyst',status:'online',color:'#8AB4D6'},
+  {name:'Mike Jones',email:'mike.jones@lumina.ai',role:'analyst',status:'away',color:'#E5B15C'},
+  {name:'Anna Kowalski',email:'anna.k@lumina.ai',role:'viewer',status:'online',color:'#A099D9'},
+  {name:'James Wu',email:'james.wu@lumina.ai',role:'analyst',status:'offline',color:'#6FB8B2'},
+  {name:'Priya Sharma',email:'priya.s@lumina.ai',role:'viewer',status:'online',color:'#7FB08A'},
+  {name:'Carlos Ruiz',email:'carlos.r@lumina.ai',role:'viewer',status:'offline',color:'#E5B15C'}
+];
+
+/* STORAGE */
+const SHARES_KEY='lumina_shares';
+const COMMENTS_KEY='lumina_comments';
+function getShares(){try{return JSON.parse(localStorage.getItem(SHARES_KEY)||'[]')}catch{return[]}}
+function saveShares(s){localStorage.setItem(SHARES_KEY,JSON.stringify(s))}
+function getComments(){try{return JSON.parse(localStorage.getItem(COMMENTS_KEY)||'[]')}catch{return[]}}
+function saveComments(c){localStorage.setItem(COMMENTS_KEY,JSON.stringify(c))}
+
+/* SEED */
+if(getShares().length===0){
+  const now=Date.now();
+  saveShares([
+    {id:now,title:'Q4 Revenue Breakdown Dashboard',desc:'Complete quarterly revenue analysis with regional and product breakdowns',type:'dashboard',access:'view',members:['Sarah Chen','Mike Jones','Anna Kowalski'],created:new Date(now-1000*60*30).toISOString(),views:24,comments:8,link:'lumina.ai/s/q4rev'},
+    {id:now-1,title:'Top 10 Customer Analysis',desc:'Deep dive into our highest-value customer segments',type:'analysis',access:'comment',members:['Sarah Chen','Priya Sharma'],created:new Date(now-1000*60*60*3).toISOString(),views:12,comments:5,link:'lumina.ai/s/top10cust'},
+    {id:now-2,title:'Monthly Executive Report',desc:'Auto-generated executive summary with KPIs',type:'report',access:'view',members:['Anna Kowalski','James Wu','Mike Jones'],created:new Date(now-1000*60*60*8).toISOString(),views:38,comments:12,link:'lumina.ai/s/execrep'},
+    {id:now-3,title:'Regional Revenue SQL Query',desc:'Custom SQL query for cross-region revenue comparison',type:'query',access:'edit',members:['Sarah Chen','James Wu'],created:new Date(now-1000*60*60*24).toISOString(),views:7,comments:3,link:'lumina.ai/s/regsql'},
+    {id:now-4,title:'Product Category Deep Dive',desc:'Analysis of top-performing product categories',type:'analysis',access:'view',members:['Mike Jones','Anna Kowalski','Priya Sharma','James Wu'],created:new Date(now-1000*60*60*48).toISOString(),views:19,comments:6,link:'lumina.ai/s/prodcat'}
+  ]);
+}
+
+if(getComments().length===0){
+  const now=Date.now();
+  saveComments([
+    {id:now,user:'Sarah Chen',color:'#8AB4D6',target:'Q4 Revenue Dashboard',text:`@${ME} the Central region jumped 40% MoM — do we know what drove that?`,time:new Date(now-1000*60*5).toISOString()},
+    {id:now-1,user:'Mike Jones',color:'#E5B15C',target:'Top 10 Customers',text:'Great insight! Customer #3 has doubled their orders. Worth a personalized outreach.',time:new Date(now-1000*60*22).toISOString()},
+    {id:now-2,user:'Anna Kowalski',color:'#A099D9',target:'Monthly Exec Report',text:'The visual breakdown is much clearer this month. Approved for board distribution.',time:new Date(now-1000*60*45).toISOString()},
+    {id:now-3,user:'James Wu',color:'#6FB8B2',target:'Regional SQL Query',text:'Added a LIMIT clause and JOIN optimization — 3x faster now.',time:new Date(now-1000*60*90).toISOString()},
+    {id:now-4,user:'Priya Sharma',color:'#7FB08A',target:'Product Category',text:'Electronics is still #1 but Home Goods is closing the gap. Interesting trend to watch.',time:new Date(now-1000*60*60*2).toISOString()},
+    {id:now-5,user:'Sarah Chen',color:'#8AB4D6',target:'Q4 Revenue Dashboard',text:'Uploaded the Q3 comparison sheet to Documents for context.',time:new Date(now-1000*60*60*3).toISOString()}
+  ]);
+}
+
+/* HERO TEAM */
+function renderHeroTeam(){
+  const online=TEAM.filter(t=>t.status==='online').slice(0,5);
+  const rest=TEAM.length-online.length;
+  document.getElementById('heroTeam').innerHTML=online.map(t=>`<div class="team-avatar online" style="background:${t.color}" title="${t.name}">${t.name.charAt(0)}</div>`).join('')+(rest>0?`<div class="team-more">+${rest}</div>`:'');
+}
+
+/* KPIs */
+function renderKPIs(){
+  document.getElementById('kActive').textContent=TEAM.filter(t=>t.status==='online').length;
+  document.getElementById('kShared').textContent=getShares().length;
+  const today=new Date().toDateString();
+  document.getElementById('kComments').textContent=getComments().filter(c=>new Date(c.time).toDateString()===today).length;
+  document.getElementById('topBadge').textContent=`${TEAM.filter(t=>t.status==='online').length} online`;
+}
+
+/* SHARES */
+function renderShares(){
+  const shares=getShares();
+  document.getElementById('sharesBadge').textContent=`${shares.length} sessions`;
+  const list=document.getElementById('sharesList');
+  if(!shares.length){list.innerHTML='<div class="empty-state">No shared sessions yet.<br/>Click <strong>New Share</strong> to create one.</div>';return}
+  list.innerHTML=shares.map(s=>{
+    const memberAvs=s.members.slice(0,4).map(m=>{const t=TEAM.find(x=>x.name===m);return`<div class="team-avatar" style="background:${t?t.color:'var(--purple)'}" title="${m}">${m.charAt(0)}</div>`}).join('');
+    return `
+      <div class="share-item">
+        <div class="share-top">
+          <div class="share-title">${escHtml(s.title)}<span class="share-tag ${s.type}">${s.type}</span></div>
+          <div class="share-actions">
+            <button class="share-mini-btn" onclick="copyLink('${escAttr(s.link)}')" title="Copy link">🔗</button>
+            <button class="share-mini-btn del" onclick="deleteShare(${s.id})" title="Delete">✕</button>
+          </div>
+        </div>
+        <div class="share-desc">${escHtml(s.desc)}</div>
+        <div class="share-meta">
+          <div class="share-meta-l"><span>👁 ${s.views} views</span><span>💬 ${s.comments} comments</span><span>◷ ${timeAgo(s.created)}</span></div>
+          <div class="share-avatars">${memberAvs}${s.members.length>4?`<div class="team-avatar" style="background:rgba(138,180,214,.15);color:var(--text-mid)">+${s.members.length-4}</div>`:''}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function deleteShare(id){if(!confirm('Delete this shared session?')) return;saveShares(getShares().filter(s=>s.id!==id));renderShares();renderKPIs();toast('Share Deleted','','info',1500)}
+function copyLink(link){navigator.clipboard.writeText('https://'+link).then(()=>toast('Link Copied',link,'success',1500)).catch(()=>toast('Copy Failed','','error'))}
+
+/* TEAM */
+function renderTeam(){
+  document.getElementById('teamBadge').textContent=`${TEAM.length} members`;
+  document.getElementById('teamList').innerHTML=TEAM.map(t=>`
+    <div class="team-item">
+      <div class="team-av ${t.status}" style="background:${t.color}">${t.name.charAt(0)}</div>
+      <div class="team-body"><div class="team-n">${escHtml(t.name)}${t.name===ME?' <span style="font-family:\\'JetBrains Mono\\',monospace;font-size:10px;color:var(--text-dim)">(you)</span>':''}</div><div class="team-r">${t.role} · ${t.status}</div></div>
+      <button class="team-msg" onclick="event.stopPropagation();mentionUser('${escAttr(t.name)}')">@ Mention</button>
+    </div>`).join('');
+}
+
+/* COMMENTS */
+function renderComments(){
+  const comments=getComments();
+  document.getElementById('commentsBadge').textContent=`${comments.length} comments`;
+  const list=document.getElementById('commentsList');
+  if(!comments.length){list.innerHTML='<div class="empty-state">No comments yet. Start the conversation!</div>';return}
+  list.innerHTML=comments.slice(0,30).map(c=>`
+    <div class="comment-item">
+      <div class="comment-av" style="background:${c.color}">${c.user.charAt(0)}</div>
+      <div class="comment-body">
+        <div class="comment-top">
+          <span class="comment-name">${escHtml(c.user)}</span>
+          <span class="comment-time">${timeAgo(c.time)}</span>
+          <span class="comment-target">${escHtml(c.target)}</span>
+        </div>
+        <div class="comment-text">${formatMentions(c.text)}</div>
+        <div class="comment-actions">
+          <button class="comment-btn" onclick="replyTo('${escAttr(c.user)}')">↩ Reply</button>
+          <button class="comment-btn">👍 Like</button>
+          <button class="comment-btn">📌 Pin</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function formatMentions(text){return escHtml(text).replace(/@(\w+(?:\s\w+)?)/g,'<span style="color:var(--blue);font-weight:600">@$1</span>')}
+
+function postComment(){
+  const text=document.getElementById('commentInput').value.trim();
+  if(!text){toast('Empty','Write a comment first','error');return}
+  const comments=getComments();
+  comments.unshift({id:Date.now(),user:ME,color:'#E85A4F',target:'General',text,time:new Date().toISOString()});
+  saveComments(comments);
+  document.getElementById('commentInput').value='';
+  renderComments();renderKPIs();
+  addActivity('commented','commented in the discussion',ME,'#E85A4F');
+  toast('Posted','Comment added','success',1500);
+}
+
+function replyTo(user){const input=document.getElementById('commentInput');input.value=`@${user} `;input.focus()}
+function mentionUser(user){const input=document.getElementById('commentInput');input.value+=`@${user} `;input.focus();toast('Mention Added',`@${user}`,'info',1500)}
+
+document.getElementById('commentInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();postComment()}});
+
+/* ACTIVITY */
+let activityFeed=[];
+function seedActivity(){
+  const now=Date.now();
+  activityFeed=[
+    {user:'Sarah Chen',color:'#8AB4D6',action:'shared',text:'shared <b>Q4 Revenue Dashboard</b> with the team',time:new Date(now-1000*60*3).toISOString()},
+    {user:'Mike Jones',color:'#E5B15C',action:'commented',text:'commented on <b>Top 10 Customers</b>',time:new Date(now-1000*60*8).toISOString()},
+    {user:'Anna Kowalski',color:'#A099D9',action:'approved',text:'approved <b>Monthly Exec Report</b> for board distribution',time:new Date(now-1000*60*15).toISOString()},
+    {user:'James Wu',color:'#6FB8B2',action:'edited',text:'optimized <span class="highlight">Regional SQL Query</span> — 3x faster',time:new Date(now-1000*60*30).toISOString()},
+    {user:'Priya Sharma',color:'#7FB08A',action:'viewed',text:'viewed <b>Product Category Deep Dive</b>',time:new Date(now-1000*60*45).toISOString()},
+    {user:'Sarah Chen',color:'#8AB4D6',action:'uploaded',text:'uploaded <b>q3_comparison.pdf</b> to Documents',time:new Date(now-1000*60*60).toISOString()},
+    {user:'Mike Jones',color:'#E5B15C',action:'created',text:'created workspace <b>Product Catalog</b>',time:new Date(now-1000*60*90).toISOString()},
+    {user:'Carlos Ruiz',color:'#E5B15C',action:'joined',text:'joined the workspace',time:new Date(now-1000*60*120).toISOString()},
+    {user:'Anna Kowalski',color:'#A099D9',action:'exported',text:'exported <b>Executive KPIs</b> as PDF',time:new Date(now-1000*60*180).toISOString()},
+    {user:'Priya Sharma',color:'#7FB08A',action:'commented',text:'left 3 comments on <b>Customer Insights</b>',time:new Date(now-1000*60*240).toISOString()}
+  ];
+}
+
+const ACTIVITY_COLORS={shared:'#8AB4D6',commented:'#A099D9',approved:'#7FB08A',edited:'#E5B15C',viewed:'#6FB8B2',uploaded:'#E85A4F',created:'#8AB4D6',joined:'#7FB08A',exported:'#E5B15C'};
+
+function renderActivity(){
+  document.getElementById('activityList').innerHTML=activityFeed.map(a=>`
+    <div class="activity-item">
+      <div class="activity-dot" style="background:${ACTIVITY_COLORS[a.action]||'#8AB4D6'}"></div>
+      <div class="activity-body">
+        <div class="activity-text"><b>${escHtml(a.user)}</b> ${a.text}</div>
+        <div class="activity-time">${timeAgo(a.time)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function addActivity(action,text,user,color){activityFeed.unshift({user,color,action,text,time:new Date().toISOString()});if(activityFeed.length>50)activityFeed.pop();renderActivity()}
+
+/* MODALS */
+function openShareModal(){
+  document.getElementById('shareTitle').value='';document.getElementById('shareDesc').value='';document.getElementById('shareType').value='dashboard';document.getElementById('shareAccess').value='view';
+  const link=`https://lumina.ai/s/${Math.random().toString(36).substring(2,10)}`;
+  document.getElementById('shareLink').textContent=link;
+  document.getElementById('memberChips').innerHTML=TEAM.filter(t=>t.name!==ME).map(t=>`<div class="member-chip"><div class="mini-av" style="background:${t.color}">${t.name.charAt(0)}</div>${escHtml(t.name)}</div>`).join('');
+  document.getElementById('shareModal').classList.add('open');
+  setTimeout(()=>document.getElementById('shareTitle').focus(),100);
+}
+function closeShareModal(){document.getElementById('shareModal').classList.remove('open')}
+function copyShareLink(){const link=document.getElementById('shareLink').textContent;navigator.clipboard.writeText(link).then(()=>toast('Link Copied',link,'success',1500))}
+
+function saveShare(){
+  const title=document.getElementById('shareTitle').value.trim();
+  if(!title){toast('Missing Title','Enter a title first','error');return}
+  const shares=getShares();
+  shares.unshift({id:Date.now(),title,desc:document.getElementById('shareDesc').value.trim()||'No description',type:document.getElementById('shareType').value,access:document.getElementById('shareAccess').value,members:TEAM.filter(t=>t.name!==ME).slice(0,3).map(t=>t.name),created:new Date().toISOString(),views:0,comments:0,link:document.getElementById('shareLink').textContent.replace('https://','')});
+  saveShares(shares);
+  closeShareModal();
+  renderShares();renderKPIs();
+  addActivity('shared',`shared <b>${escHtml(title)}</b> with the team`,ME,'#E85A4F');
+  toast('Share Created',title,'success');
+}
+
+function openInviteModal(){document.getElementById('inviteEmails').value='';document.getElementById('inviteMsg').value='';document.getElementById('inviteModal').classList.add('open');setTimeout(()=>document.getElementById('inviteEmails').focus(),100)}
+function closeInviteModal(){document.getElementById('inviteModal').classList.remove('open')}
+function sendInvites(){
+  const emails=document.getElementById('inviteEmails').value.split(',').map(e=>e.trim()).filter(Boolean);
+  if(!emails.length){toast('No Emails','Enter at least one email','error');return}
+  closeInviteModal();
+  toast('Invites Sent',`${emails.length} invitation${emails.length>1?'s':''} sent`,'success');
+  addActivity('joined',`invited ${emails.length} new member${emails.length>1?'s':''}`,ME,'#E85A4F');
+}
+
+document.getElementById('shareModal').addEventListener('click',e=>{if(e.target.id==='shareModal') closeShareModal()});
+document.getElementById('inviteModal').addEventListener('click',e=>{if(e.target.id==='inviteModal') closeInviteModal()});
+
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function escAttr(s){return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;')}
+function timeAgo(iso){const d=Date.now()-new Date(iso).getTime();const s=Math.floor(d/1000);if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago'}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  renderHeroTeam();renderKPIs();renderShares();renderTeam();renderComments();seedActivity();renderActivity();
+});
+</script>
+</body>
+</html>
+

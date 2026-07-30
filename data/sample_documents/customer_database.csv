@@ -1,0 +1,21 @@
+customer_id,name,segment,region,total_revenue,total_orders,avg_order_value,churn_risk,nps_score,contract_type,industry
+1,Brandon Davis,Enterprise,East,939387.47,5,187877.49,Medium,10,Multi-year,Finance
+2,Sarah Mitchell,Enterprise,South,382931.2,14,27352.23,Low,10,Monthly,Finance
+3,James Rodriguez,Enterprise,West,185342.94,34,5451.26,Medium,4,Multi-year,Technology
+4,Emily Chen,Mid-Market,East,142920.82,12,11910.07,Low,8,Annual,Healthcare
+5,Michael Torres,Enterprise,Central,579735.59,5,115947.12,Medium,7,Monthly,Healthcare
+6,Jessica Wang,SMB,North,395268.91,17,23251.11,High,8,Monthly,Finance
+7,David Kim,Enterprise,East,540228.64,43,12563.46,Low,10,Multi-year,Retail
+8,Amanda Johnson,Mid-Market,South,388638.84,26,14947.65,Low,9,Multi-year,Technology
+9,Robert Martinez,Enterprise,West,1165530.29,25,46621.21,Medium,6,Annual,Technology
+10,Lisa Thompson,SMB,East,399568.98,29,13778.24,Low,9,Monthly,Finance
+11,Daniel Lee,SMB,North,330599.76,11,30054.52,Low,9,Multi-year,Healthcare
+12,Jennifer Garcia,Enterprise,South,273595.42,6,45599.24,Low,7,Annual,Retail
+13,Christopher Brown,SMB,Central,146252.66,10,14625.27,High,5,Multi-year,Finance
+14,Michelle Wilson,Mid-Market,East,368152.7,22,16734.21,Medium,4,Annual,Retail
+15,Matthew Taylor,Enterprise,West,504565.83,36,14015.72,Low,9,Annual,Healthcare
+16,Ashley Anderson,SMB,North,301945.24,44,6862.39,Low,10,Multi-year,Finance
+17,Joshua Thomas,Mid-Market,East,255508.4,40,6387.71,Low,7,Annual,Retail
+18,Stephanie Jackson,SMB,South,136696.31,6,22782.72,High,10,Multi-year,Technology
+19,Andrew White,Enterprise,Central,621921.61,23,27040.07,Medium,10,Annual,Retail
+20,Nicole Harris,SMB,West,159744.67,24,6656.03,High,9,Monthly,Technology

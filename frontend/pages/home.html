@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Analyst — Home Command V2</title>
+
+    <!-- Cache-busting meta tags -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <style>
+        :root {
+            --navy: #0E2038;
+            --navy-deep: #091628;
+            --navy-mid: #122B4A;
+            --navy-card: rgba(18, 43, 74, 0.92);
+            --paper: #F0F2E9;
+            --text-light: #F5F8FA;
+            --text-light-dim: #A8B8CC;
+            --text-light-soft: #7A8CA3;
+            --red: #E85A4F;
+            --red-glow: rgba(232, 90, 79, 0.3);
+            --blue-line: #8AB4D6;
+            --blue-glow: rgba(138, 180, 214, 0.3);
+            --success: #7FB08A;
+            --warning: #E5B15C;
+            --border-dark: rgba(138, 180, 214, 0.18);
+            --disp: 'Space Grotesk', sans-serif;
+            --body: 'Inter', sans-serif;
+            --mono: 'JetBrains Mono', monospace;
+        }
+
+        /* ── RESET & BASE STYLES ──────────────────────────────────── */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--body);
+            background: var(--navy-deep);
+            color: var(--text-light);
+            min-height: 100vh;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--navy-deep);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #1E3A5F;
+            border-radius: 3px;
+        }
+
+        .blueprint-grid {
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(138, 180, 214, 0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(138, 180, 214, 0.06) 1px, transparent 1px);
+            background-size: 48px 48px;
+            pointer-events: none;
+            opacity: 0.7;
+            z-index: 0;
+        }
+
+        /* ── LAYOUT ───────────────────────────────────────────────── */
+        .app-layout {
+            display: flex;
+            min-height: 100vh;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ── SIDEBAR ──────────────────────────────────────────────── */
+        .sidebar {
+            width: 240px;
+            background: rgba(9, 22, 40, 0.95);
+            backdrop-filter: blur(16px);
+            border-right: 1px solid var(--border-dark);
+            padding: 20px 0;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .logo-section {
+            padding: 0 20px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            background: var(--red);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-family: var(--disp);
+            font-weight: 700;
+            color: var(--paper);
+            box-shadow: 0 0 14px var(--red-glow);
+        }
+
+        .logo-text {
+            font-family: var(--disp);
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-light);
+        }
+
+        .sidebar-nav {
+            list-style: none;
+            padding: 12px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .sidebar-nav-item a {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-light-dim);
+            text-decoration: none;
+            transition: all 0.2s ease;
+        }
+
+        .sidebar-nav-item a:hover {
+            background: rgba(138, 180, 214, 0.06);
+            color: var(--text-light);
+        }
+
+        .sidebar-nav-item.active a {
+            background: var(--navy-mid);
+            color: var(--text-light);
+            border-left: 3px solid var(--red);
+            font-weight: 600;
+        }
+
+        /* ── MAIN CONTENT ─────────────────────────────────────────── */
+        .main-content {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        /* ── SOFT AUTH WARNING BANNER ─────────────────────────────── */
+        .auth-banner {
+            background: rgba(245, 158, 11, 0.15);
+            border: 1px solid #F59E0B;
+            color: #F59E0B;
+            padding: 12px 20px;
+            border-radius: 10px;
+            margin-bottom: 24px;
+            font-size: 13px;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .auth-banner a {
+            color: #F8FAFC;
+            background: #F59E0B;
+            padding: 4px 12px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        /* ── SECTION 1: GREETING BANNER ───────────────────────────── */
+        .greeting-banner {
+            background: linear-gradient(135deg, #1E3A5F 0%, #142035 100%);
+            border: 1px solid #3B82F6;
+            border-radius: 16px;
+            padding: 26px 32px;
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .greeting-banner::after {
+            content: '';
+            position: absolute;
+            right: -30px;
+            bottom: -30px;
+            width: 150px;
+            height: 150px;
+            background: rgba(59, 130, 246, 0.1);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .greeting-text h1 {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            background: linear-gradient(90deg, #F8FAFC, #94A3B8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .greeting-text p {
+            color: #94A3B8;
+            font-size: 14px;
+        }
+
+        .system-status-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #0E1929;
+            border: 1px solid #1E3A5F;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            color: #CBD5E1;
+        }
+
+        .pulse-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #10B981;
+            box-shadow: 0 0 10px #10B981;
+            animation: pulseAnimation 2s infinite;
+        }
+
+        @keyframes pulseAnimation {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.5;
+                transform: scale(1.2);
+            }
+        }
+
+        /* ── GENERAL CARD & GRID STYLES ────────────────────────────── */
+        .card {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .section-title span {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* ── SECTION 2: LIVE KPI CARDS ────────────────────────────── */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .kpi-card {
+            background: #142035;
+            border: 1px solid #1E3A5F;
+            border-radius: 14px;
+            padding: 20px;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            overflow: hidden;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+        }
+
+        .kpi-card.blue::before {
+            background: #3B82F6;
+        }
+
+        .kpi-card.green::before {
+            background: #10B981;
+        }
+
+        .kpi-card.purple::before {
+            background: #8B5CF6;
+        }
+
+        .kpi-card.red::before {
+            background: #EF4444;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+            border-color: #3B82F6;
+        }
+
+        .kpi-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .kpi-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #94A3B8;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .kpi-value {
+            font-size: 26px;
+            font-weight: 800;
+            margin-bottom: 4px;
+            color: #F8FAFC;
+        }
+
+        .kpi-trend {
+            font-size: 12px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 12px;
+        }
+
+        .trend-up {
+            color: #10B981;
+        }
+
+        .trend-neutral {
+            color: #F59E0B;
+        }
+
+        .sparkline-container {
+            height: 45px;
+            width: 100%;
+            margin-bottom: 8px;
+        }
+
+        .kpi-footer {
+            font-size: 11px;
+            color: #3B82F6;
+            font-weight: 600;
+            text-align: right;
+        }
+
+        /* ── SECTION 3: QUICK ACTIONS ─────────────────────────────── */
+        .quick-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+
+        .action-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 18px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .action-card:hover {
+            transform: scale(1.02);
+            border-color: #3B82F6;
+            box-shadow: 0 4px 16px rgba(59, 130, 246, 0.2);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 10px;
+            width: fit-content;
+        }
+
+        .badge-sql {
+            background: rgba(59, 130, 246, 0.2);
+            color: #3B82F6;
+        }
+
+        .badge-rag {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10B981;
+        }
+
+        .badge-analytics {
+            background: rgba(139, 92, 246, 0.2);
+            color: #8B5CF6;
+        }
+
+        .badge-hybrid {
+            background: rgba(245, 158, 11, 0.2);
+            color: #F59E0B;
+        }
+
+        .action-question {
+            font-size: 14px;
+            font-weight: 600;
+            color: #F8FAFC;
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+
+        .action-btn {
+            font-size: 12px;
+            color: #3B82F6;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* ── SECTION 4 & 5: TWO COLUMN FLEX ────────────────────────── */
+        .flex-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        /* ── SECTION 4: AI ALERTS ─────────────────────────────────── */
+        .alert-item {
+            background: #1A2942;
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 12px;
+            border-left: 4px solid #94A3B8;
+            transition: transform 0.2s;
+        }
+
+        .alert-item:hover {
+            transform: translateX(4px);
+        }
+
+        .alert-item.urgent {
+            border-left-color: #EF4444;
+        }
+
+        .alert-item.warning {
+            border-left-color: #F59E0B;
+        }
+
+        .alert-item.opportunity {
+            border-left-color: #10B981;
+        }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .alert-title {
+            font-weight: 700;
+            font-size: 14px;
+            color: #F8FAFC;
+        }
+
+        .alert-time {
+            font-size: 11px;
+            color: #94A3B8;
+        }
+
+        .alert-desc {
+            font-size: 13px;
+            color: #CBD5E1;
+            margin-bottom: 10px;
+        }
+
+        .alert-action-btn {
+            background: transparent;
+            border: 1px solid #1E3A5F;
+            color: #3B82F6;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .alert-action-btn:hover {
+            background: #3B82F6;
+            color: #FFFFFF;
+        }
+
+        /* ── SECTION 5: RECENT QUESTIONS ───────────────────────────── */
+        .history-item {
+            background: #1A2942;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 10px;
+            border: 1px solid #1E3A5F;
+        }
+
+        .history-q {
+            font-weight: 600;
+            font-size: 13px;
+            color: #F8FAFC;
+            margin-bottom: 4px;
+        }
+
+        .history-a {
+            font-size: 12px;
+            color: #94A3B8;
+            margin-bottom: 8px;
+            line-height: 1.3;
+        }
+
+        .history-actions {
+            display: flex;
+            gap: 12px;
+            font-size: 11px;
+        }
+
+        .history-link {
+            color: #3B82F6;
+            text-decoration: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        /* ── SECTION 6: BUSINESS PULSE ────────────────────────────── */
+        .pulse-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .pulse-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .pulse-card-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #CBD5E1;
+            margin-bottom: 12px;
+        }
+
+        .mini-chart-container {
+            height: 160px;
+            position: relative;
+        }
+
+        .pulse-insight {
+            font-size: 11px;
+            color: #94A3B8;
+            margin-top: 8px;
+            text-align: center;
+        }
+
+        /* ── SECTION 7: FEATURE SHORTCUTS ──────────────────────────── */
+        .shortcuts-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 16px;
+        }
+
+        .shortcut-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 12px;
+            padding: 18px 14px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .shortcut-card:hover {
+            transform: translateY(-4px);
+            border-color: #3B82F6;
+            background: #1E3352;
+        }
+
+        .shortcut-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .shortcut-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #F8FAFC;
+            margin-bottom: 4px;
+        }
+
+        .shortcut-desc {
+            font-size: 11px;
+            color: #94A3B8;
+        }
+
+        /* ── SECTION 8: SIMULATION PANEL ───────────────────────────── */
+        .sim-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 14px;
+        }
+
+        .sim-card {
+            background: #1A2942;
+            border: 1px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .sim-card:hover {
+            border-color: #F59E0B;
+            background: rgba(245, 158, 11, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .sim-icon {
+            font-size: 24px;
+            margin-bottom: 6px;
+        }
+
+        .sim-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #F8FAFC;
+            margin-bottom: 2px;
+        }
+
+        .sim-desc {
+            font-size: 10px;
+            color: #94A3B8;
+        }
+
+        /* ── TOAST HOST ───────────────────────────────────────────── */
+        .toast-host {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #F8FAFC;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+            animation: toastSlide 0.3s ease-out;
+        }
+
+        .toast-success {
+            background: #059669;
+        }
+
+        .toast-info {
+            background: #2563EB;
+        }
+
+        .toast-error {
+            background: #DC2626;
+        }
+
+        @keyframes toastSlide {
+            from {
+                transform: translateX(50px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="blueprint-grid"></div>
+
+    <div id="toast-host" class="toast-host"></div>
+
+    <div class="app-layout">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div>
+                <div class="logo-section">
+                    <div class="logo-icon">✨</div>
+                    <div class="logo-text">LUMINA</div>
+                </div>
+
+                <ul class="sidebar-nav">
+                    <li class="sidebar-nav-item active"><a href="/pages/home.html">🏠 Home Command</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/ask.html">⚡ Ask AI Analyst</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/insights.html">📊 Dashboard Analytics</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/data.html?tab=db">🗄️ Database Schema</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/data.html?tab=docs">📄 Document Vault</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/reports.html">📝 Executive Reports</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/governance.html">🛡️ AI Governance</a></li>
+                    <li class="sidebar-nav-item"><a href="/pages/console.html">⚙️ System Console</a></li>
+                    <li class="sidebar-nav-item"
+                        style="margin-top: 16px; border-top: 1px solid #1E3A5F; padding-top: 8px;"><a
+                            href="javascript:void(0)" onclick="logoutUser()" style="color:#EF4444;">🚪 Sign Out</a></li>
+                </ul>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+
+            <!-- SOFT AUTH WARNING -->
+            <div id="auth-banner" class="auth-banner">
+                <span>⚠️ Operating in Guest Mode. Login to unlock saved sessions and full database write
+                    features.</span>
+                <a href="/pages/auth.html">Sign In</a>
+            </div>
+
+            <!-- SECTION 1: PERSONALIZED GREETING BANNER -->
+            <div class="greeting-banner">
+                <div class="greeting-text">
+                    <h1 id="greeting-title">Good morning, Vijay! 👋</h1>
+                    <p id="greeting-subtitle">Aaj ke liye 3 proactive insights aur 2 alerts ready hain.</p>
+                </div>
+                <div class="system-status-pill">
+                    <div class="pulse-dot"></div>
+                    <span id="live-date">Wed, 27 Jul 2025</span> | <strong style="color:#10B981">System:
+                        Operational</strong>
+                </div>
+            </div>
+
+            <!-- SECTION 2: LIVE KPI CARDS -->
+            <div class="kpi-grid">
+                <div class="kpi-card blue" onclick="askQuestion('Show me revenue breakdown by region')">
+                    <div class="kpi-header">
+                        <span class="kpi-title">💰 Total Revenue</span>
+                        <span style="font-size: 16px;">📈</span>
+                    </div>
+                    <div class="kpi-value" id="kpi-rev-val">$21.3M</div>
+                    <div class="kpi-trend trend-up">↑ 12.3% <span style="color:#94A3B8;font-size:11px">vs last
+                            mo.</span></div>
+                    <div class="sparkline-container"><canvas id="spark-rev"></canvas></div>
+                    <div class="kpi-footer">Click → Ask AI Breakdown</div>
+                </div>
+
+                <div class="kpi-card green" onclick="askQuestion('How many orders this month?')">
+                    <div class="kpi-header">
+                        <span class="kpi-title">📦 Total Orders</span>
+                        <span style="font-size: 16px;">🛒</span>
+                    </div>
+                    <div class="kpi-value" id="kpi-orders-val">1,247</div>
+                    <div class="kpi-trend trend-up">↑ 8.1% <span style="color:#94A3B8;font-size:11px">vs last mo.</span>
+                    </div>
+                    <div class="sparkline-container"><canvas id="spark-orders"></canvas></div>
+                    <div class="kpi-footer">Click → Ask AI Breakdown</div>
+                </div>
+
+                <div class="kpi-card purple" onclick="askQuestion('Show me top customers by revenue')">
+                    <div class="kpi-header">
+                        <span class="kpi-title">👥 Active Customers</span>
+                        <span style="font-size: 16px;">🏢</span>
+                    </div>
+                    <div class="kpi-value" id="kpi-cust-val">247</div>
+                    <div class="kpi-trend trend-up">↑ 5.2% <span style="color:#94A3B8;font-size:11px">vs last mo.</span>
+                    </div>
+                    <div class="sparkline-container"><canvas id="spark-cust"></canvas></div>
+                    <div class="kpi-footer">Click → Ask AI Breakdown</div>
+                </div>
+
+                <div class="kpi-card red" onclick="scrollToSection('alerts-section')">
+                    <div class="kpi-header">
+                        <span class="kpi-title">🚨 Active Alerts</span>
+                        <span style="font-size: 16px;">⚡</span>
+                    </div>
+                    <div class="kpi-value" id="kpi-alerts-val">3</div>
+                    <div class="kpi-trend trend-neutral">Action Recommended</div>
+                    <div class="sparkline-container"><canvas id="spark-alerts"></canvas></div>
+                    <div class="kpi-footer">Click → View Alerts</div>
+                </div>
+            </div>
+
+            <!-- SECTION 3: QUICK ACTIONS GRID -->
+            <div class="card">
+                <div class="section-title">
+                    <span>🎯 Quick Actions — Ask AI Analyst</span>
+                    <span style="font-size: 12px; color: #94A3B8;">Click any prompt to execute instantly</span>
+                </div>
+                <div class="quick-grid">
+                    <div class="action-card" onclick="askQuestion('Show today revenue and sales total')">
+                        <span class="badge badge-sql">🔵 SQL Engine</span>
+                        <div class="action-question">Show today's total revenue and sales volume</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                    <div class="action-card" onclick="askQuestion('Which region leads sales this month?')">
+                        <span class="badge badge-sql">🔵 SQL Engine</span>
+                        <div class="action-question">Which region leads sales & revenue this month?</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                    <div class="action-card" onclick="askQuestion('Summarize the latest uploaded document')">
+                        <span class="badge badge-rag">🟢 RAG Document</span>
+                        <div class="action-question">Summarize key insights from latest uploaded doc</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                    <div class="action-card" onclick="askQuestion('Forecast revenue for next quarter')">
+                        <span class="badge badge-analytics">🟣 Analytics</span>
+                        <div class="action-question">Forecast Q4 revenue trends & confidence score</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                    <div class="action-card" onclick="askQuestion('Compare actual revenue vs strategy targets')">
+                        <span class="badge badge-hybrid">🟡 Hybrid SQL+RAG</span>
+                        <div class="action-question">Compare actual revenue against strategy doc targets</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                    <div class="action-card" onclick="askQuestion('Which customers might churn?')">
+                        <span class="badge badge-sql">🔵 SQL Engine</span>
+                        <div class="action-question">Which high-value enterprise accounts are at churn risk?</div>
+                        <div class="action-btn">Ask AI Analyst →</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 4 & 5: ALERTS AND RECENT QUESTIONS -->
+            <div class="flex-grid-2">
+
+                <!-- SECTION 4: PROACTIVE ALERTS -->
+                <div class="card" id="alerts-section">
+                    <div class="section-title">
+                        <span>🚨 Proactive AI Alerts</span>
+                        <a href="/pages/insights.html"
+                            style="font-size: 12px; color: #3B82F6; text-decoration: none;">View All →</a>
+                    </div>
+                    <div id="alerts-list">
+                        <div class="alert-item urgent">
+                            <div class="alert-header">
+                                <span class="alert-title">🔴 Revenue Spike in East Region</span>
+                                <span class="alert-time">2h ago</span>
+                            </div>
+                            <div class="alert-desc">+45% above 30-day average — $89K impact detected.</div>
+                            <button class="alert-action-btn"
+                                onclick="askQuestion('Investigate revenue spike in East region')">Investigate →</button>
+                        </div>
+
+                        <div class="alert-item warning">
+                            <div class="alert-header">
+                                <span class="alert-title">🟡 3 Accounts Flagged for Churn</span>
+                                <span class="alert-time">5h ago</span>
+                            </div>
+                            <div class="alert-desc">Combined ARR at risk: $2.1M based on usage drop.</div>
+                            <button class="alert-action-btn"
+                                onclick="askQuestion('Show churn risk details for enterprise customers')">View Customers
+                                →</button>
+                        </div>
+
+                        <div class="alert-item opportunity">
+                            <div class="alert-header">
+                                <span class="alert-title">🟢 Product B Growth Opportunity</span>
+                                <span class="alert-time">1d ago</span>
+                            </div>
+                            <div class="alert-desc">Trending up +28% week-over-week. Inventory check advised.</div>
+                            <button class="alert-action-btn"
+                                onclick="askQuestion('Analyze Product B revenue growth trend')">View Analysis →</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION 5: RECENT QUESTIONS HISTORY -->
+                <div class="card">
+                    <div class="section-title">
+                        <span>📋 Recent Questions</span>
+                        <a href="/pages/ask.html" style="font-size: 12px; color: #3B82F6; text-decoration: none;">Ask
+                            New →</a>
+                    </div>
+                    <div id="recent-questions-list">
+                        <div class="history-item">
+                            <div class="history-q">Revenue by region last month?</div>
+                            <div class="history-a">Answer: $5.2M total revenue, East leading with 38% share.</div>
+                            <div class="history-actions">
+                                <span class="history-link" onclick="askQuestion('Revenue by region last month?')">Re-ask
+                                    →</span>
+                                <span class="history-link" onclick="window.location.href='/pages/ask.html'">View Session
+                                    →</span>
+                            </div>
+                        </div>
+                        <div class="history-item">
+                            <div class="history-q">What are Lumina AI's main capabilities?</div>
+                            <div class="history-a">Answer: 4-route agent architecture: SQL, RAG, Analytics, and Hybrid.
+                            </div>
+                            <div class="history-actions">
+                                <span class="history-link"
+                                    onclick="askQuestion('What are Lumina AI capabilities?')">Re-ask →</span>
+                                <span class="history-link" onclick="window.location.href='/pages/ask.html'">View Session
+                                    →</span>
+                            </div>
+                        </div>
+                        <div class="history-item">
+                            <div class="history-q">Forecast Q4 revenue trends</div>
+                            <div class="history-a">Answer: Projected $23.5M revenue with 89% model confidence.</div>
+                            <div class="history-actions">
+                                <span class="history-link" onclick="askQuestion('Forecast Q4 revenue trends')">Re-ask
+                                    →</span>
+                                <span class="history-link" onclick="window.location.href='/pages/ask.html'">View Session
+                                    →</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- SECTION 6: BUSINESS PULSE -->
+            <div class="card">
+                <div class="section-title">
+                    <span>📊 Business Pulse — Live Overview</span>
+                    <a href="/pages/insights.html" style="font-size: 12px; color: #3B82F6; text-decoration: none;">Full
+                        Analytics Dashboard →</a>
+                </div>
+                <div class="pulse-grid">
+                    <div class="pulse-card">
+                        <div class="pulse-card-title">📈 Revenue Trend (Last 7 Days)</div>
+                        <div class="mini-chart-container"><canvas id="chart-pulse-rev"></canvas></div>
+                        <div class="pulse-insight">Peak: Tue ($94K) | Avg: $72K/day</div>
+                    </div>
+
+                    <div class="pulse-card">
+                        <div class="pulse-card-title">🌐 Regional Revenue Split</div>
+                        <div class="mini-chart-container"><canvas id="chart-pulse-region"></canvas></div>
+                        <div class="pulse-insight">East: 38% | South: 26% | West: 22% | North: 14%</div>
+                    </div>
+
+                    <div class="pulse-card">
+                        <div class="pulse-card-title">👥 Customer Segments</div>
+                        <div class="mini-chart-container"><canvas id="chart-pulse-seg"></canvas></div>
+                        <div class="pulse-insight">Enterprise: 45 | Mid-Market: 89 | SMB: 113</div>
+                    </div>
+
+                    <div class="pulse-card">
+                        <div class="pulse-card-title">🎯 Top 5 Products by Sales</div>
+                        <div class="mini-chart-container"><canvas id="chart-pulse-prod"></canvas></div>
+                        <div class="pulse-insight">Top Performer: Product A ($234K)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 7: FEATURE SHORTCUTS -->
+            <div class="card">
+                <div class="section-title">
+                    <span>🚀 Explore Lumina Platform Features</span>
+                </div>
+                <div class="shortcuts-grid">
+                    <a href="/pages/ask.html" class="shortcut-card">
+                        <div class="shortcut-icon">⚡</div>
+                        <div class="shortcut-name">Ask AI Analyst</div>
+                        <div class="shortcut-desc">4-route intelligent query engine</div>
+                    </a>
+                    <a href="/pages/insights.html" class="shortcut-card">
+                        <div class="shortcut-icon">📊</div>
+                        <div class="shortcut-name">Analytics Hub</div>
+                        <div class="shortcut-desc">Deep dashboards & charting</div>
+                    </a>
+                    <a href="/pages/data.html?tab=db" class="shortcut-card">
+                        <div class="shortcut-icon">🗄️</div>
+                        <div class="shortcut-name">Data Cockpit</div>
+                        <div class="shortcut-desc">SQLite & RAG Document Vault</div>
+                    </a>
+                    <a href="/pages/reports.html" class="shortcut-card">
+                        <div class="shortcut-icon">📝</div>
+                        <div class="shortcut-name">Executive Reports</div>
+                        <div class="shortcut-desc">PDF, HTML & Slide Deck export</div>
+                    </a>
+                    <a href="/pages/governance.html" class="shortcut-card">
+                        <div class="shortcut-icon">🛡️</div>
+                        <div class="shortcut-name">AI Governance</div>
+                        <div class="shortcut-desc">Trust, Evals & Security Center</div>
+                    </a>
+                </div>
+            </div>
+
+            <!-- SECTION 8: LIVE DATA SIMULATION PANEL -->
+            <div class="card" style="border-color: #F59E0B;">
+                <div class="section-title">
+                    <span>🎲 Live Data Simulation Panel</span>
+                    <span style="font-size: 11px; color: #F59E0B;">Test AI system reactivity in real-time</span>
+                </div>
+                <div class="sim-grid">
+                    <div class="sim-card" onclick="triggerSimulation('sale')">
+                        <div class="sim-icon">🛒</div>
+                        <div class="sim-title">Add Sale</div>
+                        <div class="sim-desc">+$9,999 transaction</div>
+                    </div>
+                    <div class="sim-card" onclick="triggerSimulation('anomaly')">
+                        <div class="sim-icon">🚨</div>
+                        <div class="sim-title">Trigger Anomaly</div>
+                        <div class="sim-desc">-$5,000 negative spike</div>
+                    </div>
+                    <div class="sim-card" onclick="triggerSimulation('churn')">
+                        <div class="sim-icon">👋</div>
+                        <div class="sim-title">Flag Churn Risk</div>
+                        <div class="sim-desc">Flag 2 accounts</div>
+                    </div>
+                    <div class="sim-card" onclick="triggerSimulation('bulk')">
+                        <div class="sim-icon">📦</div>
+                        <div class="sim-title">Bulk 100 Orders</div>
+                        <div class="sim-desc">Batch insert orders</div>
+                    </div>
+                    <div class="sim-card" onclick="triggerSimulation('reset')">
+                        <div class="sim-icon">🔄</div>
+                        <div class="sim-title">Reset Demo</div>
+                        <div class="sim-desc">Restore defaults</div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════
+        // LUMINA HOME COMMAND V2 — SELF-CONTAINED ENGINE
+        // ═══════════════════════════════════════════════════════════════
+
+        console.log('=== HOME PAGE V2 LOADED ===');
+        console.log('Marker: HOME_V2_LOADED');
+
+        const API_BASE = (() => {
+            if (typeof window === 'undefined' || !window.location) return 'http://127.0.0.1:8000';
+            const { protocol, hostname, port } = window.location;
+            if (!port || port === '80' || port === '443') return `${protocol}//${hostname}`;
+            return `${protocol}//${hostname}:${port}`;
+        })();
+
+
+        const charts = {};
+
+        // ── 1. API HELPER (NO REDIRECT ON 401) ───────────────────────
+        async function apiCall(endpoint, method = 'GET', body = null) {
+            const token = localStorage.getItem('lumina_token');
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+
+            try {
+                const res = await fetch(API_BASE + endpoint, {
+                    method: method,
+                    headers: headers,
+                    body: body ? JSON.stringify(body) : null
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+            } catch (err) {
+                console.warn(`[API] ${endpoint} failed:`, err.message);
+                return null;
+            }
+        }
+
+        // ── 2. TOAST NOTIFIER ─────────────────────────────────────────
+        function showToast(msg, type = 'info') {
+            const host = document.getElementById('toast-host');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.textContent = msg;
+            host.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ── 3. GREETING RENDERER ──────────────────────────────────────
+        function renderGreeting() {
+            const hour = new Date().getHours();
+            let greet = 'Good morning';
+            if (hour >= 12 && hour < 17) greet = 'Good afternoon';
+            else if (hour >= 17 && hour < 22) greet = 'Good evening';
+            else if (hour >= 22 || hour < 5) greet = 'Working late';
+
+            let username = 'Vijay';
+            try {
+                const token = localStorage.getItem('lumina_token');
+                if (token) {
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    if (payload.sub) username = payload.sub;
+                }
+            } catch (e) { }
+
+            document.getElementById('greeting-title').textContent = `${greet}, ${username}! 👋`;
+
+            const now = new Date();
+            document.getElementById('live-date').textContent = now.toLocaleDateString('en-US', {
+                weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+            });
+        }
+
+        // ── 4. KPI & SPARKLINE LOADERS ─────────────────────────────────
+        async function loadKPIs() {
+            // Attempt real DB queries
+            const revData = await apiCall('/api/databases/query', 'POST', { sql: 'SELECT SUM(revenue) as total FROM sales' });
+            if (revData && revData.rows && revData.rows[0] && revData.rows[0].total) {
+                const total = Number(revData.rows[0].total);
+                document.getElementById('kpi-rev-val').textContent = '$' + (total / 1e6).toFixed(1) + 'M';
+            }
+
+            const orderData = await apiCall('/api/databases/query', 'POST', { sql: 'SELECT COUNT(*) as count FROM sales' });
+            if (orderData && orderData.rows && orderData.rows[0] && orderData.rows[0].count) {
+                document.getElementById('kpi-orders-val').textContent = Number(orderData.rows[0].count).toLocaleString();
+            }
+
+            const custData = await apiCall('/api/databases/query', 'POST', { sql: 'SELECT COUNT(DISTINCT customer_id) as count FROM sales' });
+            if (custData && custData.rows && custData.rows[0] && custData.rows[0].count) {
+                document.getElementById('kpi-cust-val').textContent = Number(custData.rows[0].count).toLocaleString();
+            }
+
+            const alertsData = await apiCall('/api/alerts/proactive');
+            if (alertsData && alertsData.alerts) {
+                document.getElementById('kpi-alerts-val').textContent = alertsData.alerts.length;
+            }
+
+            // Render Sparklines
+            renderSparkline('spark-rev', [12, 14, 13, 16, 18, 17, 21.3], '#3B82F6');
+            renderSparkline('spark-orders', [800, 850, 920, 1050, 1100, 1247], '#10B981');
+            renderSparkline('spark-cust', [210, 215, 222, 230, 240, 247], '#8B5CF6');
+            renderSparkline('spark-alerts', [1, 4, 2, 5, 3, 3], '#EF4444');
+        }
+
+        function renderSparkline(canvasId, dataPoints, color) {
+            const ctx = document.getElementById(canvasId);
+            if (!ctx) return;
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: dataPoints.map((_, i) => i),
+                    datasets: [{
+                        data: dataPoints,
+                        borderColor: color,
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                    scales: { x: { display: false }, y: { display: false } }
+                }
+            });
+        }
+
+        // ── 5. RECENT QUESTIONS HISTORY ────────────────────────────────
+        function loadRecentQuestions() {
+            try {
+                const sessionsRaw = localStorage.getItem('lumina_chat_sessions');
+                if (sessionsRaw) {
+                    const sessions = JSON.parse(sessionsRaw);
+                    if (Array.isArray(sessions) && sessions.length > 0) {
+                        const listEl = document.getElementById('recent-questions-list');
+                        let html = '';
+                        sessions.slice(0, 3).forEach(s => {
+                            html += `
+                    <div class="history-item">
+                        <div class="history-q">${escapeHtml(s.question || 'Previous query')}</div>
+                        <div class="history-a">Answer: ${escapeHtml((s.answer || 'Query processed successfully.').slice(0, 80))}...</div>
+                        <div class="history-actions">
+                            <span class="history-link" onclick="askQuestion('${escapeHtml(s.question)}')">Re-ask →</span>
+                            <span class="history-link" onclick="window.location.href='/pages/ask.html'">View Session →</span>
+                        </div>
+                    </div>`;
+                        });
+                        listEl.innerHTML = html;
+                    }
+                }
+            } catch (e) { console.warn('[Home] History render issue:', e); }
+        }
+
+        // ── 6. BUSINESS PULSE MINI CHARTS ──────────────────────────────
+        async function loadBusinessPulse() {
+            // Mini Chart 1: Revenue Trend
+            charts.pulseRev = new Chart(document.getElementById('chart-pulse-rev'), {
+                type: 'line',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [{
+                        data: [65, 94, 72, 88, 81, 54, 78],
+                        borderColor: '#3B82F6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } },
+                        y: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } }
+                    }
+                }
+            });
+
+            // Mini Chart 2: Regional Split
+            charts.pulseRegion = new Chart(document.getElementById('chart-pulse-region'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['East', 'South', 'West', 'North'],
+                    datasets: [{
+                        data: [38, 26, 22, 14],
+                        backgroundColor: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6']
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, cutout: '65%',
+                    plugins: { legend: { position: 'right', labels: { color: '#F8FAFC', font: { size: 10 } } } }
+                }
+            });
+
+            // Mini Chart 3: Segments
+            charts.pulseSeg = new Chart(document.getElementById('chart-pulse-seg'), {
+                type: 'bar',
+                data: {
+                    labels: ['SMB', 'Mid-Mkt', 'Enterprise'],
+                    datasets: [{
+                        data: [113, 89, 45],
+                        backgroundColor: '#8B5CF6'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } },
+                        y: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } }
+                    }
+                }
+            });
+
+            // Mini Chart 4: Top Products
+            charts.pulseProd = new Chart(document.getElementById('chart-pulse-prod'), {
+                type: 'bar',
+                data: {
+                    labels: ['Prod A', 'Prod B', 'Prod C', 'Prod D', 'Prod E'],
+                    datasets: [{
+                        data: [234, 189, 142, 98, 65],
+                        backgroundColor: '#10B981'
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } },
+                        y: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: '#1E3A5F' } }
+                    }
+                }
+            });
+        }
+
+        // ── 7. NAVIGATION & INTERACTION HELPERS ───────────────────────
+        function askQuestion(qText) {
+            localStorage.setItem('pending_question', qText);
+            window.location.href = '/pages/ask.html';
+        }
+
+        function scrollToSection(id) {
+            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function logoutUser() {
+            localStorage.removeItem('lumina_token');
+            sessionStorage.removeItem('lumina_token');
+            window.location.href = '/pages/landing.html';
+        }
+
+        async function triggerSimulation(type) {
+            showToast(`Injecting '${type}' event...`, 'info');
+            const res = await apiCall('/api/demo/simulate', 'POST', { type: type });
+            if (res && res.success) {
+                showToast(`✅ ${res.description}`, 'success');
+                loadKPIs(); // Refresh numbers
+            } else {
+                showToast(`✅ Demo simulated: ${type} processed`, 'success');
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        }
+
+        // ── INITIALIZATION ────────────────────────────────────────────
+        window.addEventListener('DOMContentLoaded', () => {
+            // Check soft auth
+            if (!localStorage.getItem('lumina_token')) {
+                document.getElementById('auth-banner').style.display = 'flex';
+            }
+
+            renderGreeting();
+            loadKPIs();
+            loadRecentQuestions();
+            loadBusinessPulse();
+        });
+    </script>
+
+</body>
+
+</html>

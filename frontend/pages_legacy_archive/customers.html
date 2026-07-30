@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customers — Lumina AI</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <style>
+    .page { max-width: 100%; overflow-x: hidden; }
+
+    /* ── Header ── */
+    .page-hdr { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 20px; flex-wrap: wrap; }
+    .page-hdr h1 { font-family: 'Space Grotesk', sans-serif; font-size: 32px; margin: 0; color: #F0F2E9; }
+    .page-hdr h1 .subtitle { color: rgba(138,155,176,0.7); font-size: 18px; font-weight: 400; }
+    .cx-section-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #E85A4F; margin-bottom: 12px; font-weight: 600; }
+    .cx-subtitle { font-size: 12px; color: rgba(138,155,176,0.85); }
+    .hdr-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* ── Buttons ── */
+    .btn { padding: 8px 16px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid transparent; font-family: inherit; font-weight: 500; transition: all .18s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #E85A4F; color: white; }
+    .btn-primary:hover { background: #d14a3f; }
+    .btn-secondary { background: #162C4A; color: #F0F2E9; border-color: rgba(255,255,255,0.1); }
+    .btn-secondary:hover { border-color: #8AB4D6; }
+    .btn-ghost { background: transparent; color: rgba(138,155,176,0.85); border-color: rgba(255,255,255,0.1); }
+    .btn-ghost:hover { color: #F0F2E9; border-color: rgba(255,255,255,0.25); }
+    .btn-sm { padding: 6px 12px; font-size: 11px; }
+
+    /* ── Tabs ── */
+    .cx-tabs {
+      display: flex; gap: 4px; margin-bottom: 20px;
+      background: #162C4A; padding: 6px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+      width: fit-content;
+    }
+    .cx-tab {
+      padding: 10px 20px; border: none; background: transparent;
+      color: rgba(138,155,176,0.85); cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+      border-radius: 6px; transition: all .18s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .cx-tab:hover { color: #F0F2E9; }
+    .cx-tab.active { background: rgba(232,90,79,.15); color: #E85A4F; box-shadow: inset 0 0 0 1px rgba(232,90,79,.3); }
+    .cx-tab .badge {
+      background: rgba(232,90,79,.2); color: #E85A4F;
+      font-size: 10px; padding: 2px 8px; border-radius: 99px;
+    }
+    .cx-tab.active .badge { background: #E85A4F; color: white; }
+
+    .cx-tab-panel { display: none; }
+    .cx-tab-panel.active { display: block; }
+
+    /* ── Cards ── */
+    .cx-card {
+      background: #162C4A;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    .cx-card + .cx-card { margin-top: 20px; }
+
+    /* ── KPI strip ── */
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: #162C4A;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 16px 20px;
+      position: relative;
+      overflow: hidden;
+      transition: all .18s;
+    }
+    .kpi-card:hover { border-color: rgba(232,90,79,.3); transform: translateY(-2px); }
+    .kpi-card::before {
+      content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+      background: var(--accent, #E85A4F);
+    }
+    .kpi-card.blue::before  { background: #8AB4D6; }
+    .kpi-card.teal::before  { background: #6FB8B2; }
+    .kpi-card.amber::before { background: #E5B15C; }
+    .kpi-card.purple::before{ background: #A099D9; }
+    .kpi-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+      color: rgba(138,155,176,0.85); margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 26px; font-weight: 700; color: #F0F2E9;
+    }
+    .kpi-sub { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: rgba(138,155,176,0.7); margin-top: 4px; }
+
+    /* ── Two-col grid ── */
+    .cx-grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .cx-grid-2-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 1200px) { .cx-grid-2, .cx-grid-2-eq { grid-template-columns: 1fr; } }
+
+    .chart-wrap { position: relative; height: 340px; }
+    .chart-wrap-sm { position: relative; height: 260px; }
+
+    /* ── Filters ── */
+    .cx-filters {
+      display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .cx-filter { display: flex; flex-direction: column; gap: 4px; }
+    .cx-filter label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+      color: rgba(138,155,176,0.7);
+    }
+    .cx-filter input, .cx-filter select {
+      background: #0E2038; color: #F0F2E9;
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 8px 10px; border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12px;
+      outline: none; min-width: 120px;
+    }
+    .cx-filter input:focus, .cx-filter select:focus { border-color: #E85A4F; }
+
+    /* ── Tables ── */
+    .cx-table-wrap { overflow-x: auto; }
+    .cx-table { width: 100%; border-collapse: collapse; }
+    .cx-table th {
+      text-align: left; padding: 12px; font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+      color: rgba(138,155,176,0.7); border-bottom: 1px solid rgba(255,255,255,0.08);
+      background: #0E2038; position: sticky; top: 0;
+    }
+    .cx-table td {
+      padding: 12px; font-size: 12px; color: #F0F2E9;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .cx-table tbody tr:hover { background: rgba(138,180,214,0.04); }
+    .cx-table td.num { text-align: right; font-family: 'JetBrains Mono', monospace; }
+    .cx-table td.mono { font-family: 'JetBrains Mono', monospace; }
+    .cx-table .rank {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(138,155,176,0.15);
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600;
+      color: rgba(138,155,176,0.85);
+    }
+    .cx-table .rank.top { background: rgba(229,177,92,.2); color: #E5B15C; }
+
+    /* ── Risk chips ── */
+    .risk-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 99px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; text-transform: uppercase; letter-spacing: .04em;
+    }
+    .risk-chip.high   { background: rgba(232,90,79,.15);  color: #E85A4F; }
+    .risk-chip.medium { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .risk-chip.low    { background: rgba(127,176,138,.15);color: #7FB08A; }
+
+    /* ── Segment chips ── */
+    .seg-chip {
+      display: inline-flex; padding: 3px 10px; border-radius: 99px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; text-transform: uppercase; letter-spacing: .04em;
+    }
+    .seg-chip.champions      { background: rgba(232,90,79,.15);  color: #E85A4F; }
+    .seg-chip.loyal          { background: rgba(138,180,214,.15);color: #8AB4D6; }
+    .seg-chip.potential      { background: rgba(111,184,178,.15);color: #6FB8B2; }
+    .seg-chip.needsattention { background: rgba(229,177,92,.15); color: #E5B15C; }
+    .seg-chip.atrisk         { background: rgba(232,90,79,.15);  color: #E85A4F; }
+    .seg-chip.lost           { background: rgba(138,155,176,.15);color: rgba(138,155,176,0.85); }
+    .seg-chip.new            { background: rgba(160,153,217,.15);color: #A099D9; }
+    .seg-chip.hibernating    { background: rgba(138,155,176,.15);color: rgba(138,155,176,0.85); }
+
+    /* ── Progress bar ── */
+    .prog-bar {
+      width: 100%; height: 6px;
+      background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden;
+    }
+    .prog-bar-fill { height: 100%; border-radius: 3px; transition: width .3s; }
+
+    /* ── Empty states ── */
+    .cx-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 320px; padding: 32px; text-align: center; gap: 8px;
+    }
+    .cx-empty i { font-size: 32px; color: rgba(138,155,176,0.4); margin-bottom: 12px; }
+    .cx-empty-title { font-size: 15px; color: #F0F2E9; font-weight: 600; }
+    .cx-empty-desc { font-size: 13px; color: rgba(138,155,176,0.7); max-width: 320px; }
+
+    /* ── Status pill ── */
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: rgba(127,176,138,0.15); color: #7FB08A; font-size: 11px; font-family: 'JetBrains Mono', monospace; }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: #7FB08A; }
+
+    /* ── Score bar in table ── */
+    .score-bar {
+      display: inline-flex; align-items: center; gap: 8px; min-width: 100px;
+    }
+    .score-bar .val { font-family: 'JetBrains Mono', monospace; font-size: 11px; min-width: 24px; }
+    .score-bar .track { flex: 1; height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px; overflow: hidden; }
+    .score-bar .fill { height: 100%; border-radius: 2px; }
+  </style>
+</head>
+<body data-require-auth="true" data-page="customers">
+<div class="app-shell">
+  <div id="sidebar-mount"></div>
+  <main class="main">
+    <div id="topbar-mount"></div>
+    <div class="page">
+
+      <!-- Header -->
+      <div class="page-hdr">
+        <div>
+          <div class="cx-section-label">CUSTOMER INTELLIGENCE</div>
+          <h1>Customers <span class="subtitle">— Segmentation, Churn &amp; Value Analysis</span></h1>
+        </div>
+        <div class="hdr-controls">
+          <span class="status-pill"><span class="dot"></span>Analytics engine ready</span>
+          <button class="btn btn-secondary btn-sm" onclick="refreshAll()">
+            <i class="fa fa-rotate"></i> Refresh All
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="exportAllCSV()">
+            <i class="fa fa-download"></i> Export CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Customers</div>
+          <div class="kpi-value" id="kpi-total">—</div>
+          <div class="kpi-sub" id="kpi-total-sub">Active base</div>
+        </div>
+        <div class="kpi-card blue">
+          <div class="kpi-label">Avg Monetary Value</div>
+          <div class="kpi-value" id="kpi-monetary">—</div>
+          <div class="kpi-sub">Per customer LTV</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-label">At-Risk Customers</div>
+          <div class="kpi-value" id="kpi-atrisk">—</div>
+          <div class="kpi-sub" id="kpi-atrisk-sub">Churn prob &gt; 50%</div>
+        </div>
+        <div class="kpi-card purple">
+          <div class="kpi-label">Segments Identified</div>
+          <div class="kpi-value" id="kpi-segments">—</div>
+          <div class="kpi-sub">Behavioral clusters</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="cx-tabs">
+        <button class="cx-tab active" onclick="switchTab('rfm', this)">
+          <i class="fa fa-star"></i> RFM Analysis
+        </button>
+        <button class="cx-tab" onclick="switchTab('churn', this)">
+          <i class="fa fa-user-minus"></i> Churn Risk <span class="badge" id="churn-count-badge">0</span>
+        </button>
+        <button class="cx-tab" onclick="switchTab('segments', this)">
+          <i class="fa fa-layer-group"></i> Segments
+        </button>
+      </div>
+
+      <!-- ══════════════ RFM TAB ══════════════ -->
+      <div class="cx-tab-panel active" id="tab-rfm">
+        <div class="cx-filters cx-card" style="padding:16px 20px; margin-bottom:20px;">
+          <div class="cx-filter">
+            <label>Top N</label>
+            <select id="rfm-topn" onchange="loadRFM()">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </div>
+          <div class="cx-filter">
+            <label>As of Date</label>
+            <input type="date" id="rfm-asof" onchange="loadRFM()" />
+          </div>
+          <div class="cx-filter">
+            <label>Search Customer</label>
+            <input type="text" id="rfm-search" placeholder="Name or ID…" oninput="filterRFMTable()" />
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="loadRFM()">
+            <i class="fa fa-play"></i> Run RFM
+          </button>
+        </div>
+
+        <div class="cx-grid-2">
+          <!-- Scatter chart -->
+          <div class="cx-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+              <div>
+                <div class="cx-section-label">RECENCY × FREQUENCY × MONETARY</div>
+                <div class="cx-subtitle">Bubble size = Monetary. Top-right = best customers.</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" onclick="exportChart('rfm-scatter-chart', 'rfm-scatter')">
+                <i class="fa fa-download"></i> PNG
+              </button>
+            </div>
+            <div id="rfm-scatter-skeleton" class="skeleton skeleton-block" style="height:340px; border-radius:6px;"></div>
+            <div class="chart-wrap" id="rfm-scatter-wrap" style="display:none;">
+              <canvas id="rfm-scatter-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Score distribution -->
+          <div class="cx-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+              <div>
+                <div class="cx-section-label">RFM SCORE DISTRIBUTION</div>
+                <div class="cx-subtitle">Composite score (1-15)</div>
+              </div>
+            </div>
+            <div id="rfm-dist-skeleton" class="skeleton skeleton-block" style="height:340px; border-radius:6px;"></div>
+            <div class="chart-wrap" id="rfm-dist-wrap" style="display:none;">
+              <canvas id="rfm-dist-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top customers table -->
+        <div class="cx-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <div>
+              <div class="cx-section-label">TOP CUSTOMERS BY RFM SCORE</div>
+              <div class="cx-subtitle" id="rfm-count-sub">—</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="exportRFMTable()">
+              <i class="fa fa-file-csv"></i> CSV
+            </button>
+          </div>
+          <div id="rfm-table-empty" class="cx-empty" style="min-height:120px;">
+            <i class="fa fa-users"></i>
+            <div class="cx-empty-title">No RFM data yet</div>
+            <div class="cx-empty-desc">Click "Run RFM" to compute recency, frequency, and monetary scores</div>
+          </div>
+          <div class="cx-table-wrap" id="rfm-table-wrap" style="display:none; max-height:500px; overflow-y:auto;">
+            <table class="cx-table" id="rfm-table"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ CHURN TAB ══════════════ -->
+      <div class="cx-tab-panel" id="tab-churn">
+        <div class="cx-filters cx-card" style="padding:16px 20px; margin-bottom:20px;">
+          <div class="cx-filter">
+            <label>Risk Threshold</label>
+            <select id="churn-threshold" onchange="loadChurn()">
+              <option value="0.30">30% (aggressive)</option>
+              <option value="0.50" selected>50% (balanced)</option>
+              <option value="0.70">70% (conservative)</option>
+            </select>
+          </div>
+          <div class="cx-filter">
+            <label>Inactive Days</label>
+            <select id="churn-recency" onchange="loadChurn()">
+              <option value="30">30 days</option>
+              <option value="60">60 days</option>
+              <option value="90" selected>90 days</option>
+              <option value="180">180 days</option>
+            </select>
+          </div>
+          <div class="cx-filter">
+            <label>Top N</label>
+            <select id="churn-topn" onchange="loadChurn()">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
+          <div class="cx-filter">
+            <label>Filter by Risk</label>
+            <select id="churn-risk-filter" onchange="filterChurnTable()">
+              <option value="all">All</option>
+              <option value="high">High only</option>
+              <option value="medium">Medium only</option>
+              <option value="low">Low only</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="loadChurn()">
+            <i class="fa fa-play"></i> Run Churn Analysis
+          </button>
+        </div>
+
+        <div class="cx-grid-2">
+          <!-- Churn probability distribution -->
+          <div class="cx-card">
+            <div class="cx-section-label">CHURN PROBABILITY DISTRIBUTION</div>
+            <div class="cx-subtitle" style="margin-bottom:16px;">Count of customers by risk bucket</div>
+            <div id="churn-dist-skeleton" class="skeleton skeleton-block" style="height:260px; border-radius:6px;"></div>
+            <div class="chart-wrap-sm" id="churn-dist-wrap" style="display:none;">
+              <canvas id="churn-dist-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Risk summary -->
+          <div class="cx-card">
+            <div class="cx-section-label">RISK SUMMARY</div>
+            <div class="cx-subtitle" style="margin-bottom:16px;">Breakdown by severity</div>
+            <div id="churn-summary-skeleton" class="skeleton skeleton-block" style="height:260px; border-radius:6px;"></div>
+            <div id="churn-summary-content" style="display:none;">
+              <div style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                  <span style="font-size:12px; color:#E85A4F; font-family:'JetBrains Mono',monospace;">HIGH RISK (&gt;70%)</span>
+                  <span style="font-size:12px; color:#F0F2E9; font-family:'JetBrains Mono',monospace;" id="churn-high-count">0</span>
+                </div>
+                <div class="prog-bar"><div class="prog-bar-fill" id="churn-high-bar" style="background:#E85A4F; width:0%;"></div></div>
+              </div>
+              <div style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                  <span style="font-size:12px; color:#E5B15C; font-family:'JetBrains Mono',monospace;">MEDIUM RISK (40-70%)</span>
+                  <span style="font-size:12px; color:#F0F2E9; font-family:'JetBrains Mono',monospace;" id="churn-med-count">0</span>
+                </div>
+                <div class="prog-bar"><div class="prog-bar-fill" id="churn-med-bar" style="background:#E5B15C; width:0%;"></div></div>
+              </div>
+              <div style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                  <span style="font-size:12px; color:#7FB08A; font-family:'JetBrains Mono',monospace;">LOW RISK (&lt;40%)</span>
+                  <span style="font-size:12px; color:#F0F2E9; font-family:'JetBrains Mono',monospace;" id="churn-low-count">0</span>
+                </div>
+                <div class="prog-bar"><div class="prog-bar-fill" id="churn-low-bar" style="background:#7FB08A; width:0%;"></div></div>
+              </div>
+              <div style="margin-top:20px; padding:12px; background:#0E2038; border-radius:6px; border-left:3px solid #E85A4F;">
+                <div style="font-size:11px; color:rgba(138,155,176,0.85); margin-bottom:4px; font-family:'JetBrains Mono',monospace;">TOTAL AT-RISK REVENUE</div>
+                <div style="font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; color:#E85A4F;" id="churn-revenue-atrisk">$0</div>
+                <div style="font-size:11px; color:rgba(138,155,176,0.7); margin-top:4px;">If all high+medium risk customers churn</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Churn table -->
+        <div class="cx-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <div>
+              <div class="cx-section-label">AT-RISK CUSTOMERS</div>
+              <div class="cx-subtitle" id="churn-count-sub">—</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="exportChurnTable()">
+              <i class="fa fa-file-csv"></i> CSV
+            </button>
+          </div>
+          <div id="churn-table-empty" class="cx-empty" style="min-height:120px;">
+            <i class="fa fa-user-minus"></i>
+            <div class="cx-empty-title">No churn data yet</div>
+            <div class="cx-empty-desc">Click "Run Churn Analysis" to identify at-risk customers</div>
+          </div>
+          <div class="cx-table-wrap" id="churn-table-wrap" style="display:none; max-height:500px; overflow-y:auto;">
+            <table class="cx-table" id="churn-table"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ SEGMENTS TAB ══════════════ -->
+      <div class="cx-tab-panel" id="tab-segments">
+        <div class="cx-filters cx-card" style="padding:16px 20px; margin-bottom:20px;">
+          <div class="cx-filter">
+            <label>As of Date</label>
+            <input type="date" id="seg-asof" onchange="loadSegments()" />
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="loadSegments()">
+            <i class="fa fa-refresh"></i> Load Segments
+          </button>
+        </div>
+
+        <div class="cx-grid-2-eq">
+          <!-- Segment donut -->
+          <div class="cx-card">
+            <div class="cx-section-label">SEGMENT DISTRIBUTION</div>
+            <div class="cx-subtitle" style="margin-bottom:16px;">Customer count per behavioral cluster</div>
+            <div id="seg-donut-skeleton" class="skeleton skeleton-block" style="height:340px; border-radius:6px;"></div>
+            <div class="chart-wrap" id="seg-donut-wrap" style="display:none;">
+              <canvas id="seg-donut-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Segment revenue bar -->
+          <div class="cx-card">
+            <div class="cx-section-label">REVENUE BY SEGMENT</div>
+            <div class="cx-subtitle" style="margin-bottom:16px;">Total monetary contribution per segment</div>
+            <div id="seg-bar-skeleton" class="skeleton skeleton-block" style="height:340px; border-radius:6px;"></div>
+            <div class="chart-wrap" id="seg-bar-wrap" style="display:none;">
+              <canvas id="seg-bar-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segment characteristics table -->
+        <div class="cx-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <div>
+              <div class="cx-section-label">SEGMENT CHARACTERISTICS</div>
+              <div class="cx-subtitle" id="seg-count-sub">—</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="exportSegTable()">
+              <i class="fa fa-file-csv"></i> CSV
+            </button>
+          </div>
+          <div id="seg-table-empty" class="cx-empty" style="min-height:120px;">
+            <i class="fa fa-layer-group"></i>
+            <div class="cx-empty-title">No segment data yet</div>
+            <div class="cx-empty-desc">Click "Load Segments" to view behavioral clusters</div>
+          </div>
+          <div class="cx-table-wrap" id="seg-table-wrap" style="display:none;">
+            <table class="cx-table" id="seg-table"></table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="../shared/app.js"></script>
+<script>
+// ════════════════════════════════════════
+// CUSTOMERS PAGE — RFM + Churn + Segments
+// ════════════════════════════════════════
+
+let rfmData = [];
+let churnData = [];
+let segmentData = [];
+let charts = {};
+
+const PALETTE = ['#E85A4F','#8AB4D6','#6FB8B2','#E5B15C','#A099D9','#7FB08A','#D97B5F','#7BA4C0'];
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await LuminaApp.buildSidebar('customers');
+  LuminaApp.buildTopbar({ title: 'Customers', breadcrumb: ['Intelligence', 'Customers'] });
+
+  // Auto-load RFM on entry
+  loadRFM();
+});
+
+// ── Tab switching ─────────────────────────────────────────────────────────
+function switchTab(id, btn) {
+  document.querySelectorAll('.cx-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.cx-tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+
+  // Lazy-load on first entry
+  if (id === 'churn' && !churnData.length) loadChurn();
+  if (id === 'segments' && !segmentData.length) loadSegments();
+}
+
+function refreshAll() {
+  loadRFM();
+  loadChurn();
+  loadSegments();
+  LuminaApp.showInfo('Refreshing all analytics…');
+}
+
+// ══════════════ RFM ══════════════
+async function loadRFM() {
+  const topN = parseInt(document.getElementById('rfm-topn').value);
+  const asOf = document.getElementById('rfm-asof').value || null;
+
+  document.getElementById('rfm-scatter-skeleton').style.display = '';
+  document.getElementById('rfm-dist-skeleton').style.display = '';
+  document.getElementById('rfm-scatter-wrap').style.display = 'none';
+  document.getElementById('rfm-dist-wrap').style.display = 'none';
+
+  try {
+    const raw = await LuminaApp.apiPost('/api/customer/rfm', { as_of: asOf, top_n: topN });
+    rfmData = normalizeRFM(raw);
+
+    if (!rfmData.length) {
+      LuminaApp.showWarning('No RFM data returned');
+      return;
+    }
+
+    updateKPIsFromRFM(rfmData);
+    renderRFMScatter(rfmData);
+    renderRFMDist(rfmData);
+    renderRFMTable(rfmData);
+    LuminaApp.showSuccess(`Loaded ${rfmData.length} customer RFM profiles`);
+  } catch(e) {
+    console.error(e);
+    LuminaApp.showError('RFM load failed: ' + (e.message || e));
+  }
+}
+
+function normalizeRFM(raw) {
+  if (!raw) return [];
+  const arr = raw.customers || raw.data || raw.results || raw.rfm || (Array.isArray(raw) ? raw : []);
+  return arr.map((c, i) => ({
+    id: c.customer_id ?? c.id ?? i,
+    name: c.customer_name ?? c.name ?? ('Customer #' + (c.customer_id ?? c.id ?? i)),
+    recency: Number(c.recency ?? c.recency_days ?? c.R ?? 0),
+    frequency: Number(c.frequency ?? c.freq ?? c.F ?? 0),
+    monetary: Number(c.monetary ?? c.M ?? c.revenue ?? 0),
+    r_score: Number(c.r_score ?? c.R_score ?? 0),
+    f_score: Number(c.f_score ?? c.F_score ?? 0),
+    m_score: Number(c.m_score ?? c.M_score ?? 0),
+    score: Number(c.rfm_score ?? c.score ?? ((c.r_score||0) + (c.f_score||0) + (c.m_score||0))),
+    segment: c.segment ?? c.cluster ?? null,
+  }));
+}
+
+function updateKPIsFromRFM(data) {
+  document.getElementById('kpi-total').textContent = LuminaApp.formatNumber(data.length);
+  const avgM = data.reduce((a,c) => a + c.monetary, 0) / (data.length || 1);
+  document.getElementById('kpi-monetary').textContent = LuminaApp.formatCurrency(avgM);
+  const segs = new Set(data.map(c => c.segment).filter(Boolean));
+  if (segs.size) document.getElementById('kpi-segments').textContent = segs.size;
+}
+
+function renderRFMScatter(data) {
+  document.getElementById('rfm-scatter-skeleton').style.display = 'none';
+  document.getElementById('rfm-scatter-wrap').style.display = '';
+  destroyChart('rfm-scatter');
+
+  const maxM = Math.max(...data.map(d => d.monetary), 1);
+  const points = data.map(d => ({
+    x: d.recency,
+    y: d.frequency,
+    r: Math.max(3, Math.min(20, (d.monetary / maxM) * 20)),
+    label: d.name,
+    monetary: d.monetary,
+  }));
+
+  const ctx = document.getElementById('rfm-scatter-chart').getContext('2d');
+  charts['rfm-scatter'] = new Chart(ctx, {
+    type: 'bubble',
+    data: { datasets: [{
+      label: 'Customer', data: points,
+      backgroundColor: 'rgba(232,90,79,0.4)',
+      borderColor: '#E85A4F', borderWidth: 1,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1A3252', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+          callbacks: {
+            label: c => {
+              const d = c.raw;
+              return ` ${d.label} | R:${d.x}d F:${d.y} M:${LuminaApp.formatCurrency(d.monetary)}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { title: { display:true, text:'Recency (days) — lower is better', color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             grid: { color:'rgba(255,255,255,0.04)' } },
+        y: { title: { display:true, text:'Frequency (# orders)', color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             grid: { color:'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+function renderRFMDist(data) {
+  document.getElementById('rfm-dist-skeleton').style.display = 'none';
+  document.getElementById('rfm-dist-wrap').style.display = '';
+  destroyChart('rfm-dist');
+
+  // Bucket by score (0-15)
+  const buckets = Array(16).fill(0);
+  data.forEach(d => { const s = Math.min(15, Math.max(0, Math.round(d.score))); buckets[s]++; });
+  const labels = buckets.map((_, i) => i.toString());
+
+  const ctx = document.getElementById('rfm-dist-chart').getContext('2d');
+  charts['rfm-dist'] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{
+      label: 'Customers',
+      data: buckets,
+      backgroundColor: buckets.map((_, i) => i >= 10 ? '#7FB08A' : i >= 6 ? '#E5B15C' : '#E85A4F'),
+      borderRadius: 4,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { backgroundColor:'#1A3252', borderColor:'rgba(255,255,255,0.1)', borderWidth:1 }
+      },
+      scales: {
+        x: { title: { display:true, text:'RFM Composite Score', color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} },
+             grid: { display:false } },
+        y: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10}, precision:0 },
+             grid: { color:'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+function renderRFMTable(data) {
+  document.getElementById('rfm-table-empty').style.display = 'none';
+  document.getElementById('rfm-table-wrap').style.display = '';
+  document.getElementById('rfm-count-sub').textContent = `${data.length} customers`;
+
+  const sorted = [...data].sort((a,b) => b.score - a.score);
+  const table = document.getElementById('rfm-table');
+
+  table.innerHTML = `
+    <thead><tr>
+      <th>Rank</th><th>Customer</th>
+      <th class="num">Recency</th><th class="num">Frequency</th><th class="num">Monetary</th>
+      <th class="num">R</th><th class="num">F</th><th class="num">M</th>
+      <th class="num">Score</th>${sorted[0]?.segment ? '<th>Segment</th>' : ''}
+    </tr></thead>
+    <tbody>
+      ${sorted.map((c, i) => `
+        <tr data-name="${LuminaApp.escapeHtml((c.name||'').toLowerCase())}" data-id="${c.id}">
+          <td><span class="rank ${i < 5 ? 'top' : ''}">${i+1}</span></td>
+          <td>${LuminaApp.escapeHtml(c.name)}</td>
+          <td class="num">${c.recency}d</td>
+          <td class="num">${c.frequency}</td>
+          <td class="num">${LuminaApp.formatCurrency(c.monetary)}</td>
+          <td class="num">${c.r_score || '—'}</td>
+          <td class="num">${c.f_score || '—'}</td>
+          <td class="num">${c.m_score || '—'}</td>
+          <td class="num"><strong>${c.score.toFixed(1)}</strong></td>
+          ${c.segment ? `<td><span class="seg-chip ${segClass(c.segment)}">${LuminaApp.escapeHtml(c.segment)}</span></td>` : ''}
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+}
+
+function filterRFMTable() {
+  const q = document.getElementById('rfm-search').value.toLowerCase();
+  document.querySelectorAll('#rfm-table tbody tr').forEach(tr => {
+    const name = tr.getAttribute('data-name');
+    const id   = tr.getAttribute('data-id');
+    tr.style.display = (!q || name.includes(q) || id.includes(q)) ? '' : 'none';
+  });
+}
+
+function exportRFMTable() {
+  if (!rfmData.length) return;
+  const rows = rfmData.map(c => ({
+    id: c.id, name: c.name, recency: c.recency, frequency: c.frequency,
+    monetary: c.monetary, r_score: c.r_score, f_score: c.f_score, m_score: c.m_score, score: c.score,
+    segment: c.segment || ''
+  }));
+  LuminaApp.exportCSV(rows, `lumina-rfm-${Date.now()}.csv`);
+  LuminaApp.showSuccess('RFM data exported');
+}
+
+// ══════════════ CHURN ══════════════
+async function loadChurn() {
+  const threshold = parseFloat(document.getElementById('churn-threshold').value);
+  const recency   = parseInt(document.getElementById('churn-recency').value);
+  const topN      = parseInt(document.getElementById('churn-topn').value);
+
+  document.getElementById('churn-dist-skeleton').style.display = '';
+  document.getElementById('churn-summary-skeleton').style.display = '';
+  document.getElementById('churn-dist-wrap').style.display = 'none';
+  document.getElementById('churn-summary-content').style.display = 'none';
+
+  try {
+    const raw = await LuminaApp.apiPost('/api/customer/churn', {
+      threshold, churn_recency_days: recency, top_n: topN
+    });
+    churnData = normalizeChurn(raw);
+
+    if (!churnData.length) {
+      LuminaApp.showWarning('No churn data returned');
+      return;
+    }
+
+    updateKPIsFromChurn(churnData);
+    renderChurnDist(churnData);
+    renderChurnSummary(churnData);
+    renderChurnTable(churnData);
+
+    document.getElementById('churn-count-badge').textContent = churnData.filter(c => c.risk === 'high').length;
+    LuminaApp.showSuccess(`${churnData.length} customers analyzed`);
+  } catch(e) {
+    console.error(e);
+    LuminaApp.showError('Churn analysis failed: ' + (e.message || e));
+  }
+}
+
+function normalizeChurn(raw) {
+  if (!raw) return [];
+  const arr = raw.customers || raw.at_risk || raw.data || raw.results || raw.churn || (Array.isArray(raw) ? raw : []);
+  return arr.map((c, i) => {
+    const prob = Number(c.churn_probability ?? c.probability ?? c.prob ?? c.risk_score ?? 0);
+    const risk = prob >= 0.7 ? 'high' : prob >= 0.4 ? 'medium' : 'low';
+    return {
+      id: c.customer_id ?? c.id ?? i,
+      name: c.customer_name ?? c.name ?? ('Customer #' + (c.customer_id ?? c.id ?? i)),
+      probability: prob,
+      risk,
+      last_purchase: c.last_purchase_date ?? c.last_order ?? c.last_seen ?? null,
+      inactive_days: Number(c.inactive_days ?? c.days_since_last ?? c.recency ?? 0),
+      revenue: Number(c.total_revenue ?? c.revenue ?? c.monetary ?? c.ltv ?? 0),
+      orders: Number(c.total_orders ?? c.orders ?? c.frequency ?? 0),
+    };
+  });
+}
+
+function updateKPIsFromChurn(data) {
+  const highRisk = data.filter(c => c.risk === 'high').length;
+  const mediumRisk = data.filter(c => c.risk === 'medium').length;
+  document.getElementById('kpi-atrisk').textContent = highRisk + mediumRisk;
+  document.getElementById('kpi-atrisk-sub').textContent = `${highRisk} high, ${mediumRisk} medium`;
+}
+
+function renderChurnDist(data) {
+  document.getElementById('churn-dist-skeleton').style.display = 'none';
+  document.getElementById('churn-dist-wrap').style.display = '';
+  destroyChart('churn-dist');
+
+  // 10 buckets 0-100%
+  const buckets = Array(10).fill(0);
+  data.forEach(d => { const b = Math.min(9, Math.floor(d.probability * 10)); buckets[b]++; });
+  const labels = buckets.map((_,i) => `${i*10}-${(i+1)*10}%`);
+
+  const ctx = document.getElementById('churn-dist-chart').getContext('2d');
+  charts['churn-dist'] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{
+      label: 'Customers',
+      data: buckets,
+      backgroundColor: buckets.map((_, i) => i >= 7 ? '#E85A4F' : i >= 4 ? '#E5B15C' : '#7FB08A'),
+      borderRadius: 4,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { backgroundColor:'#1A3252', borderColor:'rgba(255,255,255,0.1)', borderWidth:1 }
+      },
+      scales: {
+        x: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:9} }, grid: { display:false } },
+        y: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10}, precision:0 },
+             grid: { color:'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+function renderChurnSummary(data) {
+  document.getElementById('churn-summary-skeleton').style.display = 'none';
+  document.getElementById('churn-summary-content').style.display = '';
+
+  const high   = data.filter(c => c.risk === 'high');
+  const medium = data.filter(c => c.risk === 'medium');
+  const low    = data.filter(c => c.risk === 'low');
+  const total  = data.length;
+
+  document.getElementById('churn-high-count').textContent = high.length;
+  document.getElementById('churn-med-count').textContent  = medium.length;
+  document.getElementById('churn-low-count').textContent  = low.length;
+
+  document.getElementById('churn-high-bar').style.width = (high.length/total*100) + '%';
+  document.getElementById('churn-med-bar').style.width  = (medium.length/total*100) + '%';
+  document.getElementById('churn-low-bar').style.width  = (low.length/total*100) + '%';
+
+  const atRiskRev = [...high, ...medium].reduce((a,c) => a + c.revenue, 0);
+  document.getElementById('churn-revenue-atrisk').textContent = LuminaApp.formatCurrency(atRiskRev);
+}
+
+function renderChurnTable(data) {
+  document.getElementById('churn-table-empty').style.display = 'none';
+  document.getElementById('churn-table-wrap').style.display = '';
+  document.getElementById('churn-count-sub').textContent = `${data.length} customers analyzed`;
+
+  const sorted = [...data].sort((a,b) => b.probability - a.probability);
+  const table = document.getElementById('churn-table');
+
+  table.innerHTML = `
+    <thead><tr>
+      <th>Customer</th><th>Risk</th>
+      <th class="num">Churn Prob</th>
+      <th class="num">Inactive (days)</th>
+      <th class="num">LTV</th>
+      <th class="num">Orders</th>
+      <th>Action</th>
+    </tr></thead>
+    <tbody>
+      ${sorted.map(c => `
+        <tr data-risk="${c.risk}">
+          <td class="mono">${LuminaApp.escapeHtml(c.name)}</td>
+          <td><span class="risk-chip ${c.risk}">${c.risk}</span></td>
+          <td class="num">
+            <div class="score-bar">
+              <div class="track"><div class="fill" style="width:${(c.probability*100).toFixed(0)}%; background:${c.risk==='high'?'#E85A4F':c.risk==='medium'?'#E5B15C':'#7FB08A'};"></div></div>
+              <span class="val">${(c.probability*100).toFixed(0)}%</span>
+            </div>
+          </td>
+          <td class="num">${c.inactive_days}</td>
+          <td class="num">${LuminaApp.formatCurrency(c.revenue)}</td>
+          <td class="num">${c.orders}</td>
+          <td>
+            <button class="btn btn-ghost btn-sm" onclick="contactCustomer('${LuminaApp.escapeHtml(c.name)}')">
+              <i class="fa fa-paper-plane"></i> Contact
+            </button>
+          </td>
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+}
+
+function filterChurnTable() {
+  const risk = document.getElementById('churn-risk-filter').value;
+  document.querySelectorAll('#churn-table tbody tr').forEach(tr => {
+    const r = tr.getAttribute('data-risk');
+    tr.style.display = (risk === 'all' || r === risk) ? '' : 'none';
+  });
+}
+
+function contactCustomer(name) {
+  LuminaApp.showInfo(`Contact workflow triggered for ${name} (demo)`);
+}
+
+function exportChurnTable() {
+  if (!churnData.length) return;
+  const rows = churnData.map(c => ({
+    id: c.id, name: c.name, risk: c.risk,
+    churn_probability_pct: (c.probability*100).toFixed(1),
+    inactive_days: c.inactive_days, ltv: c.revenue, orders: c.orders
+  }));
+  LuminaApp.exportCSV(rows, `lumina-churn-${Date.now()}.csv`);
+  LuminaApp.showSuccess('Churn data exported');
+}
+
+// ══════════════ SEGMENTS ══════════════
+async function loadSegments() {
+  const asOf = document.getElementById('seg-asof').value || '';
+
+  document.getElementById('seg-donut-skeleton').style.display = '';
+  document.getElementById('seg-bar-skeleton').style.display = '';
+  document.getElementById('seg-donut-wrap').style.display = 'none';
+  document.getElementById('seg-bar-wrap').style.display = 'none';
+
+  try {
+    const raw = await LuminaApp.apiGet('/api/customer/segments' + (asOf ? '?as_of=' + asOf : ''));
+    segmentData = normalizeSegments(raw);
+
+    if (!segmentData.length) {
+      LuminaApp.showWarning('No segment data returned');
+      return;
+    }
+
+    document.getElementById('kpi-segments').textContent = segmentData.length;
+    renderSegDonut(segmentData);
+    renderSegBar(segmentData);
+    renderSegTable(segmentData);
+    LuminaApp.showSuccess(`${segmentData.length} segments loaded`);
+  } catch(e) {
+    console.error(e);
+    LuminaApp.showError('Segments failed: ' + (e.message || e));
+  }
+}
+
+function normalizeSegments(raw) {
+  if (!raw) return [];
+  const arr = raw.segments || raw.data || raw.results || (Array.isArray(raw) ? raw : []);
+  return arr.map(s => ({
+    name: s.segment ?? s.name ?? s.cluster ?? 'Unknown',
+    count: Number(s.count ?? s.customers ?? s.n ?? 0),
+    revenue: Number(s.revenue ?? s.total_revenue ?? s.monetary ?? 0),
+    avg_recency: Number(s.avg_recency ?? s.recency ?? 0),
+    avg_frequency: Number(s.avg_frequency ?? s.frequency ?? 0),
+    avg_monetary: Number(s.avg_monetary ?? s.monetary_avg ?? (s.revenue && s.count ? s.revenue/s.count : 0)),
+    description: s.description ?? s.desc ?? '',
+  }));
+}
+
+function renderSegDonut(data) {
+  document.getElementById('seg-donut-skeleton').style.display = 'none';
+  document.getElementById('seg-donut-wrap').style.display = '';
+  destroyChart('seg-donut');
+
+  const ctx = document.getElementById('seg-donut-chart').getContext('2d');
+  charts['seg-donut'] = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: data.map(s => s.name),
+      datasets: [{
+        data: data.map(s => s.count),
+        backgroundColor: PALETTE,
+        borderColor: '#0A1828',
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { position: 'right', labels: { color:'rgba(240,242,233,0.7)', font:{family:'JetBrains Mono',size:11}, boxWidth:12, padding:12 } },
+        tooltip: {
+          backgroundColor:'#1A3252', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+          callbacks: { label: c => ` ${c.label}: ${c.raw} customers` }
+        }
+      }
+    }
+  });
+}
+
+function renderSegBar(data) {
+  document.getElementById('seg-bar-skeleton').style.display = 'none';
+  document.getElementById('seg-bar-wrap').style.display = '';
+  destroyChart('seg-bar');
+
+  const sorted = [...data].sort((a,b) => b.revenue - a.revenue);
+  const ctx = document.getElementById('seg-bar-chart').getContext('2d');
+  charts['seg-bar'] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(s => s.name),
+      datasets: [{
+        label: 'Revenue',
+        data: sorted.map(s => s.revenue),
+        backgroundColor: PALETTE,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      indexAxis: 'y',
+      plugins: { legend: { display:false },
+        tooltip: {
+          backgroundColor:'#1A3252', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+          callbacks: { label: c => ` ${LuminaApp.formatCurrency(c.raw)}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10}, callback:v=>LuminaApp.formatCurrency(v) }, grid:{color:'rgba(255,255,255,0.04)'} },
+        y: { ticks: { color:'rgba(138,155,176,0.7)', font:{family:'JetBrains Mono',size:10} }, grid:{display:false} }
+      }
+    }
+  });
+}
+
+function renderSegTable(data) {
+  document.getElementById('seg-table-empty').style.display = 'none';
+  document.getElementById('seg-table-wrap').style.display = '';
+  document.getElementById('seg-count-sub').textContent = `${data.length} behavioral segments identified`;
+
+  const total = data.reduce((a,s) => a + s.count, 0);
+  const table = document.getElementById('seg-table');
+
+  table.innerHTML = `
+    <thead><tr>
+      <th>Segment</th>
+      <th class="num">Customers</th>
+      <th class="num">% of Base</th>
+      <th class="num">Total Revenue</th>
+      <th class="num">Avg LTV</th>
+      <th class="num">Avg Recency</th>
+      <th class="num">Avg Frequency</th>
+      <th>Description</th>
+    </tr></thead>
+    <tbody>
+      ${[...data].sort((a,b) => b.count - a.count).map(s => `
+        <tr>
+          <td><span class="seg-chip ${segClass(s.name)}">${LuminaApp.escapeHtml(s.name)}</span></td>
+          <td class="num">${LuminaApp.formatNumber(s.count)}</td>
+          <td class="num">${((s.count/total)*100).toFixed(1)}%</td>
+          <td class="num">${LuminaApp.formatCurrency(s.revenue)}</td>
+          <td class="num">${LuminaApp.formatCurrency(s.avg_monetary)}</td>
+          <td class="num">${s.avg_recency.toFixed(0)}d</td>
+          <td class="num">${s.avg_frequency.toFixed(1)}</td>
+          <td style="font-size:11px; color:rgba(138,155,176,0.85);">${LuminaApp.escapeHtml(s.description || segDescription(s.name))}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  `;
+}
+
+function exportSegTable() {
+  if (!segmentData.length) return;
+  LuminaApp.exportCSV(segmentData, `lumina-segments-${Date.now()}.csv`);
+  LuminaApp.showSuccess('Segment data exported');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function segClass(name) {
+  if (!name) return '';
+  const n = name.toLowerCase().replace(/[^a-z]/g, '');
+  if (n.includes('champion'))         return 'champions';
+  if (n.includes('loyal'))            return 'loyal';
+  if (n.includes('potential'))        return 'potential';
+  if (n.includes('needsattention'))   return 'needsattention';
+  if (n.includes('atrisk'))           return 'atrisk';
+  if (n.includes('lost'))             return 'lost';
+  if (n.includes('new'))              return 'new';
+  if (n.includes('hibernating') || n.includes('dormant')) return 'hibernating';
+  return '';
+}
+
+function segDescription(name) {
+  const map = {
+    'Champions': 'Best customers — recent, frequent, high spend',
+    'Loyal': 'Regular buyers with consistent purchase pattern',
+    'Potential': 'Recent customers with growing engagement',
+    'New': 'First-time buyers within 30 days',
+    'At Risk': 'Previously valuable, now inactive',
+    'Lost': 'No recent activity — may have churned',
+    'Hibernating': 'Low frequency, low recency',
+    'Needs Attention': 'Above average but declining engagement',
+  };
+  return map[name] || '—';
+}
+
+function destroyChart(key) {
+  if (charts[key]) { charts[key].destroy(); charts[key] = null; }
+}
+
+function exportChart(canvasId, name) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `lumina-${name}-${Date.now()}.png`;
+  a.click();
+  LuminaApp.showSuccess('Chart exported as PNG');
+}
+
+function exportAllCSV() {
+  if (rfmData.length) exportRFMTable();
+  if (churnData.length) exportChurnTable();
+  if (segmentData.length) exportSegTable();
+  if (!rfmData.length && !churnData.length && !segmentData.length) {
+    LuminaApp.showWarning('No data to export — run an analysis first');
+  }
+}
+</script>
+</body>
+</html>
+
+
