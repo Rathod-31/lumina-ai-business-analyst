@@ -72,6 +72,8 @@ def init_system_db() -> None:
                 created_at TEXT NOT NULL
             )
         """)
+        cursor.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks
+                          USING fts5(doc_id UNINDEXED, owner UNINDEXED, page UNINDEXED, body)""")
         conn.commit()
 
 
@@ -149,7 +151,7 @@ def db_list_sessions(username: Optional[str] = None) -> List[Dict[str, Any]]:
 
 # ── DOCUMENTS ─────────────────────────────────────────────────────────────────
 
-def db_save_document(doc: Dict[str, Any]) -> None:
+def db_save_document(doc: Dict[str, Any], chunks=None) -> None:
     init_system_db()
     with _get_connection() as conn:
         conn.execute(
@@ -169,21 +171,33 @@ def db_save_document(doc: Dict[str, Any]) -> None:
                 doc.get("created_at", datetime.utcnow().isoformat())
             )
         )
+        if chunks is not None:
+            conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc["id"],))
+            conn.executemany("INSERT INTO document_chunks VALUES (?,?,?,?)",
+                             [(doc["id"], doc["user"], page, text) for page, text in chunks])
         conn.commit()
 
 
-def db_list_documents() -> List[Dict[str, Any]]:
+def db_list_documents(username: Optional[str] = None) -> List[Dict[str, Any]]:
     init_system_db()
     with _get_connection() as conn:
-        rows = conn.execute("SELECT * FROM documents ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("""
+            WITH counts AS (
+                SELECT owner, doc_id, COUNT(*) AS n FROM document_chunks
+                WHERE (? IS NULL OR owner = ?) GROUP BY owner, doc_id
+            )
+            SELECT d.*, COALESCE(c.n, 0) AS searchable FROM documents d
+            LEFT JOIN counts c ON c.doc_id = d.id AND c.owner = d.username
+            WHERE (? IS NULL OR d.username = ?) ORDER BY d.created_at DESC
+        """, (username,) * 4).fetchall()
         return [
             {
                 "id": r["id"],
                 "filename": r["filename"],
                 "source_type": r["source_type"],
-                "chunk_count": r["chunk_count"],
-                "indexed": bool(r["indexed"]),
-                "index_error": r["index_error"],
+                "chunk_count": r["searchable"],
+                "indexed": bool(r["searchable"]),
+                "index_error": None if r["searchable"] else "Reindex this document for scoped search",
                 "size_bytes": r["size_bytes"],
                 "user": r["username"],
                 "created_at": r["created_at"]
@@ -195,6 +209,7 @@ def db_list_documents() -> List[Dict[str, Any]]:
 def db_delete_document(doc_id: str) -> bool:
     init_system_db()
     with _get_connection() as conn:
+        conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc_id,))
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         conn.commit()
         return True

@@ -167,6 +167,23 @@ class PlannerAgent(BaseAgent):
             'analytics_focus': 0,
         }
         
+        # An explicit source takes precedence over a metric mentioned inside it.
+        document = re.search(r"\b(documents?|reports?|pdfs?|files?|uploaded|resume|policy|contract|docx|txt|csv)\b", q)
+        metric = re.search(r"\b(revenue|sales|orders?|customers?|units sold|deal size|profits?|transactions?)\b", q)
+        cause = re.search(r"\b(why|reasons?|causes?|drivers?|explain the (?:drop|rise|decline|increase))\b", q)
+        database = re.search(r"\b(database|sql|actuals?|db)\b", q)
+        if document and not q.startswith(("select ", "with ")):
+            scores["both" if database else "rag_only"] = 30
+            return scores
+        if re.search(r"\b(forecast(?:ing)?|predict(?:ion|ing)?|anomal(?:y|ies))\b", q):
+            scores["analytics_focus"] = 30
+            return scores
+        if metric and cause:
+            scores["both"] = 30
+            return scores
+        if metric:
+            scores["sql_only"] = 10
+
         # Match phrases (more accurate than words)
         for phrase in self.SQL_STRONG:
             if phrase in q:
@@ -227,9 +244,8 @@ Reply with ONLY the category name, nothing else.
         try:
             response = self._ask(prompt).strip().lower()
             valid = ['sql_only', 'rag_only', 'both', 'analytics_focus', 'off_topic']
-            for v in valid:
-                if v in response:
-                    return v
+            if response in valid:
+                return response
         except Exception as e:
             print(f"[planner] LLM route decision failed: {e}")
         
@@ -277,6 +293,10 @@ Reply with ONLY the category name, nothing else.
         # Step 1: Score routes using phrase matching
         scores = self._score_routes(question)
         
+        if state.get("named_document"):
+            scores = dict.fromkeys(scores, 0)
+            scores["rag_only" if not re.search(r"\b(database|sql|actuals?|db)\b", question.lower()) else "both"] = 30
+
         # Step 2: Determine best route
         best_route = None
         best_score = 0
@@ -290,23 +310,16 @@ Reply with ONLY the category name, nothing else.
         
         # Step 3: If no strong signal, use LLM for ambiguous cases
         if best_score < 10:  # No phrase matched strongly
-            llm_route = self._llm_route_decision(question)
-            
-            if llm_route == 'off_topic':
-                # Truly off-topic
-                state['off_topic'] = True
-                state['route'] = 'off_topic'
-                state['route_scores'] = scores
-                state['route_reason'] = "LLM classified as off-topic"
-                return state
-            elif llm_route:
-                best_route = llm_route
-                state['route_reason'] = f"LLM decided: {llm_route}"
+            if state.get("has_documents"):
+                best_route = "rag_only"
+                state["route_reason"] = "Search available documents for matching evidence"
             else:
-                # Fallback: default based on available data
-                has_docs = state.get('has_documents', False)
-                best_route = 'rag_only' if has_docs else 'sql_only'
-                state['route_reason'] = f"Default fallback: {best_route}"
+                best_route = self._llm_route_decision(question) or "off_topic"
+                if best_route == "off_topic":
+                    state.update(off_topic=True, route="off_topic", route_scores=scores,
+                                 route_reason="No supported business or document intent")
+                    return state
+                state["route_reason"] = f"LLM decided: {best_route}"
         else:
             state['route_reason'] = self._explain_route(question, best_route, scores)
         
@@ -737,6 +750,13 @@ class RAGAgent(BaseAgent):
 
     @traceable(name="RAGAgent.run", run_type="retriever")
     def run(self, state):
+        if state.get("document_owner") is not None:
+            from rag.scoped import search
+            result = search(state["document_owner"], state["question"],
+                            embedder=getattr(self.pipeline, "embedder", None))
+            state.update(analysis=result["answer"], citations=result["citations"],
+                         grounded=result["grounded"])
+            return state
         if not self.pipeline:
             state["citations"] = []
             return state
@@ -749,6 +769,7 @@ class RAGAgent(BaseAgent):
             grounded   = getattr(result, "grounded", False)
             num_chunks = getattr(result, "num_chunks", 0)
 
+            state["grounded"] = bool(grounded and citations)
             state["citations"] = citations
 
             print(f"[rag] grounded={grounded} chunks={num_chunks} answer_len={len(rag_answer)}")
@@ -1021,7 +1042,7 @@ class AnalyticsAgent(BaseAgent):
                 analysis = self._format_multi_row_answer(rows, stats)
         
         # If RAG answer exists in a "both" route, append SQL analysis
-        existing_rag = state.get("analysis", "")
+        existing_rag = state.get("rag_answer", "")
         if existing_rag and route == "both" and analysis != existing_rag:
             analysis = analysis + "\n\n**From your documents:** " + existing_rag
 

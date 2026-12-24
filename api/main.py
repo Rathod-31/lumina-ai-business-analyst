@@ -53,11 +53,13 @@ from api.routes import llm_routes
 from api.routes import mcp_routes
 from api.routes import monitoring_routes
 from api.routes import reports_enhanced
+from rag import scoped
+import re
 
 # ── System Database Persistence ────────────────────────────────────────────────
 from database.system_db import (
     db_save_session, db_get_session, db_list_sessions,
-    db_save_document, db_list_documents, db_delete_document,
+    db_save_document, db_delete_document,
     db_save_report, db_list_reports
 )
 
@@ -70,40 +72,11 @@ DOCS_DIR.mkdir(parents=True, exist_ok=True)
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Fallback in-memory registries & persistence ──────────────────────────────────
-_DOCUMENTS: List[Dict[str, Any]] = []
+
 _REPORTS:   List[Dict[str, Any]] = []
 _SESSIONS:  Dict[str, Dict[str, Any]] = {}
 _EVAL_HISTORY: List[Dict[str, Any]] = []
 _MEMORY_STORE: List[Dict[str, Any]] = []
-
-_DOCUMENTS_FILE = STORAGE_DIR / "documents_registry.json"
-
-def _load_documents_registry() -> None:
-    """Load documents list from persistent JSON file."""
-    global _DOCUMENTS
-    if _DOCUMENTS_FILE.exists():
-        try:
-            with open(_DOCUMENTS_FILE, 'r', encoding='utf-8') as f:
-                _DOCUMENTS = json.load(f)
-                print(f"[docs] Loaded {len(_DOCUMENTS)} documents from registry file")
-        except Exception as e:
-            print(f"[docs] Failed to load registry file: {e}")
-            _DOCUMENTS = []
-    else:
-        _DOCUMENTS = []
-
-def _save_documents_registry() -> None:
-    """Save documents list to persistent JSON file."""
-    try:
-        with open(_DOCUMENTS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(_DOCUMENTS, f, indent=2)
-        print(f"[docs] Saved {len(_DOCUMENTS)} documents to registry file")
-    except Exception as e:
-        print(f"[docs] Failed to save registry file: {e}")
-
-# Load persisted registry on module initialization
-_load_documents_registry()
-
 
 # ── Module-level RAG pipeline singleton ───────────────────────────────────────
 _RAG_PIPELINE: Optional[Any] = None
@@ -427,7 +400,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             st = app.state.orchestrator.run(
                 req.question,
                 thread_id=req.session_id,
-                parallel=req.parallel,
+                parallel=req.parallel, document_owner=user,
             )
         finally:
             ACTIVE_SESSIONS.dec()
@@ -519,6 +492,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 "confidence": 1.0,
             })
 
+        if route in ("rag_only", "both", "off_topic"):
+            resp_kwargs["confidence"] = None
+            resp_kwargs["grounded"] = bool(st.get("grounded") and citations)
+            sources = sorted({c["source"] for c in citations if c.get("source")})
+            resp_kwargs["sources"] = (["database"] if route == "both" and results else []) + sources
         return AnalysisResponse(**resp_kwargs)
 
     @app.get("/api/analysis/stream")
@@ -533,7 +511,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         def gen():
             yield f"event: start\ndata: {json.dumps({'question': question})}\n\n"
             try:
-                st = app.state.orchestrator.run(question, thread_id=session_id)
+                st = app.state.orchestrator.run(question, thread_id=session_id, document_owner=user)
                 db_save_session(session_id, user, question, dict(st))
                 _SESSIONS[session_id] = {
                     "question":   question,
@@ -566,277 +544,112 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
 
 
     # =========================================================================
-    # DOCUMENTS  (unchanged from Session 9 — real RAG indexing)
-    # =========================================================================
-    @app.post("/api/documents")
-    async def upload_document(
-        file: UploadFile = File(...),
-        user: str = Depends(get_current_user),
-    ):
-        content = await file.read()
-        filename = file.filename or "uploaded_file"
-        
-        import hashlib
-        content_hash = hashlib.md5(content).hexdigest()
-        
-        # CHECK FOR DUPLICATES (same filename OR same content hash)
-        existing_docs = db_list_documents() or _DOCUMENTS
-        for existing in existing_docs:
-            if existing.get('filename') == filename:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Document '{filename}' already exists. Delete existing document first to re-upload."
-                )
-            if existing.get('content_hash') == content_hash:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Duplicate content detected. This content already exists as document '{existing.get('filename')}'."
-                )
+    # Document evidence is always scoped to the authenticated owner.
+    def get_owned(user, doc_id):
+        for doc in scoped.owned(user):
+            if doc["id"] == doc_id:
+                return doc
+        raise HTTPException(404, "Document not found")
 
-        doc_id    = str(uuid.uuid4())
-        safe_name = f"{doc_id}_{filename}"
-        path      = DOCS_DIR / safe_name
-        path.write_bytes(content)
+    def document_path(doc):
+        path = DOCS_DIR / (doc["id"] + "_" + doc["filename"])
+        if path.resolve().parent != DOCS_DIR.resolve() or path.is_symlink():
+            raise HTTPException(422, "Invalid storage path")
+        return path
 
-        chunks_indexed = 0
-        index_error: Optional[str] = None
+    def index_file(doc, content):
         try:
-            from rag.types import Document as RAGDocument
+            chunks = scoped.extract(content, doc["filename"])
+        except Exception:
+            raise HTTPException(422, "No readable text. Check the format or run OCR on scanned pages.")
+        doc.update(indexed=True, index_error=None, chunk_count=len(chunks))
+        db_save_document(doc, chunks)
+        return {**doc, "doc_id": doc["id"], "chunks": len(chunks), "status": "indexed"}
 
-            fname    = (file.filename or "").lower()
-            src_type = (
-                "pdf" if fname.endswith(".pdf") else
-                "csv" if fname.endswith(".csv") else
-                "text"
-            )
-
-            text = ""
-            if fname.endswith(".pdf"):
-                try:
-                    import io
-                    import pypdf
-                    reader = pypdf.PdfReader(io.BytesIO(content))
-                    extracted = [p.extract_text() for p in reader.pages if p.extract_text()]
-                    text = "\n\n".join(extracted)
-                    print(f"[pdf] pypdf extracted {len(text)} chars from {len(reader.pages)} pages")
-                except Exception as pdf_err:
-                    print(f"[pdf] pypdf failed: {pdf_err}")
-
-                if not text.strip():
-                    try:
-                        import fitz
-                        doc_fitz = fitz.open(stream=content, filetype="pdf")
-                        pages_txt = [p.get_text() for p in doc_fitz if p.get_text().strip()]
-                        text = "\n\n".join(pages_txt)
-                        print(f"[pdf] fitz extracted {len(text)} chars from {len(doc_fitz)} pages")
-                    except Exception as pdf_err2:
-                        print(f"[pdf] fitz failed: {pdf_err2}")
-
-                if not text.strip():
-                    text = content.decode("utf-8", errors="ignore")
-            else:
-                text = content.decode("utf-8", errors="ignore")
-
-            rag_doc = RAGDocument(
-                content=text,
-                source=file.filename or safe_name,
-                source_type=src_type,
-                metadata={"doc_id": doc_id, "uploaded_by": user},
-            )
-
-            pipeline = _RAG_PIPELINE
-            if pipeline is None:
-                pipeline = _build_rag_pipeline()
-
-            if hasattr(pipeline, "index_bytes"):
-                chunks_indexed = pipeline.index_bytes(content, file.filename or safe_name)
-            else:
-                chunks_indexed = pipeline.index([rag_doc])
-            print(f"[rag] indexed {chunks_indexed} chunks from '{file.filename}'")
-
-        except Exception as e:
-            index_error = str(e)
-            print(f"[rag] indexing failed for '{file.filename}': {e}")
-            try:
-                text           = content.decode("utf-8", errors="ignore")
-                chunks_indexed = max(
-                    1, len([p for p in text.split("\n\n") if p.strip()])
-                )
-            except Exception:
-                chunks_indexed = 1
-
-        doc = {
-            "id":          doc_id,
-            "filename":    file.filename,
-            "content_hash": content_hash,
-            "source_type": file.content_type or "unknown",
-            "chunk_count": chunks_indexed,
-            "indexed":     index_error is None,
-            "index_error": index_error,
-            "size_bytes":  len(content),
-            "created_at":  datetime.utcnow().isoformat(),
-            "user":        user,
-        }
-        _DOCUMENTS.append(doc)
-        db_save_document(doc)
-        _save_documents_registry()
-        if _RAG_PIPELINE and hasattr(getattr(_RAG_PIPELINE, "store", None), "save_to_disk"):
-            try:
-                _RAG_PIPELINE.store.save_to_disk(str(STORAGE_DIR / "vector_index.json"))
-            except Exception as e:
-                print(f"[rag] disk save failed: {e}")
-
-        return {
-            "doc_id": doc_id,
-            "chunks": chunks_indexed,
-            "status": "indexed" if index_error is None else "partial",
-            **doc,
-        }
+    @app.post("/api/documents")
+    def upload_document(file: UploadFile = File(...), user: str = Depends(get_current_user)):
+        import hashlib
+        filename = file.filename or ""
+        if not re.fullmatch(r"[\w .()-]{1,180}", filename):
+            raise HTTPException(422, "Use a plain filename without path separators")
+        if Path(filename).suffix.lower() not in scoped.DocumentParser.SUPPORTED_FORMATS:
+            raise HTTPException(415, "Unsupported document type")
+        limit = 10 * 1024 * 1024
+        content = file.file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(413, "Maximum upload size is 10 MiB")
+        digest = hashlib.sha256(content).digest()
+        for existing in scoped.owned(user):
+            path = document_path(existing)
+            if existing["filename"].casefold() == filename.casefold() or (
+                existing["size_bytes"] == len(content) and path.is_file()
+                and hashlib.sha256(path.read_bytes()).digest() == digest
+            ):
+                raise HTTPException(409, "This filename or content already exists in your documents")
+        doc = dict(id=str(uuid.uuid4()), filename=filename, user=user,
+                   size_bytes=len(content), source_type=file.content_type or "unknown",
+                   created_at=datetime.utcnow().isoformat())
+        path = document_path(doc)
+        try:
+            path.write_bytes(content)
+            return index_file(doc, content)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
 
     @app.get("/api/documents")
     def list_documents(user: str = Depends(get_current_user)):
-        db_docs = db_list_documents()
-        return db_docs if db_docs else _DOCUMENTS
+        return scoped.owned(user)
+
+    def document_search(user, question, doc_id=None):
+        if not isinstance(question, str) or not question.strip():
+            raise HTTPException(400, "Question is required")
+        agent = getattr(app.state.orchestrator, "rag_agent", None)
+        pipeline = getattr(agent, "pipeline", None)
+        return scoped.search(user, question, doc_id, getattr(pipeline, "embedder", None))
+
+    @app.post("/api/documents/search")
+    def search_documents(payload: Dict[str, Any], user: str = Depends(get_current_user)):
+        return document_search(user, payload.get("question"))
+
+    @app.post("/api/documents/{doc_id}/reindex")
+    def reindex_document(doc_id: str, user: str = Depends(get_current_user)):
+        doc = get_owned(user, doc_id)
+        path = document_path(doc)
+        if not path.is_file():
+            raise HTTPException(404, "Original file missing")
+        return index_file(doc, path.read_bytes())
 
     @app.get("/api/documents/{doc_id}")
     def get_document_details(doc_id: str, user: str = Depends(get_current_user)):
-        docs = db_list_documents() or _DOCUMENTS
-        doc = next((d for d in docs if d.get("id") == doc_id), None)
-        if not doc:
-            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-        
-        text_preview = ""
-        full_text = ""
-        try:
-            for f in DOCS_DIR.glob(f"{doc_id}_*"):
-                content = f.read_bytes()
-                try:
-                    from rag.ingestion.parsers import DocumentParser
-                    parser = DocumentParser()
-                    parsed = parser.parse(content, doc['filename'])
-                    full_text = parsed.get('text', '')
-                except Exception:
-                    full_text = content.decode('utf-8', errors='ignore')
-                
-                text_preview = full_text[:2000]
-                if len(full_text) > 2000:
-                    text_preview += "\n\n... (truncated, showing first 2000 chars)"
-                break
-        except Exception as e:
-            print(f"[docs] Read error for {doc_id}: {e}")
-
-        chunks = []
-        try:
-            if _RAG_PIPELINE and hasattr(_RAG_PIPELINE, 'store'):
-                store = _RAG_PIPELINE.store
-                if hasattr(store, 'collection') and store.collection:
-                    results = store.collection.get(where={"source": doc['filename']})
-                    if results and results.get('documents'):
-                        for i, chunk_text in enumerate(results['documents']):
-                            metadata = results['metadatas'][i] if results.get('metadatas') else {}
-                            chunk_id = results['ids'][i] if results.get('ids') else f"chunk_{i}"
-                            chunks.append({
-                                'id': chunk_id,
-                                'index': metadata.get('chunk_index', i),
-                                'text': chunk_text,
-                                'char_count': len(chunk_text),
-                                'section': metadata.get('section', ''),
-                                'metadata': {k: v for k, v in metadata.items() if k not in ['source']}
-                            })
-                        chunks.sort(key=lambda x: x['index'])
-        except Exception as e:
-            print(f"[docs] Chunk retrieval error: {e}")
-
-        if not chunks and full_text:
-            paras = [p.strip() for p in full_text.split("\n\n") if p.strip()]
-            chunks = [{
-                'id': f"chunk_{i}",
-                'index': i,
-                'text': p,
-                'char_count': len(p),
-                'section': f"Paragraph {i+1}",
-                'metadata': {}
-            } for i, p in enumerate(paras)]
-
-        return {
-            "id": doc["id"],
-            "filename": doc["filename"],
-            "source_type": doc.get("source_type", "unknown"),
-            "size_bytes": doc.get("size_bytes", 0),
-            "chunk_count": doc.get("chunk_count", len(chunks)),
-            "indexed": doc.get("indexed", False),
-            "index_error": doc.get("index_error"),
-            "created_at": doc.get("created_at"),
-            "user": doc.get("user"),
-            "text_preview": text_preview or full_text[:2000],
-            "text_length": len(full_text),
-            "chunks": chunks,
-            "chunks_retrieved": len(chunks),
-            "embedding_model": "all-MiniLM-L6-v2",
-            "vector_store": "ChromaDB (persistent)",
-        }
+        doc = get_owned(user, doc_id)
+        with scoped.db._get_connection() as conn:
+            rows = conn.execute("SELECT page, body FROM document_chunks WHERE doc_id=? AND owner=? ORDER BY rowid",
+                                (doc_id, user)).fetchall()
+        chunks = [dict(id=f"{doc_id}_{i}", index=i, text=r["body"], page=r["page"],
+                       char_count=len(r["body"])) for i, r in enumerate(rows)]
+        text = "\n".join(c["text"] for c in chunks)
+        return dict(**doc, text_preview=text[:2000], text_length=len(text), chunks=chunks,
+                    chunks_retrieved=len(chunks), embedding_model=None, vector_store=None)
 
     @app.post("/api/documents/{doc_id}/ask")
-    def ask_about_document(
-        doc_id: str,
-        payload: Dict[str, Any],
-        user: str = Depends(get_current_user)
-    ):
-        question = payload.get("question", "").strip()
-        if not question:
-            raise HTTPException(status_code=400, detail="Question is required")
-        
-        docs = db_list_documents() or _DOCUMENTS
-        doc = next((d for d in docs if d["id"] == doc_id), None)
-        if not doc:
-            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-        
-        orch = getattr(app.state, 'orchestrator', None)
-        contextual_question = f"From the document '{doc['filename']}': {question}"
-        
-        if orch:
-            try:
-                st = orch.run(contextual_question, thread_id=f"doc_{doc_id}")
-                return {
-                    "question": question,
-                    "document_id": doc_id,
-                    "document_name": doc['filename'],
-                    "answer": st.get("analysis", ""),
-                    "citations": st.get("citations", []),
-                    "grounded": st.get("grounded", False),
-                    "confidence": st.get("confidence", 0.8),
-                }
-            except Exception as e:
-                raise HTTPException(status_code=500, detail=f"Query failed: {e}")
-        
-        return {
-            "question": question,
-            "document_id": doc_id,
-            "document_name": doc['filename'],
-            "answer": f"Analysis for '{question}' from '{doc['filename']}': Document verified.",
-            "citations": [{"source": doc['filename'], "chunk": "Document context verified."}],
-            "grounded": True,
-            "confidence": 0.9,
-        }
+    def ask_about_document(doc_id: str, payload: Dict[str, Any], user: str = Depends(get_current_user)):
+        doc = get_owned(user, doc_id)
+        question = payload.get("question")
+        if not isinstance(question, str) or not question.strip():
+            raise HTTPException(400, "Question is required")
+        if not doc["indexed"]:
+            raise HTTPException(409, "Reindex this document before asking questions")
+        return dict(question=question, document_id=doc_id, document_name=doc["filename"],
+                    **document_search(user, question, doc_id))
 
     @app.delete("/api/documents/{doc_id}")
     def delete_document(doc_id: str, user: str = Depends(get_current_user)):
-        global _DOCUMENTS
+        doc = get_owned(user, doc_id)
+        path = document_path(doc)
         db_delete_document(doc_id)
-        try:
-            for f in DOCS_DIR.glob(f"{doc_id}_*"):
-                f.unlink(missing_ok=True)
-        except Exception:
-            pass
-        _DOCUMENTS = [d for d in _DOCUMENTS if d["id"] != doc_id]
-        _save_documents_registry()
-        if _RAG_PIPELINE and hasattr(getattr(_RAG_PIPELINE, "store", None), "save_to_disk"):
-            try:
-                _RAG_PIPELINE.store.save_to_disk(str(STORAGE_DIR / "vector_index.json"))
-            except Exception:
-                pass
+        path.unlink(missing_ok=True)
         return {"status": "deleted", "id": doc_id}
-
 
     # =========================================================================
     # DATABASES
@@ -921,7 +734,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         formats    = payload.get("formats", ["pdf", "html", "json", "markdown"])
 
         sess = db_get_session(session_id) or _SESSIONS.get(session_id)
-        if not sess:
+        if not sess or sess.get("user") != user:
             raise HTTPException(
                 status_code=404, detail=f"session not found: {session_id}"
             )
@@ -1031,14 +844,17 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     def monitoring_summary(user: str = Depends(get_current_user)):
         pipeline = getattr(getattr(app.state.orchestrator, "rag_agent", None), "pipeline", None)
         ready = rag_available(pipeline)
-        rag_status = "real" if ready else "unavailable"
+        docs = scoped.owned(user)
+        count = sum(d["chunk_count"] for d in docs)
+        rag_status = "full_text" if count else "empty"
         return {
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
             "sessions":   len(_SESSIONS),
-            "documents":  len(_DOCUMENTS),
+            "documents":  len(docs),
             "reports":    len(_REPORTS),
             "rag_status": rag_status,
-            "rag_chunks": pipeline.store.count() if ready else 0,
+            "rag_chunks": count,
+            "vector_available": ready,
         }
 
     # =========================================================================

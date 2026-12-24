@@ -55,13 +55,20 @@ class Orchestrator:
 
     @traceable(name="Orchestrator.run", run_type="chain")
     def run(self, question: str, thread_id: str = "default",
-            resume: bool = False, parallel: bool = False) -> BusinessAnalystState:
+            resume: bool = False, parallel: bool = False, document_owner: str | None = None) -> BusinessAnalystState:
         if resume and (prev := self.checkpointer.load(thread_id)):
             state = prev
             state["hitl_flag"] = False
         else:
             state = new_state(question, session_id=thread_id)
-            state["has_documents"] = self._check_documents_available()
+            if document_owner is None:
+                state["has_documents"] = self._check_documents_available()
+            else:
+                from rag.scoped import owned, mentions
+                docs = owned(document_owner)
+                state["document_owner"] = document_owner
+                state["has_documents"] = any(d["indexed"] for d in docs)
+                state["named_document"] = any(mentions(question, d["filename"]) for d in docs)
             state = self.planner.run(state)
 
         # HITL gate

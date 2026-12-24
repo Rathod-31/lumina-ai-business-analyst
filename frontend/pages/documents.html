@@ -253,10 +253,10 @@ a{color:inherit;text-decoration:none;}
     <header class="topbar">
       <div style="display:flex; align-items:center;">
         <span class="topbar-title">📄 Document Vault — RAG Corpus</span>
-        <span class="topbar-sub">Manage intelligent knowledge base, vector embeddings &amp; document parsing</span>
+        <span class="topbar-sub">Manage intelligent knowledge base, full-text indexing &amp; document parsing</span>
       </div>
       <div class="status-pill-group">
-        <div class="status-pill"><span class="status-dot"></span> ChromaDB Persistent (<span id="topbarLatency">4ms</span>)</div>
+        <div class="status-pill"><span class="status-dot"></span> Document search</div>
         <div class="status-pill" style="color:var(--blue-line); border-color:var(--blue-line);"><span class="status-dot" style="background:var(--blue-line);"></span> Vector Index Active</div>
         <button type="button" class="btn-refresh" id="btnRefresh" onclick="loadDocumentVault()">🔄 Refresh</button>
       </div>
@@ -275,7 +275,7 @@ a{color:inherit;text-decoration:none;}
         <div class="rag-kpi-card">
           <div class="kpi-header"><span class="kpi-icon">🧩</span><span class="kpi-label">Indexed Chunks</span></div>
           <div class="kpi-value" id="kpi-total-chunks">0</div>
-          <div class="kpi-trend">+ <span id="kpi-chunks-trend">0</span> vector chunks</div>
+          <div class="kpi-trend">+ <span id="kpi-chunks-trend">0</span> text chunks</div>
         </div>
         <div class="rag-kpi-card">
           <div class="kpi-header"><span class="kpi-icon">💾</span><span class="kpi-label">Storage Used</span></div>
@@ -283,9 +283,9 @@ a{color:inherit;text-decoration:none;}
           <div class="kpi-trend"><span id="kpi-storage-percent">0%</span> of 100 MB</div>
         </div>
         <div class="rag-kpi-card">
-          <div class="kpi-header"><span class="kpi-icon">⚡</span><span class="kpi-label">RAG Health</span></div>
-          <div class="kpi-value" id="kpi-health-score">100%</div>
-          <div class="kpi-trend">all-MiniLM-L6-v2 (384d)</div>
+          <div class="kpi-header"><span class="kpi-icon">⚡</span><span class="kpi-label">Searchable files</span></div>
+          <div class="kpi-value" id="kpi-health-score">—</div>
+          <div class="kpi-trend">SQLite full-text index</div>
         </div>
       </div>
 
@@ -293,7 +293,7 @@ a{color:inherit;text-decoration:none;}
       <div class="rag-pipeline-viz">
         <div class="pipeline-header">
           <h3>🧠 RAG Pipeline Architecture — How Your Documents Become Searchable</h3>
-          <div class="pipeline-status-badge"><span class="status-dot"></span> ChromaDB Vector Store Active</div>
+          <div class="pipeline-status-badge"><span class="status-dot"></span> Owner-scoped search</div>
         </div>
         <div class="pipeline-stages">
           <div class="pipeline-stage">
@@ -310,30 +310,30 @@ a{color:inherit;text-decoration:none;}
           <div class="pipeline-arrow">→</div>
           <div class="pipeline-stage">
             <div class="stage-icon">🔪</div><div class="stage-name">Chunk</div>
-            <div class="stage-tech">SmartChunker</div>
-            <div class="stage-metric">800c / 150 overlap</div>
+            <div class="stage-tech">Page-based passages</div>
+            <div class="stage-metric">Up to 900 characters</div>
           </div>
           <div class="pipeline-arrow">→</div>
           <div class="pipeline-stage">
-            <div class="stage-icon">🧮</div><div class="stage-name">Embed</div>
-            <div class="stage-tech">all-MiniLM-L6-v2</div>
-            <div class="stage-metric">384 dimensions</div>
+            <div class="stage-icon">🧮</div><div class="stage-name">Index</div>
+            <div class="stage-tech">SQLite FTS5</div>
+            <div class="stage-metric">Ranked matches</div>
           </div>
           <div class="pipeline-arrow">→</div>
           <div class="pipeline-stage">
             <div class="stage-icon">💾</div><div class="stage-name">Store</div>
-            <div class="stage-tech">ChromaDB Persistent</div>
+            <div class="stage-tech">SQLite persistent</div>
             <div class="stage-metric" id="stage-store-count">0 chunks</div>
           </div>
         </div>
         <div class="pipeline-features">
           <div class="feature-chip">✅ Multi-format Parsing (PDF, DOCX, CSV, TXT, JSON, MD)</div>
-          <div class="feature-chip">✅ Semantic Chunking with Overlap</div>
-          <div class="feature-chip">✅ sentence-transformers Embeddings (384d)</div>
-          <div class="feature-chip">✅ ChromaDB Persistent Storage</div>
-          <div class="feature-chip">✅ Hybrid Retrieval (Semantic + Keyword)</div>
-          <div class="feature-chip">✅ Cross-Encoder Re-ranking</div>
-          <div class="feature-chip">✅ Grounded Generation with Citations</div>
+          <div class="feature-chip">✅ Page references</div>
+          <div class="feature-chip">✅ Offline search</div>
+          <div class="feature-chip">✅ SQLite persistent Storage</div>
+          <div class="feature-chip">✅ Keyword retrieval</div>
+          <div class="feature-chip">✅ Source selection</div>
+          <div class="feature-chip">✅ Excerpts with citations</div>
         </div>
       </div>
 
@@ -342,7 +342,7 @@ a{color:inherit;text-decoration:none;}
         <!-- UPLOAD PANEL -->
         <div class="vault-panel">
           <h3>📤 Upload Documents</h3>
-          <p class="panel-hint">Drag & drop files to index into ChromaDB vector store</p>
+          <p class="panel-hint">Drag & drop files to index into your search index</p>
           <input type="file" id="doc-file-input" style="display:none" multiple accept=".pdf,.txt,.csv,.md,.docx,.json" onchange="handleFileSelect(event)">
           
           <div class="upload-drop-zone" id="upload-drop-zone"
@@ -368,7 +368,7 @@ a{color:inherit;text-decoration:none;}
         <!-- RAG PLAYGROUND PANEL -->
         <div class="vault-panel">
           <h3>🎮 RAG Query Playground</h3>
-          <p class="panel-hint">Test your document knowledge base in real-time with vector retrieval</p>
+          <p class="panel-hint">Test your document knowledge base in real-time with document search</p>
           
           <div style="display:flex; gap:8px; margin-bottom:12px;">
             <input type="text" id="rag-query-input" style="flex:1; padding:10px; background:var(--navy-deep); border:1px solid var(--border-dark); color:var(--text-light); border-radius:4px; font-size:12px; outline:none;" placeholder="Ask about your documents..." onkeydown="if(event.key==='Enter')runRAGQuery()">
@@ -377,9 +377,9 @@ a{color:inherit;text-decoration:none;}
 
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
             <span style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); align-self:center;">Suggestions:</span>
-            <button type="button" class="template-btn" onclick="setRAGQuery('Summarize all documents')">📋 Summarize all</button>
-            <button type="button" class="template-btn" onclick="setRAGQuery('What are the key topics?')">🎯 Key topics</button>
-            <button type="button" class="template-btn" onclick="setRAGQuery('Extract statistics and metrics')">📊 Extract stats</button>
+            <button type="button" class="template-btn" onclick="setRAGQuery('Show document overview')">📋 View excerpts</button>
+            <button type="button" class="template-btn" onclick="setRAGQuery('What are the risks?')">🎯 Risks</button>
+            <button type="button" class="template-btn" onclick="setRAGQuery('What is the budget?')">📊 Budget</button>
           </div>
 
           <!-- RAG Search Results Area -->
@@ -447,7 +447,7 @@ a{color:inherit;text-decoration:none;}
                 <th>Type</th>
                 <th>Size</th>
                 <th>Chunks</th>
-                <th>Quality Score</th>
+                <th>Search status</th>
                 <th>Upload Date</th>
                 <th>Actions</th>
               </tr>
@@ -512,7 +512,7 @@ a{color:inherit;text-decoration:none;}
     </div>
 
     <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:18px;">
-      <button type="button" class="action-btn primary" id="btnModalAskRoute">💬 Open in Ask AI</button>
+      <button type="button" class="action-btn primary" id="btnModalAskRoute">💬 Ask this file</button>
       <button type="button" class="action-btn danger" id="btnModalDelete">🗑 Delete</button>
     </div>
   </div>
@@ -562,6 +562,7 @@ async function loadDocumentVault() {
 
 function updateRAGStats() {
   const totalDocs = allDocuments.length;
+  document.getElementById('kpi-health-score').textContent = allDocuments.filter(d => d.indexed).length + '/' + totalDocs;
   const totalChunks = allDocuments.reduce((s, d) => s + (d.chunk_count || 0), 0);
   const totalBytes = allDocuments.reduce((s, d) => s + (d.size_bytes || 0), 0);
   const pct = Math.min(100, (totalBytes / (100 * 1024 * 1024)) * 100);
@@ -632,7 +633,7 @@ function renderDocuments() {
       const icon = getFileIcon(doc.filename);
       const size = formatSize(doc.size_bytes);
       const date = formatDate(doc.created_at);
-      const quality = calcQuality(doc);
+
       return `
         <div class="doc-card-enhanced" data-id="${doc.id}">
           <div class="doc-card-top">
@@ -642,29 +643,19 @@ function renderDocuments() {
             </span>
           </div>
           <div class="doc-card-body">
-            <div style="font-family:var(--mono); font-weight:700; font-size:13px; color:var(--text-light); margin-bottom:8px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${doc.filename}">${doc.filename}</div>
+            <div style="font-family:var(--mono); font-weight:700; font-size:13px; color:var(--text-light); margin-bottom:8px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${Lumina.escapeHtml(doc.filename)}">${Lumina.escapeHtml(doc.filename)}</div>
             
-            <div style="margin-bottom:10px;">
-              <div style="display:flex; justify-content:space-between; font-size:10px; font-family:var(--mono); color:var(--text-light-soft); margin-bottom:3px;">
-                <span>Quality Score</span>
-                <span style="color:var(--success);">${quality}%</span>
-              </div>
-              <div style="height:4px; background:var(--navy-deep); border-radius:2px; overflow:hidden;">
-                <div style="width:${quality}%; height:100%; background:var(--success);"></div>
-              </div>
-            </div>
-
             <div style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); display:grid; grid-template-columns:1fr 1fr; gap:4px;">
               <span>🧩 ${doc.chunk_count || 0} chunks</span>
               <span>💾 ${size}</span>
               <span>📅 ${date}</span>
-              <span>🔎 RAG Ready</span>
+              <span>${doc.indexed ? '🔎 Searchable' : 'Reindex required'}</span>
             </div>
           </div>
           <div class="doc-card-actions">
             <button type="button" class="action-btn" onclick="viewDocument('${doc.id}')">👁 View</button>
-            <button type="button" class="action-btn primary" onclick="askAboutDoc('${doc.filename}')">💬 Ask</button>
-            <button type="button" class="action-btn danger" onclick="deleteDoc('${doc.id}', '${doc.filename}')">🗑</button>
+            <button type="button" class="action-btn primary" onclick="askAboutDoc('${doc.id}')">${doc.indexed ? '💬 Ask' : 'Reindex'}</button>
+            <button type="button" class="action-btn danger" onclick="deleteDoc('${doc.id}')">🗑</button>
           </div>
         </div>
       `;
@@ -674,16 +665,16 @@ function renderDocuments() {
   if (listBody) {
     listBody.innerHTML = filteredDocuments.map(doc => `
       <tr>
-        <td>${getFileIcon(doc.filename)} ${doc.filename}</td>
-        <td><span style="font-family:var(--mono); font-size:10px; background:var(--navy-deep); padding:2px 6px; border-radius:2px;">${(doc.filename||'').split('.').pop().toUpperCase()}</span></td>
+        <td>${getFileIcon(doc.filename)} ${Lumina.escapeHtml(doc.filename)}</td>
+        <td><span style="font-family:var(--mono); font-size:10px; background:var(--navy-deep); padding:2px 6px; border-radius:2px;">${Lumina.escapeHtml((doc.filename||'').split('.').pop().toUpperCase())}</span></td>
         <td>${formatSize(doc.size_bytes)}</td>
         <td>${doc.chunk_count || 0}</td>
-        <td><span style="color:var(--success); font-weight:600;">${calcQuality(doc)}%</span></td>
+        <td><span style="color:var(--success); font-weight:600;">${doc.indexed ? 'Ready' : 'Reindex'}</span></td>
         <td>${formatDate(doc.created_at)}</td>
         <td style="white-space:nowrap;">
           <button type="button" class="btn-outline-small" onclick="viewDocument('${doc.id}')">👁 View</button>
-          <button type="button" class="btn-outline-small" onclick="askAboutDoc('${doc.filename}')">💬 Ask</button>
-          <button type="button" class="btn-outline-small" style="color:var(--red);" onclick="deleteDoc('${doc.id}', '${doc.filename}')">🗑</button>
+          <button type="button" class="btn-outline-small" onclick="askAboutDoc('${doc.id}')">${doc.indexed ? '💬 Ask' : 'Reindex'}</button>
+          <button type="button" class="btn-outline-small" style="color:var(--red);" onclick="deleteDoc('${doc.id}')">🗑</button>
         </td>
       </tr>
     `).join('');
@@ -693,6 +684,8 @@ function renderDocuments() {
 /* DOCUMENT DETAIL MODAL WITH 4 TABS */
 async function viewDocument(docId) {
   activeDocId = docId;
+  document.getElementById('docSpecificQueryInput').value = '';
+  document.getElementById('docSpecificAnswerArea').textContent = '';
   const modal = document.getElementById('docDetailModal');
   modal.classList.add('active');
 
@@ -703,14 +696,14 @@ async function viewDocument(docId) {
 
     // Overview Tab
     document.getElementById('docOverviewGrid').innerHTML = `
-      <div><strong>Filename:</strong> ${doc.filename}</div>
-      <div><strong>Status:</strong> ${doc.indexed ? '✅ Indexed into ChromaDB' : '❌ Index Error'}</div>
+      <div><strong>Filename:</strong> ${Lumina.escapeHtml(doc.filename)}</div>
+      <div><strong>Status:</strong> ${doc.indexed ? '✅ Searchable' : '❌ Index Error'}</div>
       <div><strong>Size:</strong> ${formatSize(doc.size_bytes)}</div>
       <div><strong>Total Chunks:</strong> ${doc.chunk_count || 0}</div>
       <div><strong>Uploaded Date:</strong> ${doc.created_at || 'Unknown'}</div>
-      <div><strong>Embedding Model:</strong> all-MiniLM-L6-v2 (384d)</div>
-      <div><strong>Vector Store:</strong> ChromaDB (Persistent)</div>
-      <div><strong>Storage Path:</strong> storage/documents/${doc.filename}</div>
+      <div><strong>Search method:</strong> SQLite full-text index</div>
+      <div><strong>Storage:</strong> Local SQLite</div>
+      <div><strong>Source:</strong> ${Lumina.escapeHtml(doc.filename)}</div>
     `;
 
     // Preview Tab
@@ -724,8 +717,8 @@ async function viewDocument(docId) {
         const text = typeof c === 'string' ? c : (c.text || JSON.stringify(c));
         return `
           <div style="padding:12px; background:var(--navy-deep); border-left:3px solid var(--blue-line); border-radius:4px;">
-            <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:4px;">Chunk #${i+1} · ${text.length} characters · 384-dim vector tag</div>
-            <div style="font-family:var(--mono); font-size:11.5px; color:var(--text-light-dim); line-height:1.5;">${text}</div>
+            <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:4px;">Chunk #${i+1} · ${text.length} characters · page ${c.page || 1}</div>
+            <div style="font-family:var(--mono); font-size:11.5px; color:var(--text-light-dim); line-height:1.5;">${Lumina.escapeHtml(text)}</div>
           </div>
         `;
       }).join('');
@@ -734,7 +727,7 @@ async function viewDocument(docId) {
     }
 
     // Modal Actions
-    document.getElementById('btnModalAskRoute').onclick = () => { closeDocDetailModal(); askAboutDoc(doc.filename); };
+    document.getElementById('btnModalAskRoute').onclick = () => { switchModalTab('ask'); };
     document.getElementById('btnModalDelete').onclick = () => { closeDocDetailModal(); deleteDoc(doc.id, doc.filename); };
 
   } catch(e) {
@@ -766,9 +759,11 @@ async function askSpecificDocument() {
   const q = input.value.trim();
   if (!q) return;
 
+  const selected = activeDocId;
   area.textContent = '⏳ Querying document chunks...';
   try {
-    const res = await Lumina.apiPost('/api/analysis', { question: q, doc_id: activeDocId });
+    const res = await Lumina.apiPost(`/api/documents/${activeDocId}/ask`, { question: q });
+    if (activeDocId !== selected) return;
     area.textContent = res.answer || res.analysis || 'Analysis completed.';
   } catch(e) {
     area.textContent = 'Error querying document: ' + e.message;
@@ -787,12 +782,12 @@ async function runRAGQuery() {
   if (!q) return;
 
   resultBox.style.display = 'block';
-  answerText.textContent = '⏳ Performing semantic vector search across ChromaDB embeddings...';
+  answerText.textContent = '⏳ Searching your documents...';
   citationsArea.innerHTML = '';
 
   const start = performance.now();
   try {
-    const res = await Lumina.apiPost('/api/analysis', { question: q });
+    const res = await Lumina.apiPost('/api/documents/search', { question: q });
     const elapsed = ((performance.now() - start) / 1000).toFixed(2);
     latencyText.textContent = `⚡ ${elapsed}s`;
 
@@ -804,9 +799,9 @@ async function runRAGQuery() {
         <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:6px;">📌 Sources & Citations (${citations.length}):</div>
         ${citations.map((c, i) => `
           <div style="padding:8px; background:var(--navy-mid); border-radius:3px; margin-bottom:4px; font-family:var(--mono); font-size:11px;">
-            <strong style="color:var(--text-light);">#${i+1} ${c.source || 'Document'}</strong>
-            <span style="color:var(--success); font-size:10px; margin-left:8px;">92% relevance score</span>
-            <div style="color:var(--text-light-soft); font-size:10.5px; margin-top:2px;">"${c.chunk || c.text || ''}"</div>
+            <strong style="color:var(--text-light);">#${i+1} ${Lumina.escapeHtml(c.source || 'Document')}</strong>
+            <span style="color:var(--success); font-size:10px; margin-left:8px;">Page ${Number(c.page) || 1}</span>
+            <div style="color:var(--text-light-soft); font-size:10.5px; margin-top:2px;">"${Lumina.escapeHtml(c.chunk || c.text || '')}"</div>
           </div>
         `).join('')}
       `;
@@ -866,12 +861,21 @@ async function uploadFiles(files) {
 }
 
 /* ACTION UTILS */
-function askAboutDoc(fn) {
-  window.location.href = `/pages/ask.html?q=From%20document%20${encodeURIComponent(fn)}%20summarize%20key%20insights`;
+async function askAboutDoc(id) {
+  const doc = allDocuments.find(d => d.id === id);
+  if (doc && !doc.indexed) {
+    try {
+      await Lumina.apiPost(`/api/documents/${id}/reindex`, {});
+      await loadDocumentVault();
+    } catch(e) { Lumina.showError(e.message); return; }
+  }
+  await viewDocument(id);
+  switchModalTab('ask');
 }
 
 async function deleteDoc(id, fn) {
-  if (!confirm(`Delete "${fn}"? This will remove indexed chunks from vector store.`)) return;
+  fn = fn || allDocuments.find(d => d.id === id)?.filename;
+  if (!confirm(`Delete "${fn}"? This will remove indexed chunks from the search index.`)) return;
   try {
     await Lumina.apiDelete(`/api/documents/${id}`);
     Lumina.showSuccess(`Deleted "${fn}"`);
@@ -901,12 +905,6 @@ function formatDate(iso) {
   } catch(e) { return 'Recently'; }
 }
 
-function calcQuality(doc) {
-  let s = 100;
-  if (!doc.indexed) s -= 40;
-  if ((doc.chunk_count || 0) < 3) s -= 15;
-  return Math.max(30, s);
-}
 </script>
 </body>
 </html>
