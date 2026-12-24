@@ -60,4 +60,4 @@ python -m pytest tests/unit tests/integration tests/agent_tests -q --tb=short
 python -m tests.integration.run_eval_gate
 ```
 
-This change does not enable MCP or LangGraph, change application behavior in source, certify production security or deploy anything. Keep credentials out of build contexts. The original root Dockerfile copies .env into the image. Do not build with real secrets until configuration handling is addressed.
+This change does not enable MCP or LangGraph, change application behavior in source, certify production security or deploy anything. Keep credentials out of build contexts. Inject runtime values with Compose env_file. Both gateway images expect the API at backend:8000.

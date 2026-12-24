@@ -35,6 +35,11 @@ COPY config/      ./config/
 COPY database/    ./database/
 COPY frontend/    ./frontend/
 COPY graph/       ./graph/
+COPY governance/ ./governance/
+COPY integrations/ ./integrations/
+COPY memory/ ./memory/
+COPY tools/ ./tools/
+COPY visualization/ ./visualization/
 COPY llm/         ./llm/
 COPY monitoring/  ./monitoring/
 COPY rag/         ./rag/
@@ -42,7 +47,6 @@ COPY reports/     ./reports/
 COPY sample_data/ ./sample_data/
 COPY scripts/     ./scripts/
 COPY alembic.ini  .
-COPY .env         .
 RUN mkdir -p \
     /app/storage/chromadb \
     /app/storage/documents \
