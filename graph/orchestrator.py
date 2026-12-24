@@ -23,6 +23,12 @@ Snapshot = Annotated[dict, lambda previous, current: current]
 _CONFIRMED = object()
 
 
+class ReadUnavailable(RuntimeError):
+    def __init__(self, state):
+        super().__init__("Read unavailable")
+        self.tool_retries = state["retries"]
+
+
 @dataclass
 class Orchestrator:
     planner: Any
@@ -113,6 +119,31 @@ class Orchestrator:
         if state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
             direct(state, "clarify", "I couldn't map that to a query. Try total revenue by region, or specify a metric and grouping.")
         return state
+
+    def read_tool(self, question, owner, route):
+        """Execute one authorized read without planning, model calls or session mutations."""
+        from database.sales_query import compile_sales
+
+        state = new_state(question)
+        state.update(document_owner=owner, route=route, execution_trace=[])
+        if not owner or needs_hitl(state):
+            raise PermissionError
+        if route == "sql_only":
+            if self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question):
+                raise ValueError
+            compile_sales(question)
+            state = self._sql_graph.invoke(state)
+            if not state.get("sales_metric"):
+                raise ReadUnavailable(state)
+        elif route == "rag_only":
+            state = self._step(state, "rag", self.rag)
+        else:
+            raise ValueError
+        state = self._step(state, "verify", self.check)
+        if state["verification"] not in {"evidence_checked", "partial", "no_evidence"}:
+            raise ReadUnavailable(state)
+        return {key: state[key] for key in (
+            "analysis", "results", "citations", "verification", "retries", "execution_trace")}
 
     def retry(self, state):
         state["retries"] += 1

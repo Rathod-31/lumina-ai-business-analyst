@@ -1,11 +1,11 @@
-"""MCP server exposing all tools (Phase 5.2).
+"""Local stdio MCP adapter. Authority stays with the authenticated Lumina API."""
+import asyncio
+import os
 
-Registers the toolset over the Model Context Protocol so agents and external
-MCP clients share one tool interface. The `mcp` SDK is imported lazily; a
-registry API (`list_tools`/`call_tool`) works without it for testing and for
-in-process use.
-"""
-from __future__ import annotations
+import httpx
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import Tool as MCPTool
 
 from typing import Any, Dict, List
 
@@ -34,19 +34,47 @@ class MCPToolRegistry:
         return self._tools[name].run(**arguments)
 
 
-def build_mcp_server(registry: MCPToolRegistry):
-    """Wrap the registry in a real MCP Server (lazy import)."""
-    from mcp.server import Server  # lazy
-    server = Server("ai-business-analyst")
+def build_mcp_server(api: httpx.AsyncClient):
+    server = Server("lumina")
 
     @server.list_tools()
-    async def _list():  # pragma: no cover - needs mcp runtime
-        from mcp.types import Tool as MCPTool
-        return [MCPTool(name=s["name"], description=s["description"], inputSchema={"type": "object"})
-                for s in registry.list_tools()]
+    async def discover():
+        try:
+            response = await api.get("tools")
+            tools = response.raise_for_status().json()["tools"]
+            return [MCPTool(name=t["name"], description=t["description"],
+                            inputSchema=t["parameters"]) for t in tools]
+        except (httpx.HTTPError, KeyError, ValueError):
+            raise RuntimeError("Discovery unavailable. Check API and login.") from None
 
-    @server.call_tool()
-    async def _call(name: str, arguments: dict):  # pragma: no cover
-        return registry.call_tool(name, arguments)
+    @server.call_tool(validate_input=False)
+    async def execute(name: str, arguments: dict):
+        # The API validates against the current allowlist and strict schemas on every call.
+        try:
+            response = await api.post("execute", json={"tool_name": name, "arguments": arguments})
+            return response.raise_for_status().json()["result"]
+        except httpx.HTTPStatusError as exc:
+            raise ValueError({401: "Login required", 403: "Not permitted",
+                              422: "Invalid tool arguments"}.get(exc.response.status_code,
+                                                                 "Tool unavailable")) from None
+        except (httpx.HTTPError, ValueError, KeyError):
+            raise RuntimeError("Tool unavailable") from None
 
     return server
+
+
+async def main():
+    token = os.environ.get("LUMINA_TOKEN")
+    port = int(os.environ.get("LUMINA_PORT", "8000"))
+    if not token or not 1 <= port <= 65535:
+        raise SystemExit("Set LUMINA_TOKEN and a valid local LUMINA_PORT")
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}/api/mcp/",
+                                 headers={"Authorization": f"Bearer {token}"},
+                                 trust_env=False, timeout=20) as api:
+        server = build_mcp_server(api)
+        async with stdio_server() as (reader, writer):
+            await server.run(reader, writer, server.create_initialization_options())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
