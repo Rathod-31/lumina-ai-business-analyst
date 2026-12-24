@@ -531,6 +531,7 @@ A:"""
         
         from database.sales_query import compile_sales, Unsupported
         state.pop("sql_error", None)
+        state.pop("retryable", None)
         state.pop("sales_metric", None)
         state.update(sql="", results=[], sql_valid=False)
         plan = None
@@ -554,7 +555,16 @@ A:"""
                 state["sql_error"] = "Validation failed"
                 return state
             state["sql"] = result.sanitized_sql
-            rows = self.connector.execute(result.sanitized_sql)
+            try:
+                rows = self.connector.execute(result.sanitized_sql)
+            except Exception as exc:
+                import sqlite3
+                cause = getattr(exc, "orig", exc)
+                if plan and (isinstance(cause, TimeoutError) or
+                             isinstance(cause, sqlite3.OperationalError) and
+                             getattr(cause, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)):
+                    state["retryable"] = True
+                raise
             if plan:
                 plan.check(rows)
                 if len(rows) == 1 and rows[0][plan.metric] is None:

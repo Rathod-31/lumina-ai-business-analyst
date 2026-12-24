@@ -1,0 +1,35 @@
+# Analysis orchestration
+
+Use `Orchestrator.run` for a question. The API and streaming endpoint share this entry point. It resolves session context and checks for sensitive terms before invoking the compiled LangGraph workflow. The compiled graph is for trusted internal state only. Never let an HTTP client supply graph state or document ownership.
+
+## How a turn runs
+
+- The supervisor routes greetings, clarifications and off-topic requests directly to the response. It sends other requests to SQL, document retrieval or both.
+- For hybrid requests, `parallel=true` runs a database read and document lookup on separate state copies. The merge takes selected fields from each copy. Trace order reflects the merge order, so overlapping timings should not be added together.
+- Validated sales reads can retry twice on timeout or a busy or locked SQLite database. Validation failures do not trigger a retry.
+- After analytics, the verifier checks supported sales metrics against the question and returned rows. For account-owned documents it checks citation ownership and passage integrity. It rebuilds supported answers from evidence and suppresses downstream reports on verification failure.
+- The decision step requires checked evidence. Forecast requests in chat distinguish historical data from predictive model output.
+
+## Confirmation in the client
+
+Send a question and session ID to `POST /api/analysis`. If the response contains an `approval_id`, ask the user to confirm. Repeat the same request with that ID and a boolean `approve`. Use false to cancel. Streaming clients receive the ID in the final event and submit the decision by POST.
+
+The ID expires after five minutes and is single use. It is bound to the account, session and resolved question. Repeating the challenge replaces its previous ID. On HTTP 409, submit the question again and request a new confirmation. Pending and cancelled turns do not overwrite conversation history.
+
+This is same-user confirmation for a short list of sensitive terms, including salary and credit card. It does not enforce data permissions or detect every sensitive request. Separate endpoints need their own access controls.
+
+## Reading results
+
+Inspect `execution_trace`, `retries`, `verification` and `corrected`. A correction means the verifier replaced the draft. A checked citation confirms its source but cannot guarantee relevance. A database result marked `query_only` has no supported metric check. A failed document lookup differs from a successful search with no evidence.
+
+Completed turns provide follow-up context. Interrupted graphs cannot resume mid-step after a restart. Validate container builds, hosted providers and concurrency limits before production use.
+
+## Local checks
+
+Run against an isolated test database from the repository root.
+
+```bash
+python -m pytest tests/integration/test_supervisor.py -q
+python -m pytest tests/unit tests/integration tests/agent_tests -q
+python -m tests.integration.run_eval_gate
+```

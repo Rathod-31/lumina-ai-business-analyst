@@ -393,7 +393,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         import hashlib
         return hashlib.sha256(json.dumps([user, session_id]).encode()).hexdigest()
 
-    def run_turn(user, session_id, question, parallel=False):
+    def run_turn(user, session_id, question, parallel=False, approval_id=None, approve=None):
         if not question.strip():
             raise HTTPException(400, "Question is required")
         key = session_key(user, session_id)
@@ -406,8 +406,15 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 {"source": c.get("source"), "doc_id": c.get("doc_id")}
                 for c in last.get("citations", [])
             ]
-        state = app.state.orchestrator.run(question.strip(), thread_id=key, parallel=parallel,
-                                           document_owner=user, previous=previous)
+        from graph.approval import InvalidApproval
+        try:
+            state = app.state.orchestrator.run(
+                question.strip(), thread_id=key, parallel=parallel, document_owner=user,
+                previous=previous, approval_id=approval_id, approve=approve)
+        except InvalidApproval:
+            raise HTTPException(409, "Confirmation invalid or expired. Submit the question again.")
+        if state.get("route") == "approval":
+            return state
         db_save_session(key, user, question, dict(state))
         _SESSIONS[key] = {"question": question, "state": dict(state), "user": user,
                           "created_at": datetime.utcnow().isoformat()}
@@ -420,7 +427,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ACTIVE_SESSIONS.inc()
         t0 = time.time()
         try:
-            st = run_turn(user, req.session_id, req.question, req.parallel)
+            st = run_turn(user, req.session_id, req.question, req.parallel, req.approval_id, req.approve)
         finally:
             ACTIVE_SESSIONS.dec()
 
@@ -450,6 +457,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "results": results,
             "columns": cols,
             "hitl_flag": st.get("hitl_flag", False),
+            "approval_id": st.get("approval_id"),
+            "verification": st.get("verification", "not_applicable"),
+            "execution_trace": st.get("execution_trace", []),
+            "retries": st.get("retries", 0),
+            "corrected": st.get("corrected", False),
             "summary": st.get("analysis", ""),
             "insights": st.get("insights", []),
             "statistics": st.get("memory", {}).get("stats", {}),
@@ -505,7 +517,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 "confidence": 1.0,
             })
 
-        if route in ("general", "clarify"):
+        if route in ("general", "clarify", "approval"):
             resp_kwargs["answer"] = st["analysis"]
         if route in ("rag_only", "both", "off_topic", "general", "clarify"):
             resp_kwargs["confidence"] = None
@@ -541,6 +553,12 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "results":   res_rows,
                     "columns":   res_cols,
                     "route":     st.get("route", ""),
+                    "hitl_flag": st.get("hitl_flag", False),
+                    "approval_id": st.get("approval_id"),
+                    "verification": st.get("verification"),
+                    "execution_trace": st.get("execution_trace", []),
+                    "retries": st.get("retries", 0),
+                    "corrected": st.get("corrected", False),
                     "answer_type": st.get("answer_type"),
                     "context_used": bool(st.get("context_used")),
                     "resolved_question": st.get("question"),

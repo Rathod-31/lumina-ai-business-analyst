@@ -1103,7 +1103,12 @@ async function submitAnalysis() {
   const startTime = performance.now();
 
   try {
-    const res = await Lumina.apiPost('/api/analysis', { question: q, session_id: currentSessionId });
+    const request = {question: q, session_id: sess.id, parallel: true};
+    let res = await Lumina.apiPost('/api/analysis', request);
+    if (res.hitl_flag && res.approval_id) {
+      const approve = window.confirm('This request may include sensitive information. Continue processing this exact question?\n\n' + q);
+      res = await Lumina.apiPost('/api/analysis', {...request, approval_id: res.approval_id, approve});
+    }
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     thinkBox.remove();
 
@@ -1124,6 +1129,9 @@ async function submitAnalysis() {
       results: (res.results || []).slice(0, 50),  // limit stored rows
       citations: res.citations || [],
       answer_type: res.answer_type,
+      execution_trace: res.execution_trace || [],
+      verification: res.verification,
+      corrected: res.corrected,
       resolved_question: res.context_used ? res.resolved_question : null,
       grounded: res.grounded,
       document_result: res.document_result,
@@ -1256,7 +1264,8 @@ function renderAiBubbleCard(msg) {
 
   let routeClass = 'badge-database';
   let routeLabel = '🔵 DATABASE';
-  if (routeName === 'error') { routeClass = 'badge-general'; routeLabel = 'REQUEST FAILED'; }
+  if (routeName === 'approval') { routeClass = 'badge-general'; routeLabel = 'CANCELLED'; }
+  else if (routeName === 'error') { routeClass = 'badge-general'; routeLabel = 'REQUEST FAILED'; }
   else if (routeName === 'general' || routeName === 'clarify') {
     routeClass = 'badge-general';
     routeLabel = routeName === 'clarify' ? 'CLARIFICATION' : 'CONVERSATION';
@@ -1406,16 +1415,10 @@ function renderAiBubbleCard(msg) {
     `;
   }
 
-  let auditSteps = `<div>Step 1: ✅ Planner classified question intent → <strong>${routeName.toUpperCase()}</strong></div>`;
-  if (routeName === 'sql_only' || routeName === 'both' || routeName === 'analytics_focus') {
-    auditSteps += `<div>Step 2: ✅ SQL Agent executed query against SQLite database</div>`;
-  }
-  if (routeName === 'rag_only' || routeName === 'both') {
-    auditSteps += `<div>Step ${routeName === 'both' ? '3' : '2'}: ✅ RAG Agent retrieved ${citations.length} document chunks</div>`;
-  }
-  if (!['general','clarify','off_topic','error'].includes(routeName)) auditSteps += `<div>Step 3: ✅ Analytics Agent produced specialized ${answerType} output</div>`;
-
-  if (routeName === 'error') auditSteps = 'The request failed before a result was available.';
+  const auditSteps = (msg.execution_trace || []).map(t => {
+    const duration = Number.isFinite(t.duration_ms) ? ' · ' + t.duration_ms + ' ms' : '';
+    return `<div>${Lumina.escapeHtml(t.step)} · ${Lumina.escapeHtml(t.status)}${duration}</div>`;
+  }).join('') || 'No execution trace recorded.';
   card.innerHTML = `
     <div class="msg-actions">
       <button type="button" class="act-btn" onclick="copyCardText(this)">📋 Copy</button>
@@ -1425,6 +1428,7 @@ function renderAiBubbleCard(msg) {
 
     <div class="ai-card-meta">
       <span class="badge-route ${routeClass}">${routeLabel}</span>
+      ${msg.verification && msg.verification !== 'not_applicable' ? `<span class="badge-pill">${Lumina.escapeHtml(msg.verification.replaceAll('_', ' '))}${msg.corrected ? ' · corrected' : ''}</span>` : ''}
       <span class="badge-pill">⚡ ${msg.latency || '0.8s'}</span>
       ${citations.length > 0 ? `<span class="badge-pill" style="color:var(--success); border-color:var(--success);">📎 ${citations.length} sources</span>` : ''}
       ${results.length > 0 ? `<span class="badge-pill">${results.length} rows</span>` : ''}

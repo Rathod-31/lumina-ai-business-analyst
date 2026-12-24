@@ -117,6 +117,10 @@ def search(user, question, doc_id=None, embedder=None, encoder=None):
     if not first:
         return missing
     citations = (first + extra)[:5]
+    return render(citations, docs, compare, "budget" in terms)
+
+
+def render(citations, docs, compare, budget):
     represented = {c["doc_id"] for c in citations}
     absent = [d["filename"] for d in docs if d["id"] not in represented] if compare else []
     parts = []
@@ -125,7 +129,7 @@ def search(user, question, doc_id=None, embedder=None, encoder=None):
             parts.append("Incomplete comparison. " + ("No verified excerpt shown for " + ", ".join(absent)
                          if absent else "At least two sources are needed."))
         else:
-            delta = evidence.budget_difference(citations) if "budget" in terms else ""
+            delta = evidence.budget_difference(citations) if budget else ""
             parts.append(delta or "Matching passages by source")
     for i, hit in enumerate(citations, 1):
         label = " · OCR, verify numbers" if hit["ocr"] else ""

@@ -3,13 +3,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 
 class AnalysisRequest(BaseModel):
     question: str
     session_id: str = "default"
     parallel: bool = False
+    approval_id: Optional[str] = None
+    approve: Optional[StrictBool] = None
 
 
 class AnalysisResponse(BaseModel):
@@ -37,6 +39,11 @@ class AnalysisResponse(BaseModel):
     confidence: Optional[float] = 0.9
     sources: Optional[List[str]] = []
     hitl_flag: bool = False
+    approval_id: Optional[str] = None
+    verification: str = "not_applicable"
+    corrected: bool = False
+    retries: int = 0
+    execution_trace: List[Dict[str, Any]] = []
 
     # Document QA
     answer: Optional[str] = ""
@@ -127,4 +134,3 @@ class MemorySaveRequest(BaseModel):
 
 class SimulateRequest(BaseModel):
     type: str  # "sale" | "anomaly" | "churn" | "bulk" | "reset"
-

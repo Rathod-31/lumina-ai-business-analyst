@@ -51,6 +51,12 @@ class BusinessAnalystState(TypedDict, total=False):
     retries: int
     hitl_flag: bool
     hitl_reason: Optional[str]
+    approval_id: Optional[str]
+    verification: str
+    execution_trace: List[Dict[str, Any]]
+    corrected: bool
+    retryable: bool
+    parallel: bool
 
     # ---- observability ----
     trace_id: Optional[str]
