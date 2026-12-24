@@ -168,14 +168,15 @@ class PlannerAgent(BaseAgent):
         }
         
         # An explicit source takes precedence over a metric mentioned inside it.
-        document = re.search(r"\b(documents?|reports?|pdfs?|files?|uploaded|resume|policy|contract|docx|txt|csv)\b", q)
-        metric = re.search(r"\b(revenue|sales|orders?|customers?|units sold|deal size|profits?|transactions?)\b", q)
-        cause = re.search(r"\b(why|reasons?|causes?|drivers?|explain the (?:drop|rise|decline|increase))\b", q)
-        database = re.search(r"\b(database|sql|actuals?|db)\b", q)
+        from agents.intent import FILE, METRIC
+        document = re.search(FILE, q)
+        metric = re.search(METRIC, q)
+        cause = re.search(r"\b(why|kyu|kyun|reasons?|causes?|caused|drivers?|factors?|explain the (?:drop|rise|decline|increase))\b", q)
+        database = re.search(r"\b(database|sql|actuals?|db|recorded (?:sales|orders|revenue))\b", q)
         if document and not q.startswith(("select ", "with ")):
             scores["both" if database else "rag_only"] = 30
             return scores
-        if re.search(r"\b(forecast(?:ing)?|predict(?:ion|ing)?|anomal(?:y|ies))\b", q):
+        if re.search(r"\b(forecast(?:ing)?|predict(?:ion|ing)?|anomal(?:y|ies|ous)|unusual (?:spikes?|changes?|drops?|activity)|at risk|project(?:ed)? (?:revenue|sales)|estimate next)\b", q):
             scores["analytics_focus"] = 30
             return scores
         if metric and cause:
@@ -186,6 +187,9 @@ class PlannerAgent(BaseAgent):
 
         # Match phrases (more accurate than words)
         for phrase in self.SQL_STRONG:
+            if phrase in {"highest ", "lowest ", "top ", "bottom ", "count of", "sum of"} and not (
+                    metric or re.search(r"\b(products?|regions?|categories|companies)\b", q)):
+                continue
             if phrase in q:
                 scores['sql_only'] += 10
         
@@ -290,12 +294,20 @@ Reply with ONLY the category name, nothing else.
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
         question = state.get("question", "")
         
+        from agents.intent import early_decision, semantic_route
+        if early_decision(state, self._ask):
+            return state
+
         # Step 1: Score routes using phrase matching
         scores = self._score_routes(question)
         
         if state.get("named_document"):
             scores = dict.fromkeys(scores, 0)
-            scores["rag_only" if not re.search(r"\b(database|sql|actuals?|db)\b", question.lower()) else "both"] = 30
+            scores["rag_only" if not re.search(r"\b(database|sql|actuals?|db|recorded (?:sales|orders|revenue))\b", question.lower()) else "both"] = 30
+
+        if state.get("sql_question"):
+            scores = dict.fromkeys(scores, 0)
+            scores["both"] = 40
 
         # Step 2: Determine best route
         best_route = None
@@ -310,7 +322,11 @@ Reply with ONLY the category name, nothing else.
         
         # Step 3: If no strong signal, use LLM for ambiguous cases
         if best_score < 10:  # No phrase matched strongly
-            if state.get("has_documents"):
+            semantic = semantic_route(question, getattr(self, "embedder", None))
+            if semantic:
+                best_route = semantic
+                state["route_reason"] = "Local embedding match to intent examples"
+            elif state.get("has_documents"):
                 best_route = "rag_only"
                 state["route_reason"] = "Search available documents for matching evidence"
             else:
@@ -503,6 +519,13 @@ A:"""
         """
         q = question.lower()
         
+        if re.search(r"\bhow much\b.*\b(?:sell|sold)\b", q):
+            q += " revenue"
+        q = re.sub(r"\b(?:revenues|turnover)\b", "revenue", q)
+        q = re.sub(r"\bbuyers?\b", "customers", q)
+        q = re.sub(r"\bby territory\b", "by region", q)
+        q = re.sub(r"\b(region|customer|product|month)[ -]wise\b", r"by \1", q)
+
         # Extract entities
         regions = ['north', 'south', 'east', 'west', 'central']
         detected_region = next((r for r in regions if r in q), None)
@@ -524,6 +547,15 @@ A:"""
         elif 'today' in q:
             time_filter = "date(s.sale_date) = date('now')"
         
+        # A named month without a year aggregates that month across available years.
+        import calendar
+        for number, name in enumerate(calendar.month_name):
+            if number and (month := re.search(r"\b" + name.lower() + r"\b(?:\s+(20\d{2}))?", q)):
+                time_filter = f"strftime('%m', s.sale_date) = '{number:02d}'"
+                if month[1]:
+                    time_filter += f" AND strftime('%Y', s.sale_date) = '{month[1]}'"
+                break
+
         # Q1/Q2/Q3/Q4 detection
         quarter_match = re.search(r'q([1-4])\s*(\d{4})?', q)
         if quarter_match:
@@ -630,7 +662,8 @@ A:"""
         # Pattern: "how many / count"
         if 'how many' in q or 'count' in q or 'number of' in q:
             if 'customer' in q:
-                return "SELECT COUNT(DISTINCT customer_id) as customer_count FROM sales"
+                sql = "SELECT COUNT(DISTINCT customer_id) as customer_count FROM sales s"
+                return sql + (f" WHERE {time_filter}" if time_filter else "")
             if 'order' in q or 'transaction' in q or 'sale' in q:
                 sql = "SELECT COUNT(*) as order_count FROM sales s"
                 if time_filter:
@@ -658,8 +691,8 @@ A:"""
                      HAVING total_spent > {threshold}
                      ORDER BY total_spent DESC"""
         
-        # Default: show recent sales
-        return "SELECT * FROM sales ORDER BY sale_date DESC LIMIT 20"
+        # Unrecognized requests have no safe default query.
+        return ""
 
     @staticmethod
     def _is_raw_sql(text: str) -> bool:
@@ -695,7 +728,10 @@ A:"""
                 print(f"[sql_agent] Using keyword fallback: {sql[:100]}")
         
         state["sql"] = sql
-        
+        if not sql:
+            state.update(sql_valid=False, results=[], sql_error="No supported query")
+            return state
+
         # Validate
         try:
             result = self.safety.validate(sql)
@@ -707,7 +743,8 @@ A:"""
             safe_sql = result.sanitized_sql
         except Exception as e:
             print(f"[sql_agent] Safety check error: {e}")
-            safe_sql = sql
+            state.update(sql_valid=False, results=[], sql_error="Validation unavailable")
+            return state
         
         # Execute
         try:
@@ -724,10 +761,13 @@ A:"""
             
             # Retry with fallback SQL
             fallback_sql = self._smart_keyword_sql(question)
-            if fallback_sql != sql:
+            if fallback_sql and fallback_sql != sql and not self._is_raw_sql(question):
                 try:
                     print(f"[sql_agent] Retrying with fallback: {fallback_sql[:100]}")
-                    rows = self.connector.execute(fallback_sql)
+                    retry = self.safety.validate(fallback_sql)
+                    if not retry.ok:
+                        return state
+                    rows = self.connector.execute(retry.sanitized_sql)
                     state["results"] = rows or []
                     state["columns"] = list(rows[0].keys()) if rows else []
                     state["sql"] = fallback_sql

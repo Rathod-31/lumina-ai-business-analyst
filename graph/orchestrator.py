@@ -55,21 +55,30 @@ class Orchestrator:
 
     @traceable(name="Orchestrator.run", run_type="chain")
     def run(self, question: str, thread_id: str = "default",
-            resume: bool = False, parallel: bool = False, document_owner: str | None = None) -> BusinessAnalystState:
+            resume: bool = False, parallel: bool = False, document_owner: str | None = None,
+            previous=None) -> BusinessAnalystState:
         if resume and (prev := self.checkpointer.load(thread_id)):
             state = prev
             state["hitl_flag"] = False
         else:
             state = new_state(question, session_id=thread_id)
+            import time
+            from agents.intent import context
+            state["context_time"] = time.time()
+            from rag.scoped import owned, mentions
+            docs = []
             if document_owner is None:
                 state["has_documents"] = self._check_documents_available()
             else:
-                from rag.scoped import owned, mentions
                 docs = owned(document_owner)
                 state["document_owner"] = document_owner
                 state["has_documents"] = any(d["indexed"] for d in docs)
-                state["named_document"] = any(mentions(question, d["filename"]) for d in docs)
-            state = self.planner.run(state)
+            state["available_files"] = docs
+            pending = context(state, previous)
+            state.pop("available_files")
+            if not pending:
+                state["named_document"] = any(mentions(state["question"], d["filename"]) for d in docs)
+                state = self.planner.run(state)
 
         # HITL gate
         if self.allow_hitl and not resume and needs_hitl(state):
@@ -78,6 +87,11 @@ class Orchestrator:
 
         route = state.get("route", "sql_only")
         is_off_topic = state.get("off_topic", False)
+
+        if route in ("general", "clarify"):
+            state["response_metadata"] = {"route": route, "agents_used": ["Planner"]}
+            self.checkpointer.save(thread_id, state)
+            return state
 
         # If off-topic, return friendly redirect message
         if is_off_topic:
@@ -104,6 +118,10 @@ class Orchestrator:
         else:
             state = self._execute_sql_pipeline(state)
 
+        if state.get("route") == "clarify":
+            state["response_metadata"] = {"route": "clarify", "agents_used": ["Planner", "SQL Agent"]}
+            self.checkpointer.save(thread_id, state)
+            return state
         state['answer_type'] = self._get_answer_type(route)
         state['response_metadata'] = {
             'route': route,
@@ -131,6 +149,9 @@ class Orchestrator:
     @traceable(name="pipeline.sql_only", run_type="chain")
     def _execute_sql_pipeline(self, state: dict) -> dict:
         state = self.sql_agent.run(state)
+        if state.get("sql_error") == "No supported query":
+            from agents.intent import direct
+            return direct(state, "clarify", "I couldn't map that to a query. Try total revenue by region, or specify a metric and grouping.")
         state = self.analytics.run(state)
         state = self.viz.run(state)
         state = self.report.run(state)
@@ -150,17 +171,21 @@ class Orchestrator:
 
     @traceable(name="pipeline.both", run_type="chain")
     def _execute_hybrid_pipeline(self, state: dict, parallel: bool = False) -> dict:
+        original = state["question"]
+        sql_input = dict(state, question=state.get("sql_question", original))
+        rag_input = dict(state, question=state.get("document_question", original))
         if parallel:
             with ThreadPoolExecutor(max_workers=2) as ex:
-                f_sql = ex.submit(self.sql_agent.run, dict(state))
-                f_rag = ex.submit(self.rag_agent.run, dict(state))
+                f_sql = ex.submit(self.sql_agent.run, sql_input)
+                f_rag = ex.submit(self.rag_agent.run, rag_input)
                 sql_state, rag_state = f_sql.result(), f_rag.result()
         else:
-            sql_state = self.sql_agent.run(dict(state))
-            rag_state = self.rag_agent.run(dict(state))
+            sql_state = self.sql_agent.run(sql_input)
+            rag_state = self.rag_agent.run(rag_input)
 
         # Merge results
         state.update(sql_state)
+        state["question"] = original
         state['rag_answer'] = rag_state.get('analysis', '')
         state['citations'] = rag_state.get('citations', [])
         state['grounded'] = rag_state.get('grounded', False)
@@ -211,9 +236,13 @@ class Orchestrator:
         g.add_node("analytics", self.analytics.run)
         g.add_node("viz", self.viz.run)
         g.add_node("report", self.report.run)
+        g.add_node("hybrid", self._execute_hybrid_pipeline)
+        g.add_edge("hybrid", END)
         g.set_entry_point("planner")
         g.add_conditional_edges("planner", route_after_planner,
-                                {"sql_only": "sql", "rag_only": "rag", "both": "sql", "hitl": END})
+                                {"sql_only": "sql", "rag_only": "rag", "both": "hybrid",
+                                 "analytics_focus": "sql", "general": END, "clarify": END,
+                                 "off_topic": END, "hitl": END})
         g.add_edge("sql", "analytics")
         g.add_edge("rag", "analytics")
         g.add_edge("analytics", "viz")

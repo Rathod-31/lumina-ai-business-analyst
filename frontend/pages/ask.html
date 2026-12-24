@@ -869,9 +869,19 @@ function scrollToBottom() {
 }
 
 /* SESSION MANAGEMENT - ROBUST DOM SAFE RENDERING */
+function sessionStorageKey() {
+  const token = Lumina.getToken() || '';
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const user = JSON.parse(atob(part)).sub;
+    if (user) return 'lumina_chat_sessions:' + encodeURIComponent(user);
+  } catch (_) {}
+  return 'lumina_chat_sessions:anonymous';
+}
+
 function loadSessionsFromStorage() {
   try {
-    activeSessions = JSON.parse(localStorage.getItem('lumina_chat_sessions') || '[]');
+    activeSessions = JSON.parse(localStorage.getItem(sessionStorageKey()) || '[]');
   } catch(e) { activeSessions = []; }
 
   if (!Array.isArray(activeSessions) || activeSessions.length === 0) {
@@ -884,7 +894,7 @@ function loadSessionsFromStorage() {
 }
 
 function saveSessionsToStorage() {
-  localStorage.setItem('lumina_chat_sessions', JSON.stringify(activeSessions.slice(0, 20)));
+  localStorage.setItem(sessionStorageKey(), JSON.stringify(activeSessions.slice(0, 20)));
   renderSessionsSidebar();
 }
 
@@ -1114,8 +1124,10 @@ async function submitAnalysis() {
       results: (res.results || []).slice(0, 50),  // limit stored rows
       citations: res.citations || [],
       answer_type: res.answer_type,
+      resolved_question: res.context_used ? res.resolved_question : null,
       grounded: res.grounded,
       document_result: res.document_result,
+      recommendations: res.recommendations || [],
       row_count: res.row_count || 0,
       recommended_actions: res.recommended_actions || [],
       latency: elapsed + 's',
@@ -1129,13 +1141,13 @@ async function submitAnalysis() {
   } catch(err) {
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     thinkBox.remove();
-    completeAgentTrackProgress();
+    updateAgentTrackWithRoute("error", elapsed);
     const fallbackObj = {
       role: 'ai',
       question: q,
       analysis: 'An error occurred while processing your question: ' + (err.message || 'Unknown error') + '. Please try again.',
       sql: '',
-      route: classifyRouteFrontend(q),
+      route: "error",
       charts: [],
       results: [],
       citations: [],
@@ -1169,78 +1181,21 @@ function classifyRouteFrontend(q) {
   return 'sql_only';
 }
 
-function animateAgentTrackProgress(q) {
-  const route = classifyRouteFrontend(q);
-
-  const nodes = ['planner', 'sql', 'rag', 'analytics', 'viz', 'report'];
-  nodes.forEach(n => {
-    const el = document.getElementById(`node-${n}`);
-    if (el) {
-      el.className = 'track-node';
-      const timeEl = document.getElementById(`time-${n}`);
-      if (timeEl) timeEl.textContent = '';
-    }
-  });
-
-  // Planner starts running immediately
-  document.getElementById('node-planner').classList.add('running');
-  setTimeout(() => {
-    document.getElementById('node-planner').className = 'track-node done';
-    document.getElementById('time-planner').textContent = '0.1s';
-
-    if (route === 'sql_only') {
-      document.getElementById('node-sql').classList.add('running');
-      document.getElementById('node-rag').classList.add('skipped');
-    } else if (route === 'rag_only') {
-      document.getElementById('node-sql').classList.add('skipped');
-      document.getElementById('node-rag').classList.add('running');
-    } else {
-      document.getElementById('node-sql').classList.add('running');
-      document.getElementById('node-rag').classList.add('running');
-    }
-  }, 200);
-
-  setTimeout(() => {
-    if (route !== 'rag_only') { document.getElementById('node-sql').className = 'track-node done'; document.getElementById('time-sql').textContent = '0.4s'; }
-    if (route !== 'sql_only') { document.getElementById('node-rag').className = 'track-node done'; document.getElementById('time-rag').textContent = '0.3s'; }
-    document.getElementById('node-analytics').classList.add('running');
-  }, 600);
-
-  setTimeout(() => {
-    document.getElementById('node-analytics').className = 'track-node done';
-    document.getElementById('time-analytics').textContent = '0.3s';
-    document.getElementById('node-viz').classList.add('running');
-  }, 900);
-
-  setTimeout(() => {
-    document.getElementById('node-viz').className = 'track-node done';
-    document.getElementById('time-viz').textContent = '0.1s';
-    document.getElementById('node-report').classList.add('running');
-  }, 1100);
+function animateAgentTrackProgress() {
+  for (const node of ['planner', 'sql', 'rag', 'analytics', 'viz', 'report']) {
+    document.getElementById('node-' + node).className = 'track-node' + (node === 'planner' ? ' running' : '');
+    document.getElementById('time-' + node).textContent = '';
+  }
 }
 
-/* Update agent track with actual route from backend after response */
 function updateAgentTrackWithRoute(route, elapsed) {
-  const nodes = ['planner', 'sql', 'rag', 'analytics', 'viz', 'report'];
-  nodes.forEach(n => {
-    const el = document.getElementById(`node-${n}`);
-    if (el) el.className = 'track-node done';
-  });
-
-  // Mark skipped nodes based on actual route
-  if (route === 'sql_only') {
-    document.getElementById('node-rag').className = 'track-node skipped';
-  } else if (route === 'rag_only') {
-    document.getElementById('node-sql').className = 'track-node skipped';
+  const database = ['sql_only', 'both', 'analytics_focus'].includes(route);
+  const documents = ['rag_only', 'both'].includes(route);
+  const active = {planner: true, sql: database, rag: documents, analytics: database || documents,
+                  viz: database, report: database || documents};
+  for (const [node, used] of Object.entries(active)) {
+    document.getElementById('node-' + node).className = 'track-node ' + (used ? 'done' : 'skipped');
   }
-
-  // Set times
-  document.getElementById('time-planner').textContent = '0.1s';
-  if (route !== 'rag_only') document.getElementById('time-sql').textContent = '0.4s';
-  if (route !== 'sql_only') document.getElementById('time-rag').textContent = '0.3s';
-  document.getElementById('time-analytics').textContent = '0.2s';
-  document.getElementById('time-viz').textContent = '0.1s';
-  document.getElementById('time-report').textContent = elapsed + 's';
 
   // Update dev panel route
   const devRouteEl = document.getElementById('devRouteVal');
@@ -1250,11 +1205,6 @@ function updateAgentTrackWithRoute(route, elapsed) {
   }
   const devLatencyEl = document.getElementById('devLatencyVal');
   if (devLatencyEl) devLatencyEl.textContent = elapsed + 's';
-}
-
-function completeAgentTrackProgress() {
-  document.getElementById('node-report').className = 'track-node done';
-  document.getElementById('time-report').textContent = '0.3s';
 }
 
 function renderUserBubble(text, ts) {
@@ -1277,10 +1227,7 @@ function renderThinkingBox(q) {
   const box = document.createElement('div');
   box.className = 'thinking-box';
 
-  const route = classifyRouteFrontend(q);
-  let msg = '🗄️ Querying business database...';
-  if (route === 'rag_only') msg = '📄 Searching uploaded documents...';
-  if (route === 'both') msg = '🔀 Executing hybrid database & document search...';
+  const msg = 'Processing your question…';
 
   box.innerHTML = `
     <div class="bouncing-dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
@@ -1309,13 +1256,18 @@ function renderAiBubbleCard(msg) {
 
   let routeClass = 'badge-database';
   let routeLabel = '🔵 DATABASE';
-  if (answerType === 'document_qa' || routeName === 'rag_only') { routeClass = 'badge-documents'; routeLabel = '🟢 DOCUMENTS'; }
+  if (routeName === 'error') { routeClass = 'badge-general'; routeLabel = 'REQUEST FAILED'; }
+  else if (routeName === 'general' || routeName === 'clarify') {
+    routeClass = 'badge-general';
+    routeLabel = routeName === 'clarify' ? 'CLARIFICATION' : 'CONVERSATION';
+  }
+  else if (answerType === 'document_qa' || routeName === 'rag_only') { routeClass = 'badge-documents'; routeLabel = '🟢 DOCUMENTS'; }
   else if (answerType === 'hybrid_analysis' || routeName === 'both') { routeClass = 'badge-hybrid'; routeLabel = '🟡 HYBRID'; }
   else if (answerType === 'advanced_analytics' || routeName === 'analytics_focus') { routeClass = 'badge-analytics'; routeLabel = '🟣 ANALYTICS'; }
   else if (answerType === 'off_topic_redirect' || routeName === 'off_topic') { routeClass = 'badge-off-topic'; routeLabel = '🎯 BUSINESS FOCUS'; }
 
-  let analysisText = msg.analysis || msg.answer || msg.summary || getFallbackAnalysisText(qL);
-  let sqlText = msg.sql || (routeName !== 'rag_only' && routeName !== 'off_topic' ? getFallbackSql(qL) : '');
+  let analysisText = msg.analysis || msg.answer || msg.summary || 'No answer was returned.';
+  let sqlText = msg.sql || '';
   const chartId = 'c_' + Math.random().toString(36).substring(2, 7);
   const safeSql = (sqlText || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
   const citations = msg.citations || [];
@@ -1400,34 +1352,13 @@ function renderAiBubbleCard(msg) {
 
   // 4. ADVANCED ANALYTICS TYPE
   else if (answerType === 'advanced_analytics') {
-    const models = msg.models_used || msg.models || [
-      { name: 'LSTM Model', accuracy: 0.92, value: 46000000 },
-      { name: 'ARIMA Model', accuracy: 0.89, value: 44000000 },
-      { name: 'Ensemble Model', accuracy: 0.95, value: 45500000 },
-    ];
-    const recs = msg.recommendations || [
-      'Reallocate quarterly marketing spend to top-performing regions.',
-      'Set automated anomaly alerts for transaction spikes exceeding 2-sigma variance.'
-    ];
-
-    typeSpecificHtml = `
-      <div style="margin-top:14px;">
-        <div style="font-family:var(--mono); font-size:11px; color:#A78BFA; font-weight:600; text-transform:uppercase; margin-bottom:8px;">🤖 Multi-Model Ensemble Benchmarks</div>
-        <div class="model-cards">
-          ${models.map(m => `
-            <div class="model-card">
-              <div class="model-name">${Lumina.escapeHtml(m.name)}</div>
-              <div class="model-value">$${m.value ? (m.value > 1000 ? (m.value/1000000).toFixed(1) + 'M' : m.value) : '45.5M'}</div>
-              <div class="model-accuracy">${(m.accuracy * 100).toFixed(0)}% accuracy</div>
-            </div>
-          `).join('')}
-        </div>
-        <div class="recommendations-panel" style="margin-top:14px;">
-          <h4>🎯 AI Recommendations</h4>
-          <ul>${recs.map(r => `<li>${Lumina.escapeHtml(r)}</li>`).join('')}</ul>
-        </div>
-      </div>
-    `;
+    const recs = msg.recommendations || [];
+    if (recs.length) {
+      typeSpecificHtml = `<div class="recommendations-panel">
+        <h4>Recommendations</h4>
+        <ul>${recs.map(r => `<li>${Lumina.escapeHtml(r)}</li>`).join('')}</ul>
+      </div>`;
+    }
   }
 
   // 5. OFF-TOPIC REDIRECT TYPE
@@ -1482,8 +1413,9 @@ function renderAiBubbleCard(msg) {
   if (routeName === 'rag_only' || routeName === 'both') {
     auditSteps += `<div>Step ${routeName === 'both' ? '3' : '2'}: ✅ RAG Agent retrieved ${citations.length} document chunks</div>`;
   }
-  auditSteps += `<div>Step 3: ✅ Analytics Agent produced specialized ${answerType} output</div>`;
+  if (!['general','clarify','off_topic','error'].includes(routeName)) auditSteps += `<div>Step 3: ✅ Analytics Agent produced specialized ${answerType} output</div>`;
 
+  if (routeName === 'error') auditSteps = 'The request failed before a result was available.';
   card.innerHTML = `
     <div class="msg-actions">
       <button type="button" class="act-btn" onclick="copyCardText(this)">📋 Copy</button>
@@ -1499,6 +1431,7 @@ function renderAiBubbleCard(msg) {
       <span style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); margin-left:auto;">${msg.ts || ''}</span>
     </div>
 
+    ${msg.resolved_question ? `<div class="ai-card-meta">Using context · ${Lumina.escapeHtml(msg.resolved_question)}</div>` : ''}
     <div class="ai-body">${Lumina.renderMarkdown(analysisText)}</div>
 
     <!-- TYPE SPECIFIC COMPONENT PANEL -->
@@ -1801,20 +1734,6 @@ function getDecisionCardsHtml(qL) {
       </div>
     `;
   }
-}
-
-function getFallbackSql(qL) {
-  if (qL.includes('customer')) return "SELECT c.id, c.name, SUM(s.revenue) as total_spent FROM customers c JOIN sales s ON s.customer_id = c.id GROUP BY c.id ORDER BY total_spent DESC LIMIT 5;";
-  if (qL.includes('product')) return "SELECT p.id, p.name, SUM(s.revenue) as product_revenue FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.id ORDER BY product_revenue DESC LIMIT 5;";
-  if (qL.includes('churn') || qL.includes('rfm')) return "SELECT rfm_segment, COUNT(customer_id) as count FROM customer_rfm GROUP BY rfm_segment;";
-  return "SELECT r.name, SUM(s.revenue) AS total_revenue FROM sales s JOIN regions r ON s.region_id = r.id GROUP BY r.id ORDER BY total_revenue DESC;";
-}
-
-function getFallbackAnalysisText(qL) {
-  if (qL.includes('customer')) return "Our database contains <strong>50 active enterprise customers</strong>. The Top 5 revenue-generating accounts are led by <strong>Richard Aguirre</strong> ($836.2K) and <strong>Sherri Baker</strong> ($801.1K), followed by <strong>Kimberly Dudley</strong> ($708.0K), <strong>Tricia Valencia</strong> ($630.5K), and <strong>Anthony Humphrey</strong> ($629.0K).";
-  if (qL.includes('product')) return "The Top 5 products generated <strong>$9.35M</strong> in total sales. <strong>Electronics Save 14</strong> leads catalog performance with <strong>$2.14M</strong> (22.9% market share), followed by <strong>Electronics Source 20</strong> ($1.93M) and <strong>Software Fall 7</strong> ($1.81M).";
-  if (qL.includes('churn') || qL.includes('rfm')) return "RFM Churn Analysis identifies <strong>7 high-value customer accounts</strong> in the 'At Risk' segment (>75% churn probability). 19 Champions/Loyal accounts contribute 68% of total enterprise revenue.";
-  return "Total sales revenue reached <strong>$21.34M</strong> across 5 global regions. The <strong>East region</strong> leads performance with <strong>$7.01M</strong> (32.8% share), followed by <strong>South</strong> ($5.12M), <strong>West</strong> ($3.72M), <strong>Central</strong> ($2.97M), and <strong>North</strong> ($2.53M).";
 }
 
 function copyCardText(btn) {

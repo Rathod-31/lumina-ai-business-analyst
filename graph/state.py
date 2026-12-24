@@ -16,7 +16,17 @@ class BusinessAnalystState(TypedDict, total=False):
 
     # ---- planning ----
     plan: List[str]
-    route: str  # "sql_only" | "rag_only" | "both" | "hitl"
+    route: str
+    answer_type: str
+    route_reason: str
+    context_time: float
+    context_used: bool
+    pending_group: str
+    document_owner: str
+    named_document: bool
+    has_documents: bool
+    sql_question: str
+    document_question: str
 
     # ---- SQL path ----
     sql: str

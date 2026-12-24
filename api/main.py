@@ -243,6 +243,7 @@ def _build_orchestrator():
 
         # ── Agents ────────────────────────────────────────────────────────────
         planner   = PlannerAgent(llm=llm_manager)
+        planner.embedder = getattr(rag_pipeline, "embedder", None)
         sql_agent = SQLAgent(
             connector=connector,
             safety=safety,
@@ -388,8 +389,30 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     app.post("/auth/login",        response_model=Token)(_login)
 
     # =========================================================================
-    # ANALYSIS  (unchanged from Session 9)
-    # =========================================================================
+    def session_key(user, session_id):
+        import hashlib
+        return hashlib.sha256(json.dumps([user, session_id]).encode()).hexdigest()
+
+    def run_turn(user, session_id, question, parallel=False):
+        if not question.strip():
+            raise HTTPException(400, "Question is required")
+        key = session_key(user, session_id)
+        saved = db_get_session(key) if session_id and session_id != "default" else None
+        previous = None
+        if saved and saved["user"] == user:
+            last = saved["state"]
+            previous = {k: last[k] for k in ("question", "context_time", "route", "pending_group") if k in last}
+            previous["citations"] = [
+                {"source": c.get("source"), "doc_id": c.get("doc_id")}
+                for c in last.get("citations", [])
+            ]
+        state = app.state.orchestrator.run(question.strip(), thread_id=key, parallel=parallel,
+                                           document_owner=user, previous=previous)
+        db_save_session(key, user, question, dict(state))
+        _SESSIONS[key] = {"question": question, "state": dict(state), "user": user,
+                          "created_at": datetime.utcnow().isoformat()}
+        return state
+
     @app.post("/api/analysis", response_model=AnalysisResponse)
     def analyze(req: AnalysisRequest, user: str = Depends(get_current_user)):
         if not app.state.orchestrator:
@@ -397,11 +420,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ACTIVE_SESSIONS.inc()
         t0 = time.time()
         try:
-            st = app.state.orchestrator.run(
-                req.question,
-                thread_id=req.session_id,
-                parallel=req.parallel, document_owner=user,
-            )
+            st = run_turn(user, req.session_id, req.question, req.parallel)
         finally:
             ACTIVE_SESSIONS.dec()
 
@@ -413,17 +432,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         cols = list(results[0].keys()) if results and isinstance(results[0], dict) else []
         citations = st.get("citations", []) or []
 
-        db_save_session(req.session_id, user, req.question, dict(st))
-        _SESSIONS[req.session_id] = {
-            "question":   req.question,
-            "state":      dict(st),
-            "user":       user,
-            "created_at": datetime.utcnow().isoformat(),
-        }
-
         # Build response based on answer type
         resp_kwargs = {
             "question": req.question,
+            "context_used": bool(st.get("context_used")),
+            "resolved_question": st.get("question"),
             "route": route,
             "answer_type": answer_type,
             "processing_time": total_time,
@@ -440,8 +453,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "summary": st.get("analysis", ""),
             "insights": st.get("insights", []),
             "statistics": st.get("memory", {}).get("stats", {}),
-            "confidence": st.get("confidence", 0.92 if route == "sql_only" else 0.88),
-            "sources": [f"database -> {st.get('sql', '').split('FROM')[1].split()[0]}"] if "FROM" in st.get("sql", "").upper() else ["database"],
+            "confidence": st.get("confidence"),
+            "sources": ["database"] if st.get("sql_valid") else [],
             "recommended_actions": st.get("recommended_actions", []),
         }
 
@@ -492,7 +505,9 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 "confidence": 1.0,
             })
 
-        if route in ("rag_only", "both", "off_topic"):
+        if route in ("general", "clarify"):
+            resp_kwargs["answer"] = st["analysis"]
+        if route in ("rag_only", "both", "off_topic", "general", "clarify"):
             resp_kwargs["confidence"] = None
             resp_kwargs["grounded"] = bool(st.get("grounded") and citations)
             sources = sorted({c["source"] for c in citations if c.get("source")})
@@ -511,15 +526,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         def gen():
             yield f"event: start\ndata: {json.dumps({'question': question})}\n\n"
             try:
-                st = app.state.orchestrator.run(question, thread_id=session_id, document_owner=user)
-                db_save_session(session_id, user, question, dict(st))
-                _SESSIONS[session_id] = {
-                    "question":   question,
-                    "state":      dict(st),
-                    "user":       user,
-                    "created_at": datetime.utcnow().isoformat(),
-                }
-
+                st = run_turn(user, session_id, question)
                 analysis = st.get("analysis", "") or "No analysis produced."
                 for word in analysis.split():
                     yield f"event: token\ndata: {json.dumps({'token': word + ' '})}\n\n"
@@ -534,6 +541,9 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "results":   res_rows,
                     "columns":   res_cols,
                     "route":     st.get("route", ""),
+                    "answer_type": st.get("answer_type"),
+                    "context_used": bool(st.get("context_used")),
+                    "resolved_question": st.get("question"),
                 }
                 yield f"event: done\ndata: {json.dumps(final)}\n\n"
             except Exception as e:
@@ -733,7 +743,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         session_id = payload.get("session_id", "default")
         formats    = payload.get("formats", ["pdf", "html", "json", "markdown"])
 
-        sess = db_get_session(session_id) or _SESSIONS.get(session_id)
+        key = session_key(user, session_id)
+        sess = db_get_session(key) or _SESSIONS.get(key)
+        if not sess:
+            # Only allow pre-upgrade lookups with a matching owner.
+            sess = db_get_session(session_id)
         if not sess or sess.get("user") != user:
             raise HTTPException(
                 status_code=404, detail=f"session not found: {session_id}"
@@ -814,24 +828,14 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         if not question:
             raise HTTPException(status_code=400, detail="question required")
         
-        try:
-            from llm.manager import build_default_chain, LLMManager
-            clients = build_default_chain()
-            if clients:
-                llm_mgr = LLMManager(clients=clients)
-                res = llm_mgr.generate(question)
-                ans_text = res.text if hasattr(res, "text") else str(res)
-                if ans_text and len(ans_text.strip()) > 30:
-                    return {"answer": ans_text.strip(), "analysis": ans_text.strip(), "status": "success"}
-        except Exception as e:
-            print(f"[general_chat] Direct LLM generation error: {e}")
-        
-        fallback_text = (
-            "During the specified reporting period, the enterprise demonstrated resilient performance across key commercial pillars.\n\n"
-            "Financial metrics reflect sustained demand, with regional distributions highlighting significant growth in primary markets.\n\n"
-            "Strategic focus should remain on mitigating concentration risk, maintaining client retention, and expanding high-margin product categories."
-        )
-        return {"answer": fallback_text, "analysis": fallback_text, "status": "fallback"}
+        from agents.intent import conversational
+        answer = conversational(question.lower().rstrip("?.! "))
+        if not answer:
+            planner = getattr(app.state.orchestrator, "planner", None)
+            answer = planner._ask(question) if planner else None
+        if not answer:
+            raise HTTPException(503, "Language model unavailable")
+        return {"answer": answer, "analysis": answer, "status": "success"}
 
     @app.post("/api/reports/narrative")
     def report_narrative(payload: Dict[str, Any], user: str = Depends(get_current_user)):

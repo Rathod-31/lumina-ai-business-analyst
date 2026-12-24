@@ -15,6 +15,8 @@ class AnalysisRequest(BaseModel):
 class AnalysisResponse(BaseModel):
     question: str
     route: str
+    context_used: bool = False
+    resolved_question: Optional[str] = None
     answer_type: Optional[str] = "data_analysis"
     processing_time: Optional[float] = 0.0
     agents_used: Optional[List[str]] = []

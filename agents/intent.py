@@ -1,0 +1,159 @@
+"""Intent decisions that need no business data or provider credentials."""
+import re
+import time
+
+GLOSSARY = {
+    "revenue": "Revenue is income from sales before subtracting expenses. Selling 10 units at ₹50 earns ₹500 in revenue.",
+    "profit": "Profit is what remains after costs. Revenue of ₹500 minus costs of ₹350 leaves ₹150.",
+    "gross profit": "Gross profit is revenue minus the direct cost of the goods or services sold. It excludes overhead and tax.",
+    "net profit": "Net profit is what remains after all expenses, interest and taxes are deducted from revenue.",
+    "gross margin": "Gross margin is (revenue minus cost of goods sold) divided by revenue, expressed as a percentage.",
+    "churn": "Churn measures customers lost during a period relative to customers at its start.",
+    "customer churn": "Customer churn is the percentage of starting customers lost during a period.",
+    "sql": "SQL is a language for querying relational data. GROUP BY can summarize sales for each region.",
+    "rag": "Retrieval-augmented generation retrieves relevant evidence before composing an answer.",
+    "working capital": "Working capital equals current assets minus current liabilities. It measures short-term resources available to operate.",
+    "cash flow": "Cash flow tracks money received and paid during a period. Positive net cash flow means inflows exceeded outflows.",
+    "conversion rate": "Conversion rate is the percentage of eligible visitors or leads who complete a desired action.",
+    "roi": "Return on investment is net gain divided by the investment cost, usually expressed as a percentage.",
+    "kpi": "A key performance indicator measures progress toward a goal, such as monthly customer retention.",
+    "forecasting": "Forecasting estimates future values from past observations and assumptions. Forecasts carry uncertainty.",
+}
+METRIC = r"\b(revenues?|turnover|sell|sold|buyers?|sales|orders?|units sold|deal size|customers?|profit|transactions?)\b"
+FILE = r"\b(reports?|files?|documents?|pdfs?|uploaded|attachments?|attached|memos?|agreements?|briefings?|statements?|briefing note|roadmap|contract|policy|resume|docx|csv|txt)\b"
+GROUP = r"(?:by|per) (region|product|customer|month)"
+PROTOTYPES = {
+    "sql_only": ("Calculate sales totals grouped by territory", "Count our buyers and purchases"),
+    "rag_only": ("Find a clause in an attachment", "Quote the supplied briefing"),
+    "analytics_focus": ("Estimate future demand", "Identify unusual fluctuations in business data"),
+    "both": ("Contrast recorded sales with written targets", "Investigate causes using records and documents"),
+}
+
+
+def semantic_route(text, embedder):
+    """Conservative local prototype matching. Cosine similarities are not probabilities."""
+    if getattr(embedder, "provider", None) not in {"sentence-transformers", "transformers"}:
+        return None
+    try:
+        import numpy as np
+        phrases = [p for examples in PROTOTYPES.values() for p in examples]
+        values = np.asarray(embedder.embed_batch([text] + phrases), dtype=float)
+        if values.ndim != 2 or len(values) != len(phrases) + 1 or not np.isfinite(values).all():
+            return None
+        lengths = np.linalg.norm(values, axis=1, keepdims=True)
+        if (lengths == 0).any():
+            return None
+        values /= lengths
+        scores = (values[1:] @ values[0]).reshape(len(PROTOTYPES), -1).max(axis=1)
+        best, second = sorted(zip(scores, PROTOTYPES), reverse=True)[:2]
+        if best[0] >= .68 and best[0] - second[0] >= .10:
+            return best[1]
+    except Exception:
+        return None
+    return None
+
+
+def direct(state, route, answer):
+    state.update(route=route, analysis=answer, answer_type="conversational" if route == "general"
+                 else "clarification", plan=["planner"], route_reason="Conversation" if route == "general"
+                 else "Missing or conflicting information", off_topic=False)
+    return state
+
+
+def conversational(q):
+    if not q.endswith(" lumina"):
+        q = re.sub(r"^(?:hey|hi|hello|namaste)[,!]? +", "", q)
+    q = re.sub(r"^(explain|define) (?:the )?(?:term|concept of) ", r"\1 ", q)
+    if re.fullmatch(r"(?:what|how) can you (?:help|assist)(?: me)?(?: with)?", q):
+        q = "help"
+    if re.fullmatch(r"(hi|hello|hey|good (morning|afternoon|evening)|namaste|how are you)( lumina)?", q):
+        return "Hello! Ask me about your sales data, a business concept or an uploaded document."
+    if re.fullmatch(r"(thank you|thanks|shukriya|dhanyavad|bye|goodbye)( so much| lumina)?", q):
+        return "You're welcome. You can return to this conversation for another question."
+    if q in {"help", "who are you", "what can you do", "how do i use this", "how can you help me",
+             "tum kya kar sakte ho", "what is lumina"}:
+        return "I can query sales data, find passages in files and compare both. Try 'Show revenue by region'."
+    if re.fullmatch(r"(?:what is the )?difference between (?:revenue and profit|profit and revenue)", q):
+        return "Revenue is the amount earned from sales. Profit is what remains after deducting expenses."
+    for concept, answer in GLOSSARY.items():
+        if re.fullmatch(r"(?:what is (?:a |the )?|define |explain |meaning of |what does |how do i calculate )" +
+                        concept + r"(?: mean| in simple terms| in simple words)?", q) or q == concept + " kya hai":
+            return answer
+    return None
+
+
+def context(state, previous):
+    """Carry a bounded, explicit follow-up across one conversation only."""
+    q = state["question"].strip().lower().rstrip("?.! ")
+    previous = previous or {}
+    if not 0 <= time.time() - previous.get("context_time", 0) <= 1800:
+        previous = {}
+    prior = previous.get("question", "")
+    if re.match(r"^(select|with)\b", prior, re.I):
+        prior = ""
+    route = previous.get("route")
+    q = re.sub(r"^(?:ab |now )?(region|product|customer|month)[ -]wise(?: dikhao)?$", r"by \1", q)
+    group = re.fullmatch(r"(?:(?:and|now|same|what about|how about|show it|break it down) )?" + GROUP, q)
+    region = re.fullmatch(r"(?:and|now|what about|how about|same for|only|for) (?:for )?(north|south|east|west)", q)
+    rewritten = None
+    if route == "clarify" and previous.get("pending_group") and re.fullmatch(r"(?:total )?(?:revenue|sales)", q):
+        rewritten = f"{q} by {previous['pending_group']}"
+    elif group or region:
+        if route != "sql_only" or not re.search(r"\b(revenue|sales)\b", prior, re.I):
+            if group:
+                state["pending_group"] = group[1]
+            return direct(state, "clarify", "Which metric should I use, for example total revenue?")
+        if group and re.search(r"\b(north|south|east|west|central)\b", prior, re.I) and group[1] != "region":
+            return direct(state, "clarify", "Should I keep the region filter or use all regions?")
+        if group:
+            base = re.sub(r"\b" + GROUP + r"\b", "", prior, flags=re.I).rstrip(" ?.!")
+            rewritten = f"{base} by {group[1]}"
+        else:
+            base = re.sub(r"\b(?:in |for )?(north|south|east|west)\b", "", prior, flags=re.I).rstrip(" ?.!")
+            rewritten = f"{base} in {region[1]}"
+    elif re.match(r"^(?:and |what about |how about |what is )?(?:its |that (?:file|document|report)\b|the same file\b)", q) or re.search(r"\b(?:in|from) (?:it|that file|the same document)$", q):
+        sources = {c.get("source") for c in previous.get("citations", []) if c.get("source")}
+        if len(sources) != 1 or route not in ("rag_only", "both"):
+            return direct(state, "clarify", "Which file do you mean? Include the filename and the detail you need.")
+        source = sources.pop()
+        if not any(d["filename"] == source and d["id"] in {c.get("doc_id") for c in previous["citations"]}
+                   for d in state.get("available_files", [])):
+            return direct(state, "clarify", "That file is no longer available. Which document should I use?")
+        rewritten = f"{state['question']} from {source}"
+    if rewritten:
+        state["question"] = " ".join(rewritten.split())
+        state["context_used"] = True
+
+
+def early_decision(state, ask):
+    q = " ".join(state["question"].lower().split()).rstrip("?.! ")
+    answer = conversational(q)
+    if answer:
+        return direct(state, "general", answer)
+    if re.fullmatch(r"(?:what about |and |how about |compare )?(?:the )?(?:other|previous|next|second|first) (?:one|ones|item|option)s?", q):
+        return direct(state, "clarify", "Which item or file do you mean? Please name it.")
+    if re.fullmatch(r"(?:(?:give|show) me |provide |do )?(?:a |the )?(?:breakdown|comparison|analysis|trend|details|numbers)", q):
+        return direct(state, "clarify", "Which metric or file would you like to analyze?")
+    if not q or re.fullmatch(r"(compare|compare them|tell me more|show me|analyze|analyse|what about|and|same|continue|more|why|explain|do it|show data|analyze this|show it|compare these|what about that|summarize it|show the trend|which is better|kya hua|aur batao)", q):
+        return direct(state, "clarify", "Which metric or file should I analyze, and what should I compare?")
+    if not re.search(FILE, q) and not state.get("named_document"):
+        if re.match(r"^(what is|define|explain|how does|how do i calculate) ", q) and re.search(
+                r"\b(margin|roi|churn|kpi|cash flow|break even|break-even|ebitda|retention|conversion rate|working capital|inflation|cagr|machine learning|sql|rag)\b", q
+                ) and not re.search(r"\b(our|my|last|this|by|q[1-4]|20\d\d)\b", q):
+            answer = ask("Explain this concept briefly. Do not claim access to company records. " + q)
+            return direct(state, "general", answer or "I need an available language model to explain that concept.")
+    parts = re.split(r"\s+(?:and then|and|then|also|plus)\s+|;\s*", state["question"], flags=re.I)
+    if len(parts) > 2 and sum(bool(re.search(r"\b(show|list|forecast|find|summarize|count|calculate)\b", p, re.I)) for p in parts) > 1:
+        return direct(state, "clarify", "Which single task should I start with?")
+    if len(parts) == 2:
+        for data, file in (parts, parts[::-1]):
+            if re.search(METRIC, data, re.I) and not re.search(FILE, data, re.I) and re.search(FILE, file, re.I):
+                if not re.search(r"\b(summarize|quote|read|extract|find|explain|check|search|list|show|compare|give|tell|what|who|where)\b", parts[1], re.I):
+                    continue
+                if re.search(r"\b(forecast|predict)\b", data, re.I):
+                    return direct(state, "clarify", "Which should I do first, the forecast or the document search?")
+                state.update(sql_question=data, document_question=file)
+                break
+        if not state.get("sql_question") and all(re.search(METRIC, part, re.I) for part in parts) and not re.search(FILE, q) and re.search(r"\b(show|count|list|forecast|predict|calculate)\b", parts[1], re.I):
+            return direct(state, "clarify", "There are two data tasks. Which one should I run first?")
+    return None
