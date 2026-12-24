@@ -10,14 +10,11 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 
-# Force LangSmith environment setup EARLY for @traceable decorators
-langsmith_key = os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")
-if langsmith_key:
-    os.environ["LANGCHAIN_TRACING_V2"] = "true"
-    os.environ["LANGCHAIN_API_KEY"] = langsmith_key
-    os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGSMITH_PROJECT", "lumina-analyst")
-    os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"
-    print(f"[startup] LangSmith env vars configured for project: {os.environ['LANGCHAIN_PROJECT']}")
+import logging
+from contextlib import asynccontextmanager
+from fastapi import Response
+from api.runtime import (LocalChecks, event, install_handlers, prepare_database,
+                         rag_available, snapshot)
 
 import json
 import time
@@ -41,7 +38,7 @@ from api.security import (authenticate, create_access_token, decode_token,
                           register_user)
 from config.settings import settings
 from monitoring import tracing
-from monitoring.metrics import (ACTIVE_SESSIONS, API_REQUEST_TOTAL,
+from monitoring.metrics import (ACTIVE_SESSIONS,
                                 metrics_payload)
 
 # ── Phase 1 route modules ──────────────────────────────────────────────────────
@@ -126,6 +123,7 @@ def _build_rag_pipeline(llm_manager=None):
       - RAGAnswerGenerator & RAGGuardrails
     """
     global _RAG_PIPELINE
+    _RAG_PIPELINE = None
     try:
         from rag.pipeline.enterprise_pipeline import EnterpriseRAGPipeline
         from rag.vectorstores.chroma_store import ChromaVectorStore
@@ -142,8 +140,8 @@ def _build_rag_pipeline(llm_manager=None):
                     )
                     return resp.text
                 except Exception as e:
-                    print(f"[llm_fn] LLM manager call error: {e}")
-                    return f"[LLM response unavailable: {e}]"
+                    event("llm_failed", logging.WARNING, error=type(e).__name__)
+                    return "[LLM response unavailable]"
             return "LLM manager not passed to RAG pipeline."
 
         embedder = EmbeddingManager()
@@ -161,9 +159,7 @@ def _build_rag_pipeline(llm_manager=None):
         return pipeline
 
     except Exception as e:
-        import traceback
-        print(f"[rag] EnterpriseRAGPipeline build error: {e} — using stub")
-        traceback.print_exc()
+        event("rag_unavailable", logging.WARNING, error=type(e).__name__)
         return _StubRAGPipeline()
 
 
@@ -221,7 +217,9 @@ class RateLimiterMiddleware:
 # Orchestrator builder
 # ═══════════════════════════════════════════════════════════════════════════════
 def _build_orchestrator():
+    connector = None
     try:
+        prepare_database(settings)
         from agents.agents import (AnalyticsAgent, PlannerAgent, RAGAgent,
                                    ReportAgent, SQLAgent, VisualizationAgent,
                                    DecisionIntelligenceAgent)
@@ -298,40 +296,29 @@ def _build_orchestrator():
         return orch, connector
 
     except Exception as e:
-        import traceback
-        print(f"[orchestrator] BUILD FAILED: {e}")
-        traceback.print_exc()
+        if connector is not None:
+            connector.close()
+        event("startup_failed", logging.ERROR, error=type(e).__name__)
         return None, None
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Health checker
 # ═══════════════════════════════════════════════════════════════════════════════
-class _HealthChecker:
-    def __init__(self, connector) -> None:
-        self.connector = connector
-
-    def run(self) -> Dict[str, bool]:
-        checks: Dict[str, bool] = {}
-        try:
-            self.connector.execute("SELECT 1")
-            checks["database"] = True
-        except Exception:
-            checks["database"] = False
-        checks["storage"] = STORAGE_DIR.exists()
-        checks["rag"]     = (
-            _RAG_PIPELINE is not None and
-            not isinstance(_RAG_PIPELINE, _StubRAGPipeline)
-        )
-        checks["api"] = True
-        return checks
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# App factory
-# ═══════════════════════════════════════════════════════════════════════════════
 def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAPI:
-    app = FastAPI(title="Lumina AI Business Analyst", version="1.0.0")
+    owns_connector = orchestrator is None and connector is None
+
+    @asynccontextmanager
+    async def lifespan(instance):
+        event("startup", state=snapshot(instance.state)[0])
+        try:
+            yield
+        finally:
+            if owns_connector and instance.state.connector is not None:
+                instance.state.connector.close()
+            event("shutdown")
+
+    app = FastAPI(title="Lumina AI Business Analyst", version="1.0.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
@@ -375,36 +362,30 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             connector = built_conn
 
     if health_checker is None and connector is not None:
-        health_checker = _HealthChecker(connector)
+        health_checker = LocalChecks(connector, (STORAGE_DIR, DOCS_DIR, REPORTS_DIR),
+                                     getattr(getattr(orchestrator, "rag_agent", None), "pipeline", None))
 
     app.state.orchestrator   = orchestrator
     app.state.health_checker = health_checker
     app.state.connector      = connector
 
-    tracing.setup_tracing()
-    limiter = RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN)
+    install_handlers(app, RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN))
 
-    @app.middleware("http")
-    async def _rate_and_count(request: Request, call_next):
-        API_REQUEST_TOTAL.labels(
-            endpoint=request.url.path, method=request.method
-        ).inc()
-        client = request.client.host if request.client else "unknown"
-        if request.url.path.startswith(("/api", "/auth")) and not limiter.check(client):
-            return PlainTextResponse("rate limit exceeded", status_code=429)
-        return await call_next(request)
+    @app.get("/live")
+    def live():
+        return {"status": "alive"}
 
-    # =========================================================================
-    # HEALTH / METRICS
-    # =========================================================================
+    @app.head("/health", include_in_schema=False)
+    @app.get("/ready", response_model=HealthResponse)
     @app.get("/health", response_model=HealthResponse)
-    def health():
-        comps = app.state.health_checker.run() if app.state.health_checker else {}
+    def health(response: Response):
+        status, comps = snapshot(app.state)
+        if status == "unavailable":
+            response.status_code = 503
         ts = tracing.status()
-        comps["langsmith"]     = bool(ts["langsmith_enabled"])
-        comps["opentelemetry"] = bool(ts["otel_enabled"])
-        comps["orchestrator"]  = app.state.orchestrator is not None
-        return HealthResponse(status="ok", components=comps)
+        comps["langsmith"] = bool(ts.get("langsmith_enabled"))
+        comps["opentelemetry"] = bool(ts.get("otel_enabled"))
+        return HealthResponse(status=status, components=comps)
 
     @app.get("/metrics")
     def metrics():
@@ -448,10 +429,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 thread_id=req.session_id,
                 parallel=req.parallel,
             )
-        except Exception as e:
+        finally:
             ACTIVE_SESSIONS.dec()
-            raise HTTPException(status_code=500, detail=f"analysis failed: {e}")
-        ACTIVE_SESSIONS.dec()
 
         total_time = round(time.time() - t0, 2)
         route = st.get("route", "sql_only")
@@ -580,7 +559,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 }
                 yield f"event: done\ndata: {json.dumps(final)}\n\n"
             except Exception as e:
-                yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
+                event("stream_failed", logging.ERROR, error=type(e).__name__)
+                yield 'event: error\ndata: {"error":"Analysis failed"}\n\n'
 
         return StreamingResponse(gen(), media_type="text/event-stream")
 
@@ -925,7 +905,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             {
                 "name":    "business",
                 "dialect": "sqlite",
-                "url":     "sqlite:///./sample_data/business.sqlite3",
+                "url":     "sqlite:///" + settings.business_path.name,
             }
         ]}
 
@@ -1049,19 +1029,16 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     # =========================================================================
     @app.get("/api/monitoring")
     def monitoring_summary(user: str = Depends(get_current_user)):
-        rag_status = "real" if (
-            _RAG_PIPELINE is not None and
-            not isinstance(_RAG_PIPELINE, _StubRAGPipeline)
-        ) else "stub"
+        pipeline = getattr(getattr(app.state.orchestrator, "rag_agent", None), "pipeline", None)
+        ready = rag_available(pipeline)
+        rag_status = "real" if ready else "unavailable"
         return {
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
             "sessions":   len(_SESSIONS),
             "documents":  len(_DOCUMENTS),
             "reports":    len(_REPORTS),
             "rag_status": rag_status,
-            "rag_chunks": len(
-                getattr(getattr(_RAG_PIPELINE, "store", None), "_data", {})
-            ),
+            "rag_chunks": pipeline.store.count() if ready else 0,
         }
 
     # =========================================================================

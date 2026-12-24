@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Project root = parent of the `config` package directory.
@@ -27,6 +27,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # ---- App ----
@@ -78,6 +79,42 @@ class Settings(BaseSettings):
     API_RATE_LIMIT_PER_MIN: int = 100
     SQL_QUERY_TIMEOUT_SECONDS: int = 30
     SQL_MAX_ROWS: int = 10000
+
+    @property
+    def business_path(self) -> Path:
+        from sqlalchemy.engine import make_url
+        return Path(make_url(self.SQLITE_URL).database).resolve()
+
+    @field_validator("APP_ENV")
+    @classmethod
+    def validate_environment(cls, value):
+        value = value.strip().lower()
+        value = {"prod": "production", "dev": "development", "testing": "test"}.get(value, value)
+        if value not in {"development", "test", "staging", "production"}:
+            raise ValueError("Unknown APP_ENV")
+        return value
+
+    @model_validator(mode="after")
+    def validate_runtime(self):
+        from sqlalchemy.engine import make_url
+        from sqlalchemy.exc import ArgumentError
+        try:
+            url = make_url(self.SQLITE_URL)
+        except (ArgumentError, ValueError) as exc:
+            raise ValueError("Invalid SQLITE_URL") from exc
+        if (url.drivername != "sqlite" or not url.database
+                or url.database == ":memory:" or url.query):
+            raise ValueError("SQLITE_URL must identify a file-backed SQLite database")
+        if min(self.JWT_EXPIRE_MINUTES, self.API_RATE_LIMIT_PER_MIN,
+               self.SQL_QUERY_TIMEOUT_SECONDS, self.SQL_MAX_ROWS) < 1:
+            raise ValueError("Token lifetime, rate and SQL limits must be positive")
+        if self.is_production:
+            secret = self.JWT_SECRET.strip()
+            if len(secret) < 32 or secret.lower().startswith(("change", "replace", "your-")) or secret == type(self).model_fields["JWT_SECRET"].default:
+                raise ValueError("Set a private JWT_SECRET of at least 32 characters in production")
+            if self.DEBUG:
+                raise ValueError("Disable DEBUG in production")
+        return self
 
     # ---- Derived helpers ----
     @property
