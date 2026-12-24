@@ -1,0 +1,232 @@
+"""Compile supported sales questions from fixed expressions and typed dates."""
+import calendar
+import math
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+METRICS = {
+    "total_revenue": "ROUND(SUM(s.revenue), 2)",
+    "avg_revenue": "ROUND(AVG(s.revenue), 2)",
+    "total_units": "SUM(s.quantity)",
+    "order_count": "COUNT(*)",
+    "customer_count": "COUNT(DISTINCT s.customer_id)",
+    "product_count": "COUNT(DISTINCT s.product_id)",
+}
+DIMENSIONS = {
+    "region": "r.name", "product": "p.name", "category": "p.category",
+    "customer": "c.name", "segment": "c.segment", "company": "b.name",
+    "month": "SUBSTR(s.sale_date, 1, 7)", "year": "SUBSTR(s.sale_date, 1, 4)",
+    "day": "SUBSTR(s.sale_date, 1, 10)",
+    "quarter": "SUBSTR(s.sale_date,1,4) || '-Q' || CAST((CAST(SUBSTR(s.sale_date,6,2) AS INTEGER)-1)/3+1 AS INTEGER)",
+}
+JOINS = {
+    "r": "regions r ON r.id = s.region_id", "p": "products p ON p.id = s.product_id",
+    "c": "customers c ON c.id = s.customer_id", "b": "companies b ON b.id = s.company_id",
+}
+
+
+class Unsupported(ValueError):
+    pass
+
+
+def month_start(day, offset):
+    year, month = divmod(day.year * 12 + day.month - 1 + offset, 12)
+    return date(year, month + 1, 1)
+
+
+def period(q, today):
+    """Use half-open intervals, including both dates for an explicit range."""
+    tomorrow = today + timedelta(days=1)
+    dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)
+    if dates:
+        try:
+            days = list(map(date.fromisoformat, dates))
+            if len(days) > 2 or days[-1] < days[0]:
+                raise Unsupported
+            return days[0], days[-1] + timedelta(days=1)
+        except (ValueError, OverflowError):
+            raise Unsupported("Invalid range")
+    if match := re.search(r"\b(?:last|past) (\d{1,4}) days?\b", q):
+        n = int(match[1])
+        if not n:
+            raise Unsupported
+        return tomorrow - timedelta(days=n), tomorrow
+    if "yesterday" in q:
+        return today - timedelta(days=1), today
+    if "today" in q:
+        return today, tomorrow
+    if match := re.search(r"\b(this|last|previous|current) (month|quarter|year|week)\b", q):
+        past = match[1] in ("last", "previous")
+        if match[2] == "week":
+            start = today - timedelta(days=today.weekday())
+            return (start - timedelta(days=7), start) if past else (start, tomorrow)
+        size = {"month": 1, "quarter": 3, "year": 12}[match[2]]
+        start = month_start(today, -((today.month - 1) % size))
+        return (month_start(start, -size), start) if past else (start, tomorrow)
+    years = re.findall(r"\b(?:19|20)\d{2}\b", q)
+    quarters = re.findall(r"\bq([1-4])\b", q)
+    months = [i for i in range(1, 13) if re.search(
+        rf"\b(?:{calendar.month_name[i]}|{calendar.month_abbr[i]})\b", q, re.I)]
+    if len(years) > 1 or len(months) + len(quarters) > 1:
+        raise Unsupported
+    if quarters or months:
+        num = months[0] if months else 3 * int(quarters[0]) - 2
+        size = 1 if months else 3
+        if not years:
+            return num, num + size
+        start = date(int(years[0]), num, 1)
+        return start, month_start(start, size)
+    if years:
+        return date(int(years[0]), 1, 1), date(int(years[0]) + 1, 1, 1)
+    return None
+
+
+@dataclass(frozen=True)
+class SalesQuery:
+    sql: str
+    metric: str
+    dimensions: tuple
+    scope: str
+    limit: int | None
+
+    def check(self, rows):
+        for row in rows:
+            if set(row) != {*self.dimensions, self.metric}:
+                raise ValueError("Unexpected sales columns")
+            value = row[self.metric]
+            if value is None and not self.dimensions and self.metric in ("total_units", "avg_revenue", "total_revenue"):
+                continue
+            if type(value) not in (float, int) or not math.isfinite(value):
+                raise ValueError("Invalid metric")
+            if self.metric.endswith("_count") and (type(value) is not int or value < 0):
+                raise ValueError("Invalid count")
+        if any(any(row[d] is None for d in self.dimensions) for row in rows):
+            raise ValueError("Missing dimension")
+        if self.limit and len(rows) > self.limit:
+            raise ValueError("Too many groups")
+        if not self.dimensions and len(rows) != 1:
+            raise ValueError("Expected one aggregate")
+
+
+def compile_sales(question, today=None):
+    q = " ".join(question.lower().split())
+    if re.search(r"\b(profits?|margin|costs?|discounts?|median|growth|percentage|refunds?|yoy|mom|since|before|after|excluding|except|above|below|over|under|more than|less than|per capita)\b|[<>%]", q):
+        raise Unsupported
+    if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
+        raise Unsupported
+    if re.search(r"\b(?:revenue|sales|turnover)\s+(?:and|or|plus)\s+(?:units|orders|quantity|transactions)\b", q):
+        raise Unsupported
+    if re.search(r"\b(?:in|for|from)\s+(?:the )?(?:region of )?([a-z]+)", q):
+        allowed = {"north", "south", "west", "east", "central", "northern", "southern",
+                   "western", "eastern", "last", "previous", "this", "past", "current",
+                   "yesterday", "today", "q", "each", "every", "all", "our", "my", "the",
+                   "software", "hardware", "services", "electronics", "enterprise", "smb", "mid",
+                   "database", "sql", "sales", "product", "customer", "region"}
+        allowed.update(x.lower() for x in (*calendar.month_name, *calendar.month_abbr))
+        for token in re.findall(r"\b(?:in|for|from)\s+(?:the )?(?:region of )?([a-z]+)", q):
+            if token not in allowed and not re.search(r"\b(?:pdf|report|file|document|txt|csv)\b", q):
+                raise Unsupported
+    q = re.sub(r"\bterritor(?:y|ies)\b", "region", q)
+    q = re.sub(r"\bbuyers?\b", "customer", q)
+    q = re.sub(r"\b(region|product|customer|month)[ -]wise\b", r"by \1", q)
+    q = re.sub(r"\b(categories|companies)\b", lambda m: m[1][:-3] + "y", q)
+    q = re.sub(r"\b(regions|products|customers|segments|months|years|quarters)\b", lambda m: m[1][:-1], q)
+    rank = re.search(r"\b(top|bottom|highest|lowest|most|fewest|least|best selling|rank)\b(?: (\d+))?", q)
+    dims = []
+    for name in DIMENSIONS:
+        if re.search(rf"\b(?:by|per|each|across|which|compare|rank|top|bottom|highest|lowest|and|vs|for every) (?:\d+ )?{name}\b", q) or (
+            rank and re.search(rf"\b{name}\b", q) and name not in ("year", "month", "quarter", "day")
+        ):
+            dims.append(name)
+    for word, key in (("daily", "day"), ("monthly", "month"), ("quarterly", "quarter"), ("yearly", "year")):
+        if word in q and key not in dims:
+            dims.append(key)
+    if re.search(r"\b(average|avg|mean) (?:monthly|daily|yearly|quarterly)\b", q):
+        raise Unsupported
+    if re.search(r"\b(average|avg|mean)\b", q):
+        if not re.search(r"\b(revenue|sales|deal|transaction|order value|turnover)\b", q):
+            raise Unsupported
+        metric = "avg_revenue"
+    elif re.search(r"\b(?:how many|count of|number of) sales\b", q):
+        metric = "order_count"
+    elif re.search(r"\b(units?|quantity|volume)\b", q) and "transaction volume" not in q:
+        metric = "total_units"
+    elif re.search(r"\b(orders?|transactions?|deals?)\b", q) and not re.search(r"\b(revenue|sales)\b", q):
+        metric = "order_count"
+    elif re.search(r"\b(customer|product)\b", q) and re.search(r"\b(count|number of|how many|distinct|unique|fewest)\b", q):
+        metric = "customer_count" if "customer" in q else "product_count"
+    elif re.search(r"\b(sales|revenues?|turnover|sell|income|spend|spent)\b", q) or rank and dims:
+        metric = "total_revenue"
+    else:
+        raise Unsupported
+    if re.search(r"\bby (?!revenue|sales|units|total|order|customer|region|product|segment|category|company|year|month|quarter|day|quantity|average|turnover|transaction|the|our)\w+", q):
+        raise Unsupported
+    filters, labels = [], []
+    span = period(q, today or date.today())
+    if span:
+        a, b = span
+        if isinstance(a, int):
+            filters.append(f"SUBSTR(s.sale_date,6,2) BETWEEN '{a:02d}' AND '{b-1:02d}'")
+            labels.append(f"months {a:02d}–{b-1:02d} across all years")
+        else:
+            filters.append(f"s.sale_date >= '{a}' AND s.sale_date < '{b}'")
+            labels.append(f"{a} to {b-timedelta(days=1)}")
+    elif re.search(r"\b(last|previous|past|next|q\d+|week|ytd|mtd|yesterday)\b", q):
+        raise Unsupported
+    for expr, names in (("r.name", ("North", "South", "East", "West", "Central")),
+                        ("p.category", ("Software", "Electronics", "Hardware", "Services")),
+                        ("c.segment", ("Enterprise", "Mid-Market", "SMB"))):
+        selected = [x for x in names if re.search(rf"\b{x.lower()}(?:ern)?\b", q)]
+        if selected:
+            filters.append(expr + " IN (" + ", ".join(repr(x) for x in selected) + ")")
+            labels.extend(selected)
+    if rank and not dims:
+        raise Unsupported
+    if not span:
+        labels.append("all recorded dates")
+    select = [f"{DIMENSIONS[d]} AS {d}" for d in dims] + [f"{METRICS[metric]} AS {metric}"]
+    sql = "SELECT " + ", ".join(select) + " FROM sales s"
+    for alias, join in JOINS.items():
+        if alias + "." in " ".join(select + filters):
+            sql += " JOIN " + join
+    if filters:
+        sql += " WHERE " + " AND ".join(filters)
+    limit = None
+    if dims:
+        keys = [DIMENSIONS[d] for d in dims]
+        keys += [f"s.{d}_id" for d in dims if d in ("customer", "product", "company")]
+        sql += " GROUP BY " + ", ".join(keys)
+        if rank or not any(d in dims for d in ("day", "month", "quarter", "year")):
+            direction = "ASC" if rank and rank[1] in ("lowest", "bottom", "fewest", "least") else "DESC"
+            sql += f" ORDER BY {metric} {direction}, " + ", ".join(keys)
+        else:
+            sql += " ORDER BY " + ", ".join(keys)
+        if rank and rank[1] != "rank":
+            limit = int(rank[2] or (10 if rank[1] in ("top", "bottom") else 1))
+            if not 1 <= limit <= 1000:
+                raise Unsupported
+            sql += f" LIMIT {limit}"
+    return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), limit)
+
+
+def describe(rows, info):
+    metric = info["metric"]
+    title = {"avg_revenue": "Average revenue per transaction",
+             "customer_count": "Distinct purchasing customers",
+             "product_count": "Distinct products sold",
+             "order_count": "Order count (sales rows)"}.get(metric, metric.replace("_", " ").title())
+    header = f"**{title}** ({info['scope']})"
+    if not rows or rows[0][metric] is None:
+        return header + "\n\nNo matching sales records."
+    lines = []
+    for row in rows[:10]:
+        group = " / ".join(str(row[key]) for key in info["dimensions"])
+        value = row[metric]
+        formatted = f"{value:,.2f}" if "revenue" in metric else f"{value:,}"
+        lines.append(f"- {group} — {formatted}" if group else formatted)
+    if len(rows) > 10:
+        lines.append(f"Showing 10 of {len(rows)} returned groups.")
+    if info.get("capped"):
+        lines.append("The query reached the configured row limit. Narrow the period to check remaining groups.")
+    return header + "\n\n" + "\n".join(lines)
