@@ -1615,7 +1615,7 @@
                 document.getElementById('kpi-reports').textContent = mon.reports || 0;
                 const ragChunks = mon.rag_chunks || 0;
                 document.getElementById('sm-rag').textContent = ragChunks + ' chunks';
-                document.getElementById('ss-rag').textContent = mon.rag_status === 'full_text' ? 'Full-text search' : 'No indexed files';
+                document.getElementById('ss-rag').textContent = mon.rag_status === 'hybrid' ? 'Hybrid search' : mon.rag_status === 'full_text' ? 'Full-text search' : 'No indexed files';
                 document.getElementById('arch-rag-chunks').textContent = ragChunks + ' chunks';
             }
 

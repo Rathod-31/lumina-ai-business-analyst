@@ -5,15 +5,18 @@ from pathlib import Path
 
 from database import system_db as db
 from rag.ingestion.parsers import DocumentParser
+from rag import evidence
+from rag.pages import read_pdf, passages, ScanError
 
 
-def extract(content, filename):
+def extract(content, filename, scanned=None):
     ext = Path(filename).suffix.lower()
     if ext not in DocumentParser.SUPPORTED_FORMATS:
         raise ValueError("Unsupported format")
     if ext == ".pdf":
-        from pypdf import PdfReader
-        pages = (page.extract_text() or "" for page in PdfReader(io.BytesIO(content)).pages)
+        pages, ocr_pages = read_pdf(content)
+        if scanned is not None:
+            scanned.extend(ocr_pages)
     elif ext == ".docx":
         from docx import Document
         doc = Document(io.BytesIO(content))
@@ -26,19 +29,10 @@ def extract(content, filename):
         pages = [content.decode("utf-8-sig")]
     chunks = []
     for number, page in enumerate(pages, 1):
-        page = page.strip()
-        while page:
-            end = len(page)
-            if end > 900:
-                end = max(page.rfind(" ", 650, 900), page.rfind("\n", 650, 900))
-                if end < 0:
-                    end = 900
-            part = page[:end].strip()
-            if re.search(r"\w", part):
-                chunks.append((number, part))
+        for part in passages(page):
+            chunks.append((number, part))
             if len(chunks) > 5000:
                 raise ValueError("Too many chunks")
-            page = page[end:].strip()
     if not chunks:
         raise ValueError("No readable text")
     return chunks
@@ -54,7 +48,7 @@ def mentions(question, name):
 
 _STOP = set("""a all an and are as at be both by can compare could did do does document documents
 explain file files find for from give have i in insights is it key list me mentioned my of on overview
-or our pdf please provide report reports say says show summarize summary tell that the these
+or our pdf pdfs please provide report reports say says show summarize summary tell that the these
 this to two uploaded us was were what when where which who why with would you according
 hai kya ka ki ke mein batao""".split())
 
@@ -81,7 +75,7 @@ def rerank(hits, question, embedder):
         return
 
 
-def search(user, question, doc_id=None, embedder=None):
+def search(user, question, doc_id=None, embedder=None, encoder=None):
     docs = [d for d in owned(user) if doc_id is None or d["id"] == doc_id]
     named = [d for d in docs if mentions(question, d["filename"])]
     if named:
@@ -95,41 +89,46 @@ def search(user, question, doc_id=None, embedder=None):
     terms = list(dict.fromkeys(re.findall(r"\w+", question.lower())))[:64]
     keywords = [t for t in terms if t not in _STOP]
     overview = any(t in terms for t in ("summarize", "summary", "insights", "summarise", "overview"))
+    compare = len(named) > 1 or any(t in terms for t in ("both", "compare", "comparison", "versus", "vs"))
+    overview = overview or (compare and not keywords)
     if not keywords and not overview:
         return missing
     if "phone" in keywords or "mobile" in keywords:
         keywords.extend(["phone", "mobile", "tel", "contact"])
     match = " OR ".join(f'"{t}"' for t in keywords)
     hits = []
+    query = evidence.vectors(embedder, [question]) if match else []
     with db._get_connection() as conn:
-        for d in docs:
-            sql = """SELECT page, body, rowid FROM document_chunks
-                     WHERE doc_id=? AND owner=?"""
-            args = [d["id"], user]
-            if match:
-                sql += " AND document_chunks MATCH ? ORDER BY rank"
-                args.append(match)
-            else:
-                sql += " ORDER BY rowid"
-            for row in conn.execute(sql + " LIMIT 4", args):
-                body = row["body"]
-                words = set(re.findall(r"\w+", body.lower()))
-                score = len(words.intersection(keywords))
-                if keywords and score == 0:
-                    continue
-                hits.append((score, {"source": d["filename"], "doc_id": d["id"],
-                                     "page": row["page"], "chunk": body}))
+        for doc in docs:
+            hits.extend(evidence.candidates(conn, user, doc, match, query,
+                                            evidence.model_key(embedder), overview))
     if not hits:
         return missing
-    rerank(hits, question, embedder)
-    # Give distinct sources a place before repeating chunks from the same file.
-    seen, first, rest = set(), [], []
-    for score, hit in hits:
-        if score < hits[0][0] / 2:
-            continue
-        (rest if hit["doc_id"] in seen else first).append(hit)
-        seen.add(hit["doc_id"])
-    citations = (first + rest)[:5]
-    answer = "\n\n".join(f"[{i}] {c['source']} (p. {c['page']}) — {c['chunk']}"
-                          for i, c in enumerate(citations, 1))
-    return dict(answer=answer, citations=citations, grounded=True, confidence=None)
+    if encoder is None and not query:
+        rerank(hits, question, embedder)
+    ranked = evidence.rank(hits, question, encoder if match else None)
+    first, extra, seen = [], [], set()
+    with db._get_connection() as conn:
+        for _, hit in ranked:
+            if not evidence.verified(conn, user, hit):
+                continue
+            (extra if hit["doc_id"] in seen else first).append(hit)
+            seen.add(hit["doc_id"])
+    if not first:
+        return missing
+    citations = (first + extra)[:5]
+    represented = {c["doc_id"] for c in citations}
+    absent = [d["filename"] for d in docs if d["id"] not in represented] if compare else []
+    parts = []
+    if compare:
+        if absent or len(represented) < 2:
+            parts.append("Incomplete comparison. " + ("No verified excerpt shown for " + ", ".join(absent)
+                         if absent else "At least two sources are needed."))
+        else:
+            delta = evidence.budget_difference(citations) if "budget" in terms else ""
+            parts.append(delta or "Matching passages by source")
+    for i, hit in enumerate(citations, 1):
+        label = " · OCR, verify numbers" if hit["ocr"] else ""
+        parts.append(f"[{i}] {hit['source']} (p. {hit['page']}{label}) — {hit['chunk']}")
+    return dict(answer="\n\n".join(parts), citations=citations, confidence=None,
+                grounded=not compare or (not absent and len(represented) >= 2))

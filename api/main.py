@@ -569,11 +569,19 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
 
     def index_file(doc, content):
         try:
-            chunks = scoped.extract(content, doc["filename"])
+            scanned = []
+            chunks = scoped.extract(content, doc["filename"], scanned)
+        except scoped.ScanError as exc:
+            raise HTTPException(422, str(exc)) from exc
         except Exception:
             raise HTTPException(422, "No readable text. Check the format or run OCR on scanned pages.")
         doc.update(indexed=True, index_error=None, chunk_count=len(chunks))
-        db_save_document(doc, chunks)
+        pipeline = getattr(getattr(app.state.orchestrator, "rag_agent", None), "pipeline", None)
+        embedder = getattr(pipeline, "embedder", None)
+        vectors = scoped.evidence.vectors(embedder, [body for _, body in chunks])
+        db_save_document(doc, chunks, vectors=vectors, model=scoped.evidence.model_key(embedder),
+                         scanned=scanned)
+        doc.update(ocr_pages=scanned, search_mode="hybrid" if vectors else "full_text")
         return {**doc, "doc_id": doc["id"], "chunks": len(chunks), "status": "indexed"}
 
     @app.post("/api/documents")
@@ -616,7 +624,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             raise HTTPException(400, "Question is required")
         agent = getattr(app.state.orchestrator, "rag_agent", None)
         pipeline = getattr(agent, "pipeline", None)
-        return scoped.search(user, question, doc_id, getattr(pipeline, "embedder", None))
+        return scoped.search(user, question, doc_id, getattr(pipeline, "embedder", None),
+                             getattr(getattr(pipeline, "reranker", None), "cross_encoder", None))
 
     @app.post("/api/documents/search")
     def search_documents(payload: Dict[str, Any], user: str = Depends(get_current_user)):
@@ -634,13 +643,16 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     def get_document_details(doc_id: str, user: str = Depends(get_current_user)):
         doc = get_owned(user, doc_id)
         with scoped.db._get_connection() as conn:
-            rows = conn.execute("SELECT page, body FROM document_chunks WHERE doc_id=? AND owner=? ORDER BY rowid",
-                                (doc_id, user)).fetchall()
+            rows = conn.execute("""SELECT c.page, c.body, m.ocr, m.model FROM document_chunks c
+                LEFT JOIN passage_meta m ON m.chunk_id=c.rowid AND m.doc_id=c.doc_id AND m.owner=c.owner
+                WHERE c.doc_id=? AND c.owner=? ORDER BY c.rowid""", (doc_id, user)).fetchall()
         chunks = [dict(id=f"{doc_id}_{i}", index=i, text=r["body"], page=r["page"],
-                       char_count=len(r["body"])) for i, r in enumerate(rows)]
+                       ocr=bool(r["ocr"]), char_count=len(r["body"])) for i, r in enumerate(rows)]
         text = "\n".join(c["text"] for c in chunks)
         return dict(**doc, text_preview=text[:2000], text_length=len(text), chunks=chunks,
-                    chunks_retrieved=len(chunks), embedding_model=None, vector_store=None)
+                    chunks_retrieved=len(chunks), embedding_model=rows[0]["model"] if rows else None,
+                    ocr_pages=sorted({r["page"] for r in rows if r["ocr"]}),
+                    vector_store="SQLite" if rows and rows[0]["model"] else None)
 
     @app.post("/api/documents/{doc_id}/ask")
     def ask_about_document(doc_id: str, payload: Dict[str, Any], user: str = Depends(get_current_user)):
@@ -850,7 +862,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ready = rag_available(pipeline)
         docs = scoped.owned(user)
         count = sum(d["chunk_count"] for d in docs)
-        rag_status = "full_text" if count else "empty"
+        model = scoped.evidence.model_key(getattr(pipeline, "embedder", None))
+        with scoped.db._get_connection() as conn:
+            indexed = conn.execute("SELECT COUNT(*) FROM passage_meta WHERE owner=? AND model=?",
+                                   (user, model)).fetchone()[0]
+        rag_status = "hybrid" if indexed else "full_text" if count else "empty"
         return {
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
             "sessions":   len(_SESSIONS),
@@ -859,6 +875,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "rag_status": rag_status,
             "rag_chunks": count,
             "vector_available": ready,
+            "hybrid_chunks": indexed,
         }
 
     # =========================================================================
@@ -1075,6 +1092,3 @@ def serve_root_page(page_name: str):
     return HTMLResponse("<h1>Page not found</h1>", status_code=404)
 
 print(f"[frontend] serving pages from {_FE}")
-
-
-

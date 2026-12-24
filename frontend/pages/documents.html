@@ -285,7 +285,7 @@ a{color:inherit;text-decoration:none;}
         <div class="rag-kpi-card">
           <div class="kpi-header"><span class="kpi-icon">⚡</span><span class="kpi-label">Searchable files</span></div>
           <div class="kpi-value" id="kpi-health-score">—</div>
-          <div class="kpi-trend">SQLite full-text index</div>
+          <div class="kpi-trend">BM25 · Optional semantic search</div>
         </div>
       </div>
 
@@ -328,10 +328,10 @@ a{color:inherit;text-decoration:none;}
         </div>
         <div class="pipeline-features">
           <div class="feature-chip">✅ Multi-format Parsing (PDF, DOCX, CSV, TXT, JSON, MD)</div>
-          <div class="feature-chip">✅ Page references</div>
+          <div class="feature-chip">Page references and English OCR</div>
           <div class="feature-chip">✅ Offline search</div>
           <div class="feature-chip">✅ SQLite persistent Storage</div>
-          <div class="feature-chip">✅ Keyword retrieval</div>
+          <div class="feature-chip">BM25 and optional neural reranking</div>
           <div class="feature-chip">✅ Source selection</div>
           <div class="feature-chip">✅ Excerpts with citations</div>
         </div>
@@ -512,6 +512,7 @@ a{color:inherit;text-decoration:none;}
     </div>
 
     <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:18px;">
+      <button type="button" class="action-btn" id="btnModalReindex">Reindex file</button>
       <button type="button" class="action-btn primary" id="btnModalAskRoute">💬 Ask this file</button>
       <button type="button" class="action-btn danger" id="btnModalDelete">🗑 Delete</button>
     </div>
@@ -684,6 +685,8 @@ function renderDocuments() {
 /* DOCUMENT DETAIL MODAL WITH 4 TABS */
 async function viewDocument(docId) {
   activeDocId = docId;
+  const reindex = document.getElementById('btnModalReindex');
+  reindex.disabled = true;
   document.getElementById('docSpecificQueryInput').value = '';
   document.getElementById('docSpecificAnswerArea').textContent = '';
   const modal = document.getElementById('docDetailModal');
@@ -692,6 +695,21 @@ async function viewDocument(docId) {
   try {
     const doc = await Lumina.apiGet(`/api/documents/${docId}`);
     if (!doc) throw new Error('Document details not found');
+    if (activeDocId !== docId) return;
+    reindex.disabled = false;
+    reindex.onclick = async () => {
+      reindex.disabled = true;
+      try {
+        const result = await Lumina.apiPost(`/api/documents/${docId}/reindex`, {});
+        Lumina.showSuccess(`Reindexed ${result.chunks} passages`);
+        await loadDocumentVault();
+        if (activeDocId === docId) await viewDocument(docId);
+      } catch (error) {
+        Lumina.showError(error.message);
+      } finally {
+        if (activeDocId === docId) reindex.disabled = false;
+      }
+    };
     document.getElementById('docDetailTitle').textContent = `📄 Document Details: [${doc.filename}]`;
 
     // Overview Tab
@@ -701,7 +719,8 @@ async function viewDocument(docId) {
       <div><strong>Size:</strong> ${formatSize(doc.size_bytes)}</div>
       <div><strong>Total Chunks:</strong> ${doc.chunk_count || 0}</div>
       <div><strong>Uploaded Date:</strong> ${doc.created_at || 'Unknown'}</div>
-      <div><strong>Search method:</strong> SQLite full-text index</div>
+      <div><strong>Index:</strong> ${doc.embedding_model ? 'Full text and vectors' : 'Full text'}</div>
+      <div><strong>OCR pages:</strong> ${(doc.ocr_pages || []).map(Number).join(', ') || 'None'}</div>
       <div><strong>Storage:</strong> Local SQLite</div>
       <div><strong>Source:</strong> ${Lumina.escapeHtml(doc.filename)}</div>
     `;
@@ -717,7 +736,7 @@ async function viewDocument(docId) {
         const text = typeof c === 'string' ? c : (c.text || JSON.stringify(c));
         return `
           <div style="padding:12px; background:var(--navy-deep); border-left:3px solid var(--blue-line); border-radius:4px;">
-            <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:4px;">Chunk #${i+1} · ${text.length} characters · page ${c.page || 1}</div>
+            <div style="font-family:var(--mono); font-size:10px; color:var(--blue-line); margin-bottom:4px;">Chunk #${i+1} · ${text.length} characters · page ${c.page || 1}${c.ocr ? ' · OCR, verify numbers' : ''}</div>
             <div style="font-family:var(--mono); font-size:11.5px; color:var(--text-light-dim); line-height:1.5;">${Lumina.escapeHtml(text)}</div>
           </div>
         `;
@@ -750,6 +769,7 @@ function switchModalTab(tab) {
 }
 
 function closeDocDetailModal() {
+  activeDocId = null;
   document.getElementById('docDetailModal').classList.remove('active');
 }
 
@@ -800,7 +820,7 @@ async function runRAGQuery() {
         ${citations.map((c, i) => `
           <div style="padding:8px; background:var(--navy-mid); border-radius:3px; margin-bottom:4px; font-family:var(--mono); font-size:11px;">
             <strong style="color:var(--text-light);">#${i+1} ${Lumina.escapeHtml(c.source || 'Document')}</strong>
-            <span style="color:var(--success); font-size:10px; margin-left:8px;">Page ${Number(c.page) || 1}</span>
+            <span style="color:var(--success); font-size:10px; margin-left:8px;">Page ${Number(c.page) || 1}${c.ocr ? ' · OCR' : ''}</span>
             <div style="color:var(--text-light-soft); font-size:10.5px; margin-top:2px;">"${Lumina.escapeHtml(c.chunk || c.text || '')}"</div>
           </div>
         `).join('')}
@@ -850,7 +870,8 @@ async function uploadFiles(files) {
       if (bar) bar.style.width = '70%';
       const res = await Lumina.apiPostFormData('/api/documents', fd);
       if (bar) bar.style.width = '100%';
-      Lumina.showSuccess(`Indexed ${res.chunk_count || res.chunks || 0} chunks from [${file.name}]`);
+      const notice = res.ocr_pages?.length ? ' · OCR used, verify numbers' : '';
+      Lumina.showSuccess(`Indexed ${res.chunks} passages from ${file.name}${notice}`);
     } catch(e) {
       Lumina.showError(`Upload failed for [${file.name}]: ${e.message}`);
     }

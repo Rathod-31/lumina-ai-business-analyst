@@ -580,7 +580,8 @@ class RAGAgent(BaseAgent):
         if state.get("document_owner") is not None:
             from rag.scoped import search
             result = search(state["document_owner"], state["question"],
-                            embedder=getattr(self.pipeline, "embedder", None))
+                            embedder=getattr(self.pipeline, "embedder", None),
+                            encoder=getattr(getattr(self.pipeline, "reranker", None), "cross_encoder", None))
             state.update(analysis=result["answer"], citations=result["citations"],
                          grounded=result["grounded"])
             return state

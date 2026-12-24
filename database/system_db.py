@@ -74,6 +74,10 @@ def init_system_db() -> None:
         """)
         cursor.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks
                           USING fts5(doc_id UNINDEXED, owner UNINDEXED, page UNINDEXED, body)""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS passage_meta (
+            chunk_id INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, owner TEXT NOT NULL,
+            model TEXT, vector BLOB, ocr INTEGER NOT NULL DEFAULT 0)""")
+        cursor.execute("CREATE INDEX IF NOT EXISTS passage_owner ON passage_meta(owner, doc_id)")
         conn.commit()
 
 
@@ -151,7 +155,7 @@ def db_list_sessions(username: Optional[str] = None) -> List[Dict[str, Any]]:
 
 # ── DOCUMENTS ─────────────────────────────────────────────────────────────────
 
-def db_save_document(doc: Dict[str, Any], chunks=None) -> None:
+def db_save_document(doc: Dict[str, Any], chunks=None, *, vectors=(), model=None, scanned=()) -> None:
     init_system_db()
     with _get_connection() as conn:
         conn.execute(
@@ -172,9 +176,16 @@ def db_save_document(doc: Dict[str, Any], chunks=None) -> None:
             )
         )
         if chunks is not None:
+            if vectors and len(vectors) != len(chunks):
+                raise ValueError("Embedding count does not match passage count")
+            conn.execute("DELETE FROM passage_meta WHERE doc_id=?", (doc["id"],))
             conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc["id"],))
-            conn.executemany("INSERT INTO document_chunks VALUES (?,?,?,?)",
-                             [(doc["id"], doc["user"], page, text) for page, text in chunks])
+            for i, (page, text) in enumerate(chunks):
+                row = conn.execute("INSERT INTO document_chunks VALUES (?,?,?,?)",
+                                   (doc["id"], doc["user"], page, text))
+                conn.execute("INSERT INTO passage_meta VALUES (?,?,?,?,?,?)",
+                             (row.lastrowid, doc["id"], doc["user"], model if vectors else None,
+                              vectors[i] if vectors else None, int(page in scanned)))
         conn.commit()
 
 
@@ -209,6 +220,7 @@ def db_list_documents(username: Optional[str] = None) -> List[Dict[str, Any]]:
 def db_delete_document(doc_id: str) -> bool:
     init_system_db()
     with _get_connection() as conn:
+        conn.execute("DELETE FROM passage_meta WHERE doc_id=?", (doc_id,))
         conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc_id,))
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         conn.commit()

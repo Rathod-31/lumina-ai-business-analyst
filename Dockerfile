@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     curl \
     git \
-    libgomp1 \
+    libgomp1 tesseract-ocr tesseract-ocr-eng \
     libffi-dev \
     libssl-dev \
     && apt-get clean \
