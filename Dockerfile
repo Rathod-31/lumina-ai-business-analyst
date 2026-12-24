@@ -11,9 +11,13 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+COPY requirements/ ./requirements/
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+# Match the tested Linux x86-64 CPU stack. Keep other architectures portable.
+RUN if [ "$(uname -m)" = x86_64 ]; then \
+      pip install --no-cache-dir --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu && \
+      pip install --no-cache-dir -c requirements/full-linux-cpu-py311.lock -r requirements.txt; \
+    else pip install --no-cache-dir -r requirements.txt; fi && pip check
 RUN python -c "\
 from sentence_transformers import SentenceTransformer; \
 print('[model] Downloading all-MiniLM-L6-v2...'); \
