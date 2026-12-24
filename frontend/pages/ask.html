@@ -1130,6 +1130,7 @@ async function submitAnalysis() {
       citations: res.citations || [],
       answer_type: res.answer_type,
       execution_trace: res.execution_trace || [],
+      tool_plan: res.tool_plan, usage: res.usage,
       verification: res.verification,
       corrected: res.corrected,
       resolved_question: res.context_used ? res.resolved_question : null,
@@ -1264,7 +1265,8 @@ function renderAiBubbleCard(msg) {
 
   let routeClass = 'badge-database';
   let routeLabel = '🔵 DATABASE';
-  if (routeName === 'approval') { routeClass = 'badge-general'; routeLabel = 'CANCELLED'; }
+  if (routeName === 'calculator') { routeClass = 'badge-general'; routeLabel = 'CALCULATOR'; }
+  else if (routeName === 'approval') { routeClass = 'badge-general'; routeLabel = 'CANCELLED'; }
   else if (routeName === 'error') { routeClass = 'badge-general'; routeLabel = 'REQUEST FAILED'; }
   else if (routeName === 'general' || routeName === 'clarify') {
     routeClass = 'badge-general';
@@ -1415,6 +1417,19 @@ function renderAiBubbleCard(msg) {
     `;
   }
 
+  const plan = msg.tool_plan || {};
+  const usage = msg.usage || {};
+  const auditInfo = [];
+  if (Array.isArray(plan.tools) && plan.tools.length) {
+    auditInfo.push('Tools · ' + plan.tools.join(' + ') + ' · ' + plan.mode);
+    if (Number.isFinite(plan.selection_score))
+      auditInfo.push('Routing score · ' + plan.selection_score.toFixed(2) + ' / 1 (heuristic)');
+  }
+  if (Number.isFinite(usage.model_calls)) {
+    const price = Number.isFinite(usage.estimated_usd) ? '$' + usage.estimated_usd.toFixed(6) : 'unavailable';
+    const tokens = usage.tokens_complete ? usage.input_tokens + ' in, ' + usage.output_tokens + ' out' : 'incomplete';
+    auditInfo.push('Model calls · ' + usage.model_calls + ' · Tokens · ' + tokens + ' · Estimated model cost · ' + price);
+  }
   const auditSteps = (msg.execution_trace || []).map(t => {
     const duration = Number.isFinite(t.duration_ms) ? ' · ' + t.duration_ms + ' ms' : '';
     return `<div>${Lumina.escapeHtml(t.step)} · ${Lumina.escapeHtml(t.status)}${duration}</div>`;
@@ -1464,6 +1479,7 @@ function renderAiBubbleCard(msg) {
         <span>[▼ Show Steps]</span>
       </div>
       <div class="collapsible-body" style="font-size:11px; line-height:1.8;">
+        ${auditInfo.map(line => '<div>' + Lumina.escapeHtml(line) + '</div>').join('')}
         ${auditSteps}
         ${sqlText ? `<div style="margin-top:10px;"><button type="button" class="btn-action-trigger" onclick="runSqlModal('${safeSql}')">[▶ Run Raw SQL Modal]</button></div>` : ''}
       </div>

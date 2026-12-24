@@ -6,6 +6,9 @@ from rag import scoped, evidence
 
 
 def check_documents(state):
+    if state.get("document_unavailable"):
+        state.update(grounded=False, rag_answer="Document search unavailable.")
+        return
     if state.get("retrieval_failed"):
         raise ValueError("Document search unavailable")
     hits = state.get("citations") or []
@@ -64,6 +67,8 @@ def verify(state):
                 expected += "\n\nA total alone cannot establish a change or its cause."
     if route in ("both", "rag_only") and not state.get("grounded"):
         state["verification"] = "partial" if rows or state.get("citations") else "no_evidence"
+    if state.get("document_unavailable") and state.get("sql_error"):
+        state["verification"] = "unavailable"
     if expected != answer:
         state.update(analysis=expected, corrected=True, insights=[])
     state.setdefault("verification", "evidence_checked")

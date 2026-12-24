@@ -15,6 +15,8 @@ from graph.approval import InvalidApproval, challenge
 from graph.conditions import needs_hitl
 from graph.state import new_state
 from graph.verification import verify
+from graph.usage import monitored
+from tools import turn
 from rag.scoped import mentions, owned
 
 
@@ -77,7 +79,7 @@ class Orchestrator:
             state["execution_trace"].append({"step": "approval", "status": "confirmed"})
         elif approval_id is not None or approve is not None:
             raise InvalidApproval
-        result = self.to_langgraph().invoke(state)
+        result = monitored(self.to_langgraph(), state)
         if self.checkpointer:
             self.checkpointer.save(thread_id, deepcopy(result))
         return result
@@ -104,6 +106,15 @@ class Orchestrator:
         confirmed = state.pop("_confirmed", None) is _CONFIRMED
         if self.allow_hitl and not confirmed and needs_hitl(state):
             raise InvalidApproval("Use run() to request confirmation")
+        if turn.suspicious(state["question"]):
+            direct(state, "clarify", "Please ask a business question without tool or system instructions.")
+            state.update(verification="blocked", tool_plan=turn.plan(state))
+            return state
+        expression = turn.arithmetic(state["question"])
+        if expression and state.get("document_owner") and not state.get("named_document"):
+            state.update(route="calculator", expression=expression, route_reason="Arithmetic expression")
+            state["tool_plan"] = turn.plan(state)
+            return state
         if not state.get("route"):
             state = self.planner.run(state)
         route = state.get("route")
@@ -112,6 +123,51 @@ class Orchestrator:
                          answer_type="off_topic_redirect")
         elif route not in {"general", "clarify", "sql_only", "rag_only", "both", "analytics_focus"}:
             direct(state, "clarify", "Please specify a metric or a document.")
+        state["tool_plan"] = turn.plan(state)
+        if (state.get("document_owner") and turn.SALES in state["tool_plan"]["tools"]
+                and state["tool_plan"]["selection_score"] < 0.5):
+            direct(state, "clarify", "Please specify the sales metric or document you want to analyze.")
+            state["tool_plan"].update(tools=[], mode="clarify")
+        return state
+
+    def source(self, state, name):
+        sales = name == turn.SALES
+
+        def read(snapshot):
+            if sales:
+                return self._sql_graph.invoke(snapshot)
+            return self._step(snapshot, "rag", self.rag)
+
+        if state.get("document_owner") is None:
+            return read(state)
+        question = state["question"]
+        if sales and (self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question)):
+            return direct(state, "clarify", "Ask for a supported sales metric in plain language.")
+
+        def execute():
+            snapshot = deepcopy(state)
+            snapshot["execution_trace"] = []
+            data = read(snapshot)
+            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "retries") if sales else (
+                "rag_answer", "citations", "grounded", "retrieval_failed")
+            return {key: data[key] for key in (*fields, "execution_trace") if key in data}
+
+        result = turn.invoke(state, name, {"question": question}, execute)
+        if result is None:
+            if state["route"] != "both":
+                direct(state, "clarify", "The requested tool is unavailable. Check your access or try again.")
+                state["verification"] = "unavailable"
+            elif sales:
+                state.update(sql_error="Sales unavailable", sql_valid=False)
+            else:
+                state.update(document_unavailable=True, grounded=False, citations=[])
+            return state
+        state["execution_trace"].extend(result.pop("execution_trace"))
+        state.update(result)
+        if sales and state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
+            return direct(state, "clarify", "Please specify a supported sales metric and grouping.")
+        if not sales:
+            state["analysis"] = state.get("rag_answer", "")
         return state
 
     def sql(self, state):
@@ -126,7 +182,7 @@ class Orchestrator:
 
         state = new_state(question)
         state.update(document_owner=owner, route=route, execution_trace=[])
-        if not owner or needs_hitl(state):
+        if not owner or needs_hitl(state) or turn.suspicious(question):
             raise PermissionError
         if route == "sql_only":
             if self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question):
@@ -167,22 +223,24 @@ class Orchestrator:
         rag.update(question=state.get("document_question", state["question"]), execution_trace=[])
 
         def retrieve():
-            return self._step(rag, "rag", self.rag)
+            return self.source(rag, turn.DOCS)
 
         if state.get("parallel"):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 future = pool.submit(retrieve)
-                sql = self._sql_graph.invoke(sql)
+                sql = self.source(sql, turn.SALES)
                 rag = future.result()
         else:
-            sql = self._sql_graph.invoke(sql)
+            sql = self.source(sql, turn.SALES)
             rag = retrieve()
         for key in ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "retries"):
             if key in sql:
                 state[key] = sql[key]
-        for key in ("rag_answer", "citations", "grounded", "retrieval_failed"):
+        for key in ("rag_answer", "citations", "grounded", "retrieval_failed", "document_unavailable"):
             if key in rag:
                 state[key] = rag[key]
+        if state.get("retrieval_failed"):
+            state.update(document_unavailable=True, citations=[], grounded=False, rag_answer="")
         state["execution_trace"].extend(sql["execution_trace"] + rag["execution_trace"])
         return state
 
@@ -196,7 +254,7 @@ class Orchestrator:
             return state
 
     def finish(self, state):
-        names = {"supervisor": "Planner", "sql": "SQL Agent", "rag": "RAG Agent",
+        names = {"calculator_tool": "Calculator", "supervisor": "Planner", "sql": "SQL Agent", "rag": "RAG Agent",
                  "analytics": "Analytics Agent", "verify": "Verifier", "viz": "Visualization Agent",
                  "report": "Report Agent", "decision": "Decision Agent"}
         agents = [names[t["step"]] for t in state["execution_trace"] if t["step"] in names]
@@ -226,8 +284,10 @@ class Orchestrator:
             graph.add_node(name, lambda s: self._step(s, name, action))
 
         add("supervisor", self.supervise)
-        graph.add_node("database", self._sql_graph)
-        add("rag", self.rag)
+        graph.add_node("database", lambda s: self.source(s, turn.SALES))
+        graph.add_node("rag", lambda s: self.source(s, turn.DOCS))
+        graph.add_node("calculator", turn.calculator)
+        graph.add_edge("calculator", "finish")
         add("hybrid", self.hybrid)
         add("analytics", self.analytics.run)
         add("verify", self.check)
@@ -236,11 +296,11 @@ class Orchestrator:
         graph.add_node("finish", self.finish)
         graph.set_entry_point("supervisor")
         graph.add_conditional_edges("supervisor", lambda s: s["route"], {
-            "general": "finish", "clarify": "finish", "off_topic": "finish",
+            "calculator": "calculator", "general": "finish", "clarify": "finish", "off_topic": "finish",
             "sql_only": "database", "analytics_focus": "database", "both": "hybrid", "rag_only": "rag"})
         graph.add_conditional_edges("database", lambda s: "finish" if s["route"] == "clarify"
                                     else "analytics", ["finish", "analytics"])
-        graph.add_edge("rag", "analytics")
+        graph.add_conditional_edges("rag", lambda s: "finish" if s["route"] == "clarify" else "analytics", ["finish", "analytics"])
         graph.add_edge("hybrid", "analytics")
         graph.add_edge("analytics", "verify")
         graph.add_conditional_edges("verify", lambda s: "finish" if s["verification"] == "failed"
@@ -249,7 +309,7 @@ class Orchestrator:
         graph.add_edge("viz", "report")
         if self.decision_agent:
             add("decision", self.decision_agent.run)
-            graph.add_conditional_edges("report", lambda s: "decision" if s["verification"] == "evidence_checked"
+            graph.add_conditional_edges("report", lambda s: "decision" if s["verification"] == "evidence_checked" and s["route"] == "sql_only"
                                         else "finish", ["decision", "finish"])
             graph.add_edge("decision", "finish")
         else:

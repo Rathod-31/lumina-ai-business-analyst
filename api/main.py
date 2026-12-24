@@ -460,6 +460,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "approval_id": st.get("approval_id"),
             "verification": st.get("verification", "not_applicable"),
             "execution_trace": st.get("execution_trace", []),
+            "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
             "retries": st.get("retries", 0),
             "corrected": st.get("corrected", False),
             "summary": st.get("analysis", ""),
@@ -517,7 +518,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 "confidence": 1.0,
             })
 
-        if route in ("general", "clarify", "approval"):
+        if route in ("general", "clarify", "approval", "calculator"):
             resp_kwargs["answer"] = st["analysis"]
         if route in ("rag_only", "both", "off_topic", "general", "clarify"):
             resp_kwargs["confidence"] = None
@@ -557,6 +558,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "approval_id": st.get("approval_id"),
                     "verification": st.get("verification"),
                     "execution_trace": st.get("execution_trace", []),
+                    "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
                     "retries": st.get("retries", 0),
                     "corrected": st.get("corrected", False),
                     "answer_type": st.get("answer_type"),

@@ -43,6 +43,8 @@ class AnalysisResponse(BaseModel):
     verification: str = "not_applicable"
     corrected: bool = False
     retries: int = 0
+    tool_plan: Dict[str, Any] = {}
+    usage: Dict[str, Any] = {}
     execution_trace: List[Dict[str, Any]] = []
 
     # Document QA

@@ -31,14 +31,17 @@ class BaseAgent:
     def _ask(self, prompt: str) -> str:
         if self.llm is None:
             return ""
-        if hasattr(self.llm, "generate"):
-            try:
-                return self.llm.generate(prompt).text
-            except Exception:
-                return ""
+        from graph.usage import record
         try:
-            return self.llm(prompt)
+            if hasattr(self.llm, "generate"):
+                response = self.llm.generate(prompt)
+                record(response)
+                return response.text
+            result = self.llm(prompt)
+            record(None)
+            return result
         except Exception:
+            record(None)
             return ""
 
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:

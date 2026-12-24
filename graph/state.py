@@ -15,6 +15,8 @@ class BusinessAnalystState(TypedDict, total=False):
     session_id: str
 
     # ---- planning ----
+    tool_plan: Dict[str, Any]
+    usage: Dict[str, Any]
     plan: List[str]
     route: str
     answer_type: str
