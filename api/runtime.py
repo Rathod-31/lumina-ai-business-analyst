@@ -98,7 +98,26 @@ def snapshot(state):
     return ("ok" if checks.get("business_data") and checks.get("rag") else "degraded"), checks
 
 
-def install_handlers(app, limiter):
+class AccessLogPrivacy(logging.Filter):
+    """Drop query strings (including streaming questions) from Uvicorn access events."""
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, path, version, status = record.args
+            record.args = (client, method, str(path).partition("?")[0], version, status)
+        return True
+
+
+def install_handlers(app, limiter, auth_limiter):
+    access_log = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, AccessLogPrivacy) for f in access_log.filters):
+        access_log.addFilter(AccessLogPrivacy())
+    from fastapi.exceptions import RequestValidationError
+    import hashlib
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return JSONResponse({"detail": "Invalid request fields"}, status_code=422)
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
         detail = exc.detail
@@ -112,17 +131,28 @@ def install_handlers(app, limiter):
         started = time.monotonic()
         client = request.client.host if request.client else "unknown"
         try:
-            if request.url.path.startswith(("/api", "/auth")) and not limiter.check(client):
-                response = JSONResponse({"detail": "Rate limit exceeded"}, status_code=429)
+            path = request.url.path.rstrip("/")
+            auth = path in {"/auth/login", "/auth/register", "/api/auth/login", "/api/auth/register"}
+            if (auth and not auth_limiter.check(client)) or (
+                    path.startswith(("/api", "/auth", "/metrics")) and not limiter.check(client)):
+                response = JSONResponse({"detail": "Rate limit exceeded"}, status_code=429,
+                                        headers={"Retry-After": "60"})
             else:
                 response = await call_next(request)
         except Exception as exc:
             event("request_failed", logging.ERROR, request_id=request_id, error=type(exc).__name__)
             response = JSONResponse({"detail": "Internal server error"}, status_code=500)
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith(("/api", "/auth", "/metrics")):
+            response.headers["Cache-Control"] = "no-store"
+        actor = getattr(request.state, "actor", None)
+        actor_id = hashlib.sha256(actor.encode()).hexdigest()[:16] if actor else None
         route = getattr(request.scope.get("route"), "path", "unmatched")
         API_REQUEST_TOTAL.labels(endpoint=route, method=request.method).inc()
         event("request", logging.WARNING if response.status_code >= 500 else logging.INFO,
               request_id=request_id, route=route, method=request.method,
+              actor_id=actor_id, role=getattr(request.state, "role", None),
               status=response.status_code, duration_ms=round((time.monotonic()-started)*1000, 2))
         return response

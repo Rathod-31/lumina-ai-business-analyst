@@ -222,11 +222,7 @@
 
   <script src="../shared/lumina.js"></script>
   <script>
-    // Non-blocking auth — do NOT redirect to auth.html
-    if (!Lumina.isAuthenticated()) {
-      // Silent auto-login attempt, no redirect on failure
-      (async () => { try { await Lumina.getToken() || await fetch(Lumina.API_BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'guest', password: 'guest' }) }).then(r => r.json()).then(d => { if (d.access_token) Lumina.setToken(d.access_token); }); } catch(e) { console.warn('[Admin] Auto-login failed, continuing anyway'); } })();
-    }
+    Lumina.requireAuth();
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));

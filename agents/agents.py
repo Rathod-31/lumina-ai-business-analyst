@@ -32,6 +32,8 @@ class BaseAgent:
         if self.llm is None:
             return ""
         from graph.usage import record
+        from api.access import mask
+        prompt = mask(prompt)
         try:
             if hasattr(self.llm, "generate"):
                 response = self.llm.generate(prompt)
@@ -253,7 +255,7 @@ Reply with ONLY the category name, nothing else.
             if response in valid:
                 return response
         except Exception as e:
-            print(f"[planner] LLM route decision failed: {e}")
+            print(f"[planner] LLM route decision failed: {type(e).__name__}")
         
         return None
 
@@ -350,7 +352,6 @@ Reply with ONLY the category name, nothing else.
         
         state['plan'] = self._build_plan(best_route, state)
         
-        print(f"[planner] Q: '{question[:70]}'")
         print(f"[planner] Scores: {scores}")
         print(f"[planner] Route: {best_route} | Reason: {state['route_reason']}")
         
@@ -630,12 +631,10 @@ class RAGAgent(BaseAgent):
 
             if rag_answer:
                 state["analysis"] = rag_answer
-                print(f"[rag] RAG answer assigned to state['analysis']: {rag_answer[:60]}")
 
         except Exception as e:
-            print(f"[rag] ERROR: {e}")
+            print(f"[rag] ERROR: {type(e).__name__}")
             import traceback
-            traceback.print_exc()
             state["citations"] = []
         return state
 
@@ -895,7 +894,7 @@ Reply with ONLY the JSON, no markdown, no explanation.
             if len(actions) == 3:
                 return actions
         except Exception as e:
-            print(f"[decision_ai] LLM action generation failed: {e}")
+            print(f"[decision_ai] LLM action generation failed: {type(e).__name__}")
         
         return self._fallback_actions(question, route)
     

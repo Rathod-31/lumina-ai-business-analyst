@@ -2241,29 +2241,8 @@
     const API_BASE = (() => { if (typeof window === 'undefined' || !window.location) return 'http://127.0.0.1:8000'; const { protocol, hostname, port } = window.location; if (!port || port === '80' || port === '443') return `${protocol}//${hostname}`; return `${protocol}//${hostname}:${port}`; })();
 
     async function ensureAuth() {
-      if (authToken) return authToken;
-      try {
-        let response = await fetch(API_BASE + '/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: 'guest', password: 'guest' })
-        });
-        if (!response.ok) {
-          response = await fetch(API_BASE + '/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: 'guest', password: 'guest' })
-          });
-        }
-        if (response.ok) {
-          const data = await response.json();
-          authToken = data.access_token;
-          return authToken;
-        }
-      } catch (e) {
-        console.warn('Auth active');
-      }
-      return null;
+      authToken = localStorage.getItem('lumina_token');
+      return authToken;
     }
 
     function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }

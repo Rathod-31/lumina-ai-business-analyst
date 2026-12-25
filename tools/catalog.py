@@ -43,6 +43,10 @@ class Catalog:
             u.strip() for u in sales_users.split(",") if u.strip()
         }:
             allowed.discard("sales_summary")
+        if user is not None and "sales_summary" in allowed:
+            from api.access import role
+            if role(user) == "member":
+                allowed.discard("sales_summary")
         return allowed
 
     def list_tools(self, user=None):

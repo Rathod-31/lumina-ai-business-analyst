@@ -43,22 +43,10 @@
     } catch (e) { }
   }
 
-  async function autoLogin() {
-    try {
-      const res = await fetch(API_BASE + '/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'guest', password: 'guest' })
-      });
-      const data = await res.json();
-      if (data && data.access_token) {
-        setToken(data.access_token);
-        return data.access_token;
-      }
-    } catch (e) {
-      console.warn('[Lumina] Auto-login failed:', e);
-    }
-    return null;
+  function signInRequired() {
+    clearToken();
+    requireAuth();
+    throw new Error('Sign in to continue.');
   }
 
   function isAuthenticated() {
@@ -85,27 +73,19 @@
     return Object.assign(headers, extraHeaders || {});
   }
 
-  async function handleAuthError(res) {
-    if (res.status === 401) {
-      clearToken();
-      const newToken = await autoLogin();
-      return !!newToken;
-    }
+  function handleAuthError(res) {
+    if (res.status === 401) signInRequired();
     return false;
   }
 
   // ── 2. API CLIENT WRAPPERS ──────────────────────────────────────────────
   async function apiGet(endpoint) {
-    if (!getToken()) await autoLogin();
+    if (!getToken()) signInRequired();
     let res = await fetch(API_BASE + endpoint, {
       method: 'GET',
       headers: getAuthHeaders()
     });
-    if (res.status === 401) {
-      clearToken();
-      await autoLogin();
-      res = await fetch(API_BASE + endpoint, { method: 'GET', headers: getAuthHeaders() });
-    }
+    handleAuthError(res);
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(err.detail || `HTTP ${res.status}`);
@@ -114,21 +94,13 @@
   }
 
   async function apiPost(endpoint, body) {
-    if (!getToken()) await autoLogin();
+    if (!getToken()) signInRequired();
     let res = await fetch(API_BASE + endpoint, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(body || {})
     });
-    if (res.status === 401) {
-      clearToken();
-      await autoLogin();
-      res = await fetch(API_BASE + endpoint, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(body || {})
-      });
-    }
+    handleAuthError(res);
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(err.detail || `HTTP ${res.status}`);
@@ -137,16 +109,12 @@
   }
 
   async function apiDelete(endpoint) {
-    if (!getToken()) await autoLogin();
+    if (!getToken()) signInRequired();
     let res = await fetch(API_BASE + endpoint, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
-    if (res.status === 401) {
-      clearToken();
-      await autoLogin();
-      res = await fetch(API_BASE + endpoint, { method: 'DELETE', headers: getAuthHeaders() });
-    }
+    handleAuthError(res);
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(err.detail || `HTTP ${res.status}`);

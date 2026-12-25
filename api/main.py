@@ -34,6 +34,7 @@ from api.schemas.schemas import (AnalysisRequest, AnalysisResponse,
                                   HealthResponse, Token, UserCredentials,
                                   DecisionAction, DecisionRequest, DecisionResponse,
                                   EvalRequest, EvalResponse, MemorySaveRequest, SimulateRequest)
+from api import access
 from api.security import (authenticate, create_access_token, decode_token,
                           register_user)
 from config.settings import settings
@@ -74,7 +75,6 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Fallback in-memory registries & persistence ──────────────────────────────────
 
-_REPORTS:   List[Dict[str, Any]] = []
 _SESSIONS:  Dict[str, Dict[str, Any]] = {}
 
 
@@ -108,6 +108,7 @@ def _build_rag_pipeline(llm_manager=None):
             if llm_manager is not None:
                 try:
                     from llm.base import LLMMessage
+                    prompt = access.mask(prompt)
                     resp = llm_manager.generate(
                         question=prompt,
                         messages=[LLMMessage("user", prompt)],
@@ -159,37 +160,56 @@ class _StubRAGPipeline:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Auth dependency
 # ═══════════════════════════════════════════════════════════════════════════════
-def get_current_user(authorization: Optional[str] = Header(default=None)) -> str:
+def get_current_user(request: Request, authorization: Optional[str] = Header(default=None)) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="missing bearer token")
     sub = decode_token(authorization.split(" ", 1)[1])
     if not sub:
         raise HTTPException(status_code=401, detail="invalid or expired token")
+    request.state.actor = sub
     return sub
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Rate limiter
 # ═══════════════════════════════════════════════════════════════════════════════
+def staff(request: Request, user: str = Depends(get_current_user)):
+    request.state.role = access.role(user)
+    if request.state.role == "member":
+        raise HTTPException(403, "Analyst access required")
+    return user
+
+
+def administrator(request: Request, user: str = Depends(staff)):
+    if request.state.role != "admin":
+        raise HTTPException(403, "Administrator access required")
+    return user
+
+
 class RateLimiterMiddleware:
-    def __init__(self, per_minute: int) -> None:
+    """A bounded sliding window per client, shared across both authentication aliases."""
+    def __init__(self, per_minute):
+        from threading import Lock
+        self.lock = Lock()
         self.per_minute = per_minute
-        self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self._hits = {}
 
-    def check(self, client: str) -> bool:
-        now = time.monotonic()
-        dq  = self._hits[client]
-        while dq and dq[0] < now - 60:
-            dq.popleft()
-        if len(dq) >= self.per_minute:
-            return False
-        dq.append(now)
-        return True
+    def check(self, client):
+        with self.lock:
+            now = time.monotonic()
+            if client not in self._hits and len(self._hits) >= 10000:
+                self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - 60}
+                if len(self._hits) >= 10000:
+                    return False
+            dq = self._hits.setdefault(client, deque())
+            while dq and dq[0] <= now - 60:
+                dq.popleft()
+            if len(dq) >= self.per_minute:
+                return False
+            dq.append(now)
+            return True
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Orchestrator builder
-# ═══════════════════════════════════════════════════════════════════════════════
 def _build_orchestrator():
     connector = None
     try:
@@ -209,7 +229,7 @@ def _build_orchestrator():
             if clients:
                 llm_manager = LLMManager(clients=clients)
         except Exception as e:
-            print(f"[orchestrator] LLM manager unavailable: {e}")
+            print(f"[orchestrator] LLM manager unavailable: {type(e).__name__}")
 
         # ── Database connector ─────────────────────────────────────────────────
         db_url    = settings.SQLITE_URL
@@ -229,7 +249,7 @@ def _build_orchestrator():
             registry = SchemaRegistry(connector=connector)
             registry.discover()
         except Exception as e:
-            print(f"[orchestrator] schema registry unavailable: {e}")
+            print(f"[orchestrator] schema registry unavailable: {type(e).__name__}")
 
         # ── Semantic layer ─────────────────────────────────────────────────────
         semantic = None
@@ -237,7 +257,7 @@ def _build_orchestrator():
             from database.semantic_layer import SemanticLayer
             semantic = SemanticLayer()
         except Exception as e:
-            print(f"[orchestrator] semantic layer unavailable: {e}")
+            print(f"[orchestrator] semantic layer unavailable: {type(e).__name__}")
 
         # ── Real RAG pipeline ──────────────────────────────────────────────────
         rag_pipeline = _build_rag_pipeline(llm_manager=llm_manager)
@@ -297,7 +317,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -307,27 +327,27 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     tracing.setup_tracing()
 
     # ── Register Phase 1 route modules ────────────────────────────────────────
-    app.include_router(forecasting_routes.router,        prefix="/api/forecast")
+    app.include_router(forecasting_routes.router,        prefix="/api/forecast", dependencies=[Depends(staff)])
     print(f"[routes] Registered forecasting router — total app routes: {len(app.routes)}")
-    app.include_router(customer_routes.router,           prefix="/api/customer")
+    app.include_router(customer_routes.router,           prefix="/api/customer", dependencies=[Depends(staff)])
     print(f"[routes] Registered customer router — total app routes: {len(app.routes)}")
-    app.include_router(anomaly_routes.router,            prefix="/api/anomaly")
+    app.include_router(anomaly_routes.router,            prefix="/api/anomaly", dependencies=[Depends(staff)])
     print(f"[routes] Registered anomaly router — total app routes: {len(app.routes)}")
-    app.include_router(advanced_analytics_routes.router, prefix="/api/analytics")
+    app.include_router(advanced_analytics_routes.router, prefix="/api/analytics", dependencies=[Depends(staff)])
     print(f"[routes] Registered advanced_analytics router — total app routes: {len(app.routes)}")
-    app.include_router(graph_routes.router,              prefix="/api/graph")
+    app.include_router(graph_routes.router,              prefix="/api/graph", dependencies=[Depends(administrator)])
     print(f"[routes] Registered graph router — total app routes: {len(app.routes)}")
-    app.include_router(voice_routes.router,              prefix="/api/voice")
+    app.include_router(voice_routes.router,              prefix="/api/voice", dependencies=[Depends(staff)])
     print(f"[routes] Registered voice router — total app routes: {len(app.routes)}")
-    app.include_router(governance_routes.router,         prefix="/api/governance")
+    app.include_router(governance_routes.router,         prefix="/api/governance", dependencies=[Depends(administrator)])
     print(f"[routes] Registered governance router — total app routes: {len(app.routes)}")
-    app.include_router(llm_routes.router,                prefix="/api/llm")
+    app.include_router(llm_routes.router,                prefix="/api/llm", dependencies=[Depends(administrator)])
     print(f"[routes] Registered llm router — total app routes: {len(app.routes)}")
     app.include_router(mcp_routes.router,                prefix="/api/mcp")
     print(f"[routes] Registered mcp router — total app routes: {len(app.routes)}")
-    app.include_router(monitoring_routes.router,         prefix="/api/monitoring")
+    app.include_router(monitoring_routes.router,         prefix="/api/monitoring", dependencies=[Depends(administrator)])
     print(f"[routes] Registered monitoring router — total app routes: {len(app.routes)}")
-    app.include_router(reports_enhanced.router,          prefix="/api/reports/enhanced")
+    app.include_router(reports_enhanced.router,          prefix="/api/reports/enhanced", dependencies=[Depends(administrator)])
     print(f"[routes] Registered reports_enhanced router — total app routes: {len(app.routes)}")
 
     # ── Build orchestrator ────────────────────────────────────────────────────
@@ -344,7 +364,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     app.state.health_checker = health_checker
     app.state.connector      = connector
 
-    install_handlers(app, RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN))
+    install_handlers(app, RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN),
+                     RateLimiterMiddleware(settings.AUTH_RATE_LIMIT_PER_MIN))
 
     @app.get("/live")
     def live():
@@ -363,26 +384,37 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         return HealthResponse(status=status, components=comps)
 
     @app.get("/metrics")
-    def metrics():
+    def metrics(user: str = Depends(administrator)):
         return PlainTextResponse(metrics_payload(), media_type="text/plain")
 
     # =========================================================================
     # AUTH
     # =========================================================================
-    def _register(creds: UserCredentials) -> Token:
+    def _register(creds: UserCredentials, request: Request) -> Token:
+        if access.restricted():
+            raise HTTPException(403, "Account provisioning requires an operator")
+        if not access.valid_account(creds.username, creds.password):
+            raise HTTPException(422, "Use a named account and at least 12 password characters, up to 72 bytes")
         if not register_user(creds.username, creds.password):
-            raise HTTPException(status_code=400, detail="user exists")
+            raise HTTPException(409, "Account unavailable")
+        request.state.actor = creds.username
         return Token(access_token=create_access_token(creds.username))
 
-    def _login(creds: UserCredentials) -> Token:
-        if (creds.username == "guest" and creds.password == "guest") or (creds.username == "admin" and creds.password == "admin"):
-            register_user(creds.username, creds.password)
-            return Token(access_token=create_access_token(creds.username))
-        if not authenticate(creds.username, creds.password):
-            if register_user(creds.username, creds.password):
-                return Token(access_token=create_access_token(creds.username))
-            raise HTTPException(status_code=401, detail="bad credentials")
+    def _login(creds: UserCredentials, request: Request) -> Token:
+        if (creds.username.casefold() in {"admin", "guest"} or not creds.username.strip()
+                or len(creds.username) > 96 or not creds.password or len(creds.password.encode()) > 72
+                or not authenticate(creds.username, creds.password)):
+            raise HTTPException(401, "Invalid credentials")
+        request.state.actor = creds.username
         return Token(access_token=create_access_token(creds.username))
+
+    @app.get("/api/auth/options")
+    def auth_options():
+        return {"registration": not access.restricted()}
+
+    @app.get("/api/auth/me")
+    def current_account(user: str = Depends(get_current_user)):
+        return {"username": user, "role": access.role(user)}
 
     app.post("/api/auth/register", response_model=Token)(_register)
     app.post("/api/auth/login",    response_model=Token)(_login)
@@ -395,8 +427,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         return hashlib.sha256(json.dumps([user, session_id]).encode()).hexdigest()
 
     def run_turn(user, session_id, question, parallel=False, approval_id=None, approve=None):
-        if not question.strip():
-            raise HTTPException(400, "Question is required")
+        if not question.strip() or len(question) > 2000:
+            raise HTTPException(400, "Question must contain 1 to 2000 characters")
         key = session_key(user, session_id)
         if len(session_id) > 128:
             raise HTTPException(422, "Session ID too long")
@@ -564,9 +596,6 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "retries": st.get("retries", 0),
                     "corrected": st.get("corrected", False),
                     "answer_type": st.get("answer_type"),
-                    "context_used": bool(st.get("context_used")),
-            "context_summary": st.get("conversation", {}).get("summary", []),
-                    "resolved_question": st.get("question"),
                 }
                 yield f"event: done\ndata: {json.dumps(final)}\n\n"
             except Exception as e:
@@ -700,7 +729,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     # DATABASES
     # =========================================================================
     @app.get("/api/databases/schema")
-    def db_schema(user: str = Depends(get_current_user)):
+    def db_schema(user: str = Depends(staff)):
         if not app.state.connector:
             raise HTTPException(status_code=503, detail="database not configured")
         conn   = app.state.connector
@@ -720,15 +749,18 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 })
             except Exception as e:
                 tables.append({
-                    "name": name, "columns": [], "row_count": 0, "error": str(e)
+                    "name": name, "columns": [], "row_count": 0, "error": "Schema unavailable"
                 })
         return {"tables": tables}
 
     @app.post("/api/databases/query")
-    def db_query(payload: Dict[str, Any], user: str = Depends(get_current_user)):
+    def db_query(payload: Dict[str, Any], user: str = Depends(administrator)):
         if not app.state.connector:
             raise HTTPException(status_code=503, detail="database not configured")
-        sql = payload.get("sql", "").strip()
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or len(sql) > 16000:
+            raise HTTPException(400, "Invalid query")
+        sql = sql.strip()
         if not sql:
             raise HTTPException(status_code=400, detail="sql required")
         try:
@@ -741,24 +773,24 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             res = validator.validate(sql)
             if not res.ok:
                 raise HTTPException(
-                    status_code=400, detail=f"unsafe SQL: {res.reason}"
+                    status_code=400, detail="Query rejected by read policy"
                 )
             safe_sql = res.sanitized_sql
         except HTTPException:
             raise
         except Exception:
-            safe_sql = sql
+            raise HTTPException(503, "Query validation unavailable") from None
         try:
             rows = app.state.connector.execute(safe_sql)
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"query failed: {e}")
+            raise HTTPException(400, "Query execution failed") from None
         columns = list(rows[0].keys()) if rows else []
         return {
             "rows": rows, "columns": columns, "count": len(rows), "sql": safe_sql
         }
 
     @app.get("/api/databases")
-    def list_databases(user: str = Depends(get_current_user)):
+    def list_databases(user: str = Depends(staff)):
         return {"databases": [
             {
                 "name":    "business",
@@ -803,7 +835,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             from reports.generators import ALL_GENERATORS
         except Exception as e:
             raise HTTPException(
-                status_code=500, detail=f"report generators unavailable: {e}"
+                status_code=500, detail=f"report generators unavailable: {type(e).__name__}"
             )
 
         report_id = str(uuid.uuid4())
@@ -822,7 +854,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 gen.generate(report_data, str(out_path))
                 paths[fmt] = f"/api/reports/download/{report_id}.{ext}"
             except Exception as e:
-                errors[fmt] = str(e)
+                errors[fmt] = "Report generation failed"
 
         record = {
             "id":         report_id,
@@ -833,37 +865,41 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "created_at": datetime.utcnow().isoformat(),
             "user":       user,
         }
-        _REPORTS.append(record)
         db_save_report(record)
         return {"report_id": report_id, "paths": paths, "errors": errors, **record}
 
     @app.get("/api/reports/history")
     def reports_history(user: str = Depends(get_current_user)):
-        db_reps = db_list_reports()
-        return db_reps if db_reps else _REPORTS
+        return db_list_reports(user)
 
     @app.get("/api/reports")
     def list_reports_alias(user: str = Depends(get_current_user)):
-        db_reps = db_list_reports()
-        return db_reps if db_reps else _REPORTS
+        return db_list_reports(user)
 
 
     @app.get("/api/reports/download/{filename}")
-    def download_report(filename: str):
+    def download_report(filename: str, user: str = Depends(get_current_user)):
+        link = "/api/reports/download/" + filename
         path = REPORTS_DIR / filename
-        if not path.exists():
+        if (path.is_symlink() or path.resolve().parent != REPORTS_DIR.resolve() or not path.is_file() or
+                not any(link in report["paths"].values() for report in db_list_reports(user))):
             raise HTTPException(status_code=404, detail="report not found")
-        return FileResponse(str(path), filename=filename)
+        return FileResponse(str(path), filename=filename, media_type="application/octet-stream")
 
     # =========================================================================
     # DIRECT CHAT & NARRATIVE GENERATION (BYPASSES SQL/RAG ROUTER)
     # =========================================================================
     @app.post("/api/chat/general")
     def general_chat(payload: Dict[str, Any], user: str = Depends(get_current_user)):
-        question = payload.get("question", "").strip()
-        if not question:
-            raise HTTPException(status_code=400, detail="question required")
+        question = payload.get("question")
+        if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+            raise HTTPException(400, "Question must contain 1 to 2000 characters")
+        question = question.strip()
         
+        from tools.turn import suspicious
+        from graph.conditions import needs_hitl
+        if suspicious(question) or needs_hitl({"question": question}):
+            raise HTTPException(403, "Use the analysis flow for sensitive questions")
         from agents.intent import conversational
         answer = conversational(question.lower().rstrip("?.! "))
         if not answer:
@@ -895,7 +931,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
             "sessions":   len(db_list_sessions(user)),
             "documents":  len(docs),
-            "reports":    len(_REPORTS),
+            "reports":    len(db_list_reports(user)),
             "rag_status": rag_status,
             "rag_chunks": count,
             "vector_available": ready,
@@ -945,7 +981,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         with history_lock:
-            history.appendleft((user, dict(question=req.question[:200], **result.model_dump(),
+            history.appendleft((user, dict(question=access.mask(req.question)[:200], **result.model_dump(),
                                            timestamp=datetime.utcnow().isoformat())))
         return result
 
@@ -1008,36 +1044,12 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
 
     # 5. LIVE DEMO SIMULATION
     @app.post("/api/demo/simulate")
-    def simulate_demo(req: SimulateRequest, user: str = Depends(get_current_user)):
-        stype = req.type.lower()
-        if not app.state.connector:
-            return {"success": False, "description": "Database connector unavailable", "affected_rows": 0}
-
-        try:
-            conn = app.state.connector
-            if stype == "sale":
-                conn.execute(
-                    "INSERT INTO sales (customer_id, product_id, region_id, company_id, quantity, unit_price, revenue, sale_date) "
-                    "VALUES (1, 1, 1, 1, 1, 9999.99, 9999.99, DATE('now'))"
-                )
-                desc = "Simulated high-value sale inserted ($9,999.99)."
-                rows = 1
-            elif stype == "anomaly":
-                conn.execute(
-                    "INSERT INTO sales (customer_id, product_id, region_id, company_id, quantity, unit_price, revenue, sale_date) "
-                    "VALUES (1, 1, 2, 1, 1, -5000.00, -5000.00, DATE('now'))"
-                )
-                desc = "Simulated negative sales anomaly inserted (-$5,000.00)."
-                rows = 1
-            elif stype == "reset":
-                desc = "Demo state reset to default."
-                rows = 0
-            else:
-                desc = f"Simulated event '{stype}' processed."
-                rows = 1
-            return {"success": True, "description": desc, "affected_rows": rows}
-        except Exception as e:
-            return {"success": False, "description": f"Simulation error: {e}", "affected_rows": 0}
+    def simulate_demo(req: SimulateRequest, user: str = Depends(staff)):
+        descriptions = {"sale": "Example high-value sale of $9,999.99",
+                        "anomaly": "Example negative adjustment of $5,000.00",
+                        "reset": "No persistent simulation state"}
+        return {"success": True, "preview": True, "affected_rows": 0,
+                "description": descriptions.get(req.type.lower(), "Example event") + ". Preview only. No rows changed."}
 
     print(f"[routes] Final route count: {len(app.routes)}")
     return app

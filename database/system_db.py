@@ -32,6 +32,8 @@ def init_system_db() -> None:
     """Initialize system DB schema if tables do not exist."""
     with _get_connection() as conn:
         cursor = conn.cursor()
+        cursor.execute("""CREATE TABLE IF NOT EXISTS account_roles (
+            username TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('member','analyst','admin')))""")
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 username TEXT PRIMARY KEY,
@@ -250,10 +252,11 @@ def db_save_report(record: Dict[str, Any]) -> None:
         conn.commit()
 
 
-def db_list_reports() -> List[Dict[str, Any]]:
+def db_list_reports(username: Optional[str] = None) -> List[Dict[str, Any]]:
     init_system_db()
     with _get_connection() as conn:
-        rows = conn.execute("SELECT * FROM reports ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("SELECT * FROM reports WHERE (? IS NULL OR username=?) ORDER BY created_at DESC",
+                            (username, username)).fetchall()
         return [
             {
                 "id": r["id"],

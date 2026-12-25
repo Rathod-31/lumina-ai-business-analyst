@@ -30,6 +30,8 @@ _CONTROL = re.compile(
 
 def suspicious(text):
     normalized = unicodedata.normalize("NFKC", text).casefold()
+    if re.search(r"(?m)^\s*(?:system|developer|assistant)\s*:|<\s*/?\s*(?:system|developer|tool_call)\b", normalized):
+        return True
     return bool(_CONTROL.search("".join(c for c in normalized if unicodedata.category(c) != "Cf")))
 
 

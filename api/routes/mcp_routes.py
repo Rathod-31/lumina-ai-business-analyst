@@ -15,7 +15,7 @@ _lock = Lock()
 
 def current_user(request: Request):
     from api.main import get_current_user
-    return get_current_user(request.headers.get("authorization"))
+    return get_current_user(request, request.headers.get("authorization"))
 
 
 @router.get("/tools")

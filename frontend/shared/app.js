@@ -57,27 +57,6 @@ const API_BASE = (typeof window !== 'undefined' && window.location.origin)
       sessionStorage.removeItem(TOKEN_KEY);
     } catch(e) {}
   }
-  async function autoLoginApp() {
-    try {
-      const res = await fetch(API_BASE + '/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'guest', password: 'guest' })
-      });
-      const data = await res.json();
-      if (data && data.access_token) {
-        setToken(data.access_token);
-        return data.access_token;
-      }
-    } catch(e) {
-      console.warn('[App] Auto-login failed:', e);
-    }
-    return null;
-  }
-
-  if (!getToken()) {
-    autoLoginApp();
-  }
   function isAuthenticated() { return !!getToken(); }
 
   function getUsernameFromToken() {
@@ -90,12 +69,9 @@ const API_BASE = (typeof window !== 'undefined' && window.location.origin)
   }
 
   function requireAuth() {
-    if (!isAuthenticated()) {
-      autoLoginApp().then(t => {
-        if (!t) console.warn('[App] Guest login unresolved');
-      });
-    }
-    return true;
+    if (isAuthenticated()) return true;
+    window.location.replace('/pages/auth.html');
+    return false;
   }
 
   function logout() {
@@ -126,7 +102,7 @@ const API_BASE = (typeof window !== 'undefined' && window.location.origin)
   async function _handle(res) {
     if (res.status === 401) {
       clearToken();
-      await autoLoginApp();
+      requireAuth();
       return null;
     }
     if (!res.ok) {

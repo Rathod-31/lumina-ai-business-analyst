@@ -37,10 +37,10 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     # ---- LLM API keys ----
-    GROQ_API_KEY: str = ""
-    GROQ_API_KEYS: str = ""
-    GEMINI_API_KEY: str = ""
-    GEMINI_API_KEYS: str = ""
+    GROQ_API_KEY: str = Field(default="", repr=False)
+    GROQ_API_KEYS: str = Field(default="", repr=False)
+    GEMINI_API_KEY: str = Field(default="", repr=False)
+    GEMINI_API_KEYS: str = Field(default="", repr=False)
 
     # ---- Ollama ----
     OLLAMA_BASE_URL: str = "http://localhost:11434"
@@ -60,23 +60,25 @@ class Settings(BaseSettings):
 
     # ---- Vector stores ----
     QDRANT_URL: str = "http://localhost:6333"
-    QDRANT_API_KEY: str = ""
+    QDRANT_API_KEY: str = Field(default="", repr=False)
     CHROMA_HOST: str = "localhost"
     CHROMA_PORT: int = 8000
 
     # ---- Observability ----
-    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_API_KEY: str = Field(default="", repr=False)
     LANGSMITH_PROJECT: str = "ai-business-analyst"
     LANGSMITH_TRACING: bool = False
     OTEL_EXPORTER_OTLP_ENDPOINT: str = "http://localhost:4317"
 
     # ---- Security ----
-    JWT_SECRET: str = "change_me"
+    JWT_SECRET: str = Field(default="change_me", repr=False)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 60
 
     # ---- Rate limits ----
     API_RATE_LIMIT_PER_MIN: int = 100
+    AUTH_RATE_LIMIT_PER_MIN: int = 10
+    CORS_ORIGINS: str = ""
     SQL_QUERY_TIMEOUT_SECONDS: int = 30
     SQL_MAX_ROWS: int = 10000
 
@@ -105,15 +107,22 @@ class Settings(BaseSettings):
         if (url.drivername != "sqlite" or not url.database
                 or url.database == ":memory:" or url.query):
             raise ValueError("SQLITE_URL must identify a file-backed SQLite database")
-        if min(self.JWT_EXPIRE_MINUTES, self.API_RATE_LIMIT_PER_MIN,
+        if min(self.JWT_EXPIRE_MINUTES, self.API_RATE_LIMIT_PER_MIN, self.AUTH_RATE_LIMIT_PER_MIN,
                self.SQL_QUERY_TIMEOUT_SECONDS, self.SQL_MAX_ROWS) < 1:
             raise ValueError("Token lifetime, rate and SQL limits must be positive")
-        if self.is_production:
+        if self.JWT_ALGORITHM != "HS256":
+            raise ValueError("Use HS256 for the configured symmetric JWT secret")
+        if "*" in self.CORS_ORIGINS:
+            raise ValueError("Set explicit browser origins")
+        if self.APP_ENV in {"staging", "production"}:
             secret = self.JWT_SECRET.strip()
             if len(secret) < 32 or secret.lower().startswith(("change", "replace", "your-")) or secret == type(self).model_fields["JWT_SECRET"].default:
                 raise ValueError("Set a private JWT_SECRET of at least 32 characters in production")
             if self.DEBUG:
                 raise ValueError("Disable DEBUG in production")
+        elif self.JWT_SECRET == type(self).model_fields["JWT_SECRET"].default or not self.JWT_SECRET.strip():
+            import secrets
+            self.JWT_SECRET = secrets.token_urlsafe(48)
         return self
 
     # ---- Derived helpers ----

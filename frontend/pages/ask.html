@@ -831,7 +831,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeSqlModal(); }
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!Lumina.requireAuth()) return;
+  try {
+    await Lumina.apiGet('/api/auth/me');
+  } catch {
+    document.getElementById('promptInput').disabled = true;
+    return;
+  }
   loadSessionsFromStorage();
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -841,7 +848,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (q) {
     document.getElementById('promptInput').value = q;
-    submitAnalysis();
   }
 });
 
