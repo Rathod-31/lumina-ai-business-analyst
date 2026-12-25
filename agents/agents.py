@@ -298,7 +298,7 @@ Reply with ONLY the category name, nothing else.
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
         question = state.get("question", "")
         
-        from agents.intent import direct, early_decision, semantic_match
+        from agents.intent import direct, early_decision, semantic_match, weak_intent
         if early_decision(state, self._ask):
             return state
 
@@ -339,11 +339,16 @@ Reply with ONLY the category name, nothing else.
                     return direct(state, "clarify", "Should I query sales, search a document or analyze a trend?")
                 state["semantic_similarity"] = similarity
                 state["route_reason"] = f"Local semantic match (cosine {similarity:.2f}, gap {gap:.2f})"
-            elif state.get("has_documents"):
-                best_route = "rag_only"
-                state["route_reason"] = "Search available documents for matching evidence"
+            elif fallback := weak_intent(question):
+                if fallback == "clarify":
+                    return direct(state, "clarify", "Which sales metric or document should I use? Please name it.")
+                best_route = fallback
+                scores[best_route] = 10
+                state["route_reason"] = "Recognized document field or policy lookup"
             else:
-                best_route = self._llm_route_decision(question) or "off_topic"
+                # Do not send previously local, unrecognized file-owner queries to a provider.
+                best_route = "off_topic" if state.get("has_documents") else (
+                    self._llm_route_decision(question) or "off_topic")
                 if best_route == "off_topic":
                     state.update(off_topic=True, route="off_topic", route_scores=scores,
                                  route_reason="No supported business or document intent")

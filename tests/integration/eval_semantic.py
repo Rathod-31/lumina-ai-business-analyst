@@ -1,4 +1,6 @@
 """Run the local-model routing benchmark with preinstalled MiniLM weights."""
+from pathlib import Path
+
 from agents.agents import PlannerAgent
 from rag.embeddings.embedder import EmbeddingManager
 from tools.turn import plan
@@ -40,16 +42,22 @@ def evaluate():
         raise RuntimeError("A local semantic embedding provider is required")
     failures = []
     total = 0
-    for expected, questions in CASES.items():
-        for question in questions:
+    sources = Path(__file__).with_name("intent_sources.tsv").read_text(encoding="utf8")
+    cases = [(route, q, True) for route, questions in CASES.items() for q in questions]
+    for line in sources.splitlines():
+        route, question = line.split("\t")
+        cases.append((route, question, False))
+    for available in (False, True):
+        for expected, question, check_embedding in cases:
             total += 1
-            result = planner.run({"question": question})
+            result = planner.run({"question": question, "has_documents": available})
             selected = plan(result)
-            if result["route"] != expected or (
-                expected in {"analytics_focus", "rag_only"}
-                and (not result.get("semantic_similarity") or selected["selection_score"] < 0.5)
-            ):
-                failures.append((question, expected, result["route"]))
+            needs_embedding = check_embedding and expected in {"analytics_focus", "rag_only"}
+            if (result["route"] != expected
+                    or (needs_embedding and not result.get("semantic_similarity"))
+                    or (selected["tools"] and selected["selection_score"] < 0.5)
+                    or (expected in {"off_topic", "clarify"} and selected["tools"])):
+                failures.append((question, expected, result["route"], f"documents={available}"))
     print(f"Correct routes {total - len(failures)}/{total}")
     for case in failures:
         print(*case, sep=" | ")

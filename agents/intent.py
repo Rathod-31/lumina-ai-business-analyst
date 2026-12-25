@@ -196,6 +196,26 @@ def context(state, previous):
         state["context_used"] = True
 
 
+# A field or policy lookup may omit the filename. Availability alone is not intent.
+_DOCUMENT_FIELD = re.compile(
+    r"\b(?:annual leave|paid (?:time off|leave|vacation)|vacation days?|leave (?:balance|entitlement)|"
+    r"notice period|warranty|refund(?:s|ed|able)?|money back|cancellation (?:terms|deadline|fee)|"
+    r"return window|reimbursement|invoice (?:number|date|amount)|payment terms|"
+    r"(?:phone|mobile|contact) number|email address|project code|expiry date|renewal date)\b", re.I)
+_UNSPECIFIED = re.compile(
+    r"\b(?:numbers?|figures?|targets?|totals?|metrics?|budget|amounts?|deadlines?|"
+    r"this value|the value|these results|that figure)\b", re.I)
+
+
+def weak_intent(question):
+    """Resolve missing-source cases after rules and local semantic matching."""
+    if _DOCUMENT_FIELD.search(question):
+        return "rag_only"
+    if _UNSPECIFIED.search(question):
+        return "clarify"
+    return None
+
+
 def early_decision(state, ask):
     q = " ".join(state["question"].lower().split()).rstrip("?.! ")
     answer = conversational(q)

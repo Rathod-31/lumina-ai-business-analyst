@@ -125,7 +125,7 @@ class Orchestrator:
         elif route not in {"general", "clarify", "sql_only", "rag_only", "both", "analytics_focus"}:
             direct(state, "clarify", "Please specify a metric or a document.")
         state["tool_plan"] = turn.plan(state)
-        if (state.get("document_owner") and turn.SALES in state["tool_plan"]["tools"]
+        if (state.get("document_owner") and state["tool_plan"]["tools"]
                 and state["tool_plan"]["selection_score"] < 0.5):
             direct(state, "clarify", "Please specify the sales metric or document you want to analyze.")
             state["tool_plan"].update(tools=[], mode="clarify")
