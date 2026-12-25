@@ -88,6 +88,27 @@ def context(state, previous):
     previous = previous or {}
     if not 0 <= time.time() - previous.get("context_time", 0) <= 1800:
         previous = {}
+    if q in {"summarize this conversation", "summarize this chat", "what did we discuss", "recap this chat"}:
+        topics = previous.get("summary", [])
+        state["context_used"] = bool(topics)
+        return direct(state, "general", "Recent analysis topics in order — " + " → ".join(topics)
+                      if topics else "No recent analysis topics in this conversation.")
+    if re.fullmatch(r"(?:now )?(?:show |give me )?(?:only )?(?:the )?(?:highest|best|top)(?:[ -]performing)? region", q):
+        if not previous.get("regional"):
+            return direct(state, "clarify", "Which metric and period should I use to rank regions?")
+        state.update(question="Top 1 region by total revenue", context_used=True)
+        return
+    if re.fullmatch(r"(?:now )?compare (?:it|that|this|that region|this region) (?:with|to|against) (?:last|previous) year", q):
+        from memory.turns import REGIONS
+        selected = previous.get("selected")
+        if selected not in REGIONS:
+            return direct(state, "clarify", "Which single region should I compare with last year?")
+        state.update(question=f"Compare year-to-date revenue in {selected} with last year", context_used=True)
+        return
+    if re.fullmatch(r"(?:what (?:could be|is|was) the (?:reason|cause) (?:behind|for) (?:this|that|the) change|why did (?:this|it|that) (?:change|happen)|why)", q) and previous.get("compared"):
+        state.update(context_used=True)
+        return direct(state, "general", "The two revenue totals show a difference but cannot establish its cause. "
+                      "Check order volume, average order value and product mix, or upload a report with evidence.")
     prior = previous.get("question", "")
     if re.match(r"^(select|with)\b", prior, re.I):
         prior = ""
@@ -99,6 +120,8 @@ def context(state, previous):
     if route == "clarify" and previous.get("pending_group") and re.fullmatch(r"(?:total )?(?:revenue|sales)", q):
         rewritten = f"{q} by {previous['pending_group']}"
     elif group or region:
+        if previous.get("selected") or previous.get("compared"):
+            return direct(state, "clarify", "Which region and time period should I keep for this breakdown?")
         if route != "sql_only" or not re.search(r"\b(revenue|sales)\b", prior, re.I):
             if group:
                 state["pending_group"] = group[1]

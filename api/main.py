@@ -57,8 +57,9 @@ from rag import scoped
 import re
 
 # ── System Database Persistence ────────────────────────────────────────────────
+from memory import turns
 from database.system_db import (
-    db_save_session, db_get_session, db_list_sessions,
+    db_get_session, db_list_sessions,
     db_save_document, db_delete_document,
     db_save_report, db_list_reports
 )
@@ -76,7 +77,7 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 _REPORTS:   List[Dict[str, Any]] = []
 _SESSIONS:  Dict[str, Dict[str, Any]] = {}
 _EVAL_HISTORY: List[Dict[str, Any]] = []
-_MEMORY_STORE: List[Dict[str, Any]] = []
+
 
 # ── Module-level RAG pipeline singleton ───────────────────────────────────────
 _RAG_PIPELINE: Optional[Any] = None
@@ -397,27 +398,24 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         if not question.strip():
             raise HTTPException(400, "Question is required")
         key = session_key(user, session_id)
-        saved = db_get_session(key) if session_id and session_id != "default" else None
-        previous = None
-        if saved and saved["user"] == user:
-            last = saved["state"]
-            previous = {k: last[k] for k in ("question", "context_time", "route", "pending_group") if k in last}
-            previous["citations"] = [
-                {"source": c.get("source"), "doc_id": c.get("doc_id")}
-                for c in last.get("citations", [])
-            ]
+        if len(session_id) > 128:
+            raise HTTPException(422, "Session ID too long")
+        revision = turns.begin(key)
+        scoped_session = bool(session_id.strip() and session_id != "default")
+        previous = turns.recent(db_get_session(key), user) if scoped_session else None
         from graph.approval import InvalidApproval
         try:
             state = app.state.orchestrator.run(
-                question.strip(), thread_id=key, parallel=parallel, document_owner=user,
+                question.strip(), thread_id=key + ":" + revision, parallel=parallel, document_owner=user,
                 previous=previous, approval_id=approval_id, approve=approve)
         except InvalidApproval:
             raise HTTPException(409, "Confirmation invalid or expired. Submit the question again.")
         if state.get("route") == "approval":
             return state
-        db_save_session(key, user, question, dict(state))
-        _SESSIONS[key] = {"question": question, "state": dict(state), "user": user,
-                          "created_at": datetime.utcnow().isoformat()}
+        if scoped_session:
+            state["conversation"] = turns.summarize(state, previous)
+        if not turns.commit(key, revision, user, question, state):
+            raise HTTPException(409, "Conversation changed or was cleared. Please retry.")
         return state
 
     @app.post("/api/analysis", response_model=AnalysisResponse)
@@ -443,6 +441,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         resp_kwargs = {
             "question": req.question,
             "context_used": bool(st.get("context_used")),
+            "context_summary": st.get("conversation", {}).get("summary", []),
             "resolved_question": st.get("question"),
             "route": route,
             "answer_type": answer_type,
@@ -554,6 +553,9 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "results":   res_rows,
                     "columns":   res_cols,
                     "route":     st.get("route", ""),
+                    "context_used": bool(st.get("context_used")),
+                    "resolved_question": st.get("question"),
+                    "context_summary": st.get("conversation", {}).get("summary", []),
                     "hitl_flag": st.get("hitl_flag", False),
                     "approval_id": st.get("approval_id"),
                     "verification": st.get("verification"),
@@ -563,6 +565,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "corrected": st.get("corrected", False),
                     "answer_type": st.get("answer_type"),
                     "context_used": bool(st.get("context_used")),
+            "context_summary": st.get("conversation", {}).get("summary", []),
                     "resolved_question": st.get("question"),
                 }
                 yield f"event: done\ndata: {json.dumps(final)}\n\n"
@@ -776,7 +779,8 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         formats    = payload.get("formats", ["pdf", "html", "json", "markdown"])
 
         key = session_key(user, session_id)
-        sess = db_get_session(key) or _SESSIONS.get(key)
+        turns.prepare()
+        sess = db_get_session(key)
         if not sess:
             # Only allow pre-upgrade lookups with a matching owner.
             sess = db_get_session(session_id)
@@ -889,7 +893,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         rag_status = "hybrid" if indexed else "full_text" if count else "empty"
         return {
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
-            "sessions":   len(_SESSIONS),
+            "sessions":   len(db_list_sessions(user)),
             "documents":  len(docs),
             "reports":    len(_REPORTS),
             "rag_status": rag_status,
@@ -964,25 +968,26 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     # 3. AI MEMORY (save / recall)
     @app.post("/api/memory/save")
     def save_memory(req: MemorySaveRequest, user: str = Depends(get_current_user)):
-        entry = {
-            "id": str(uuid.uuid4()),
-            "question": req.question,
-            "answer": req.answer,
-            "session_id": req.session_id,
-            "user": user,
-            "created_at": datetime.utcnow().isoformat(),
-            "metadata": req.metadata or {}
-        }
-        _MEMORY_STORE.append(entry)
-        return {"status": "saved", "memory_id": entry["id"]}
+        try:
+            return {"status": "saved", "memory_id": turns.save(user, req)}
+        except ValueError:
+            raise HTTPException(422, "Provide a question, answer and compact metadata") from None
 
     @app.get("/api/memory/recall")
     def recall_memory(query: str = "", user: str = Depends(get_current_user)):
-        if not query:
-            return {"memories": _MEMORY_STORE[-10:]}
-        q_lower = query.lower()
-        matches = [m for m in _MEMORY_STORE if q_lower in m["question"].lower() or q_lower in m["answer"].lower()]
-        return {"memories": matches[:10]}
+        return {"memories": turns.recall(user, query)}
+
+    @app.delete("/api/memory/session")
+    def forget_session(session_id: str = Query(min_length=1, max_length=128),
+                       user: str = Depends(get_current_user)):
+        turns.forget(user, session_id, session_key(user, session_id))
+        return {"status": "deleted"}
+
+    @app.delete("/api/memory/saved/{item}")
+    def delete_memory(item: str, user: str = Depends(get_current_user)):
+        if not turns.remove(user, item):
+            raise HTTPException(404, "Saved answer not found")
+        return {"status": "deleted"}
 
     # 4. PROACTIVE ALERTS
     @app.get("/api/alerts/proactive")

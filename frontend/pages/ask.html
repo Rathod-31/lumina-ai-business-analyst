@@ -619,6 +619,12 @@ a{color:inherit;text-decoration:none;}
   .main-console{margin-left:60px;}
   .dev-panel{position:fixed; right:0; top:56px; bottom:0; z-index:30;}
 }
+#savedPanel {width:min(560px,92vw); max-height:80vh; background:#101b30; color:#e5edf9; border:1px solid #344765; border-radius:16px; padding:22px;}
+#savedPanel::backdrop {background:rgba(2,8,23,.72)}
+#savedPanel article {border-top:1px solid #344765; padding:14px 0; overflow-wrap:anywhere}
+#savedPanel p {white-space:pre-wrap; font-size:14px; line-height:1.55}
+#savedPanel button {color:#bfdbfe; background:#203250; border:0; border-radius:7px; padding:8px 12px; margin:4px; cursor:pointer}
+#savedPanel input {width:100%; padding:10px; background:#172641; border:1px solid #344765; color:white; margin:12px 0}
 </style>
 </head>
 <body>
@@ -666,6 +672,7 @@ a{color:inherit;text-decoration:none;}
     <header class="topbar">
       <div class="topbar-title" id="activeSessionTitle">Multi-Agent AI Analyst Console</div>
       <div class="topbar-actions">
+        <button type="button" class="btn-dev-toggle" id="savedOpen" onclick="openSaved()">Saved answers</button>
         <button type="button" id="devToggleBtn" onclick="toggleDevPanel()" class="btn-dev-toggle">🔬 Dev View: OFF</button>
         <button type="button" onclick="createNewSession()" class="btn-new-analysis">+ New Analysis</button>
       </div>
@@ -801,6 +808,13 @@ a{color:inherit;text-decoration:none;}
   </div>
 </div>
 
+<dialog id="savedPanel" aria-label="Saved answers">
+  <button style="float:right" onclick="this.closest('dialog').close()">Close</button>
+  <h2>Saved answers</h2>
+  <p>Private to your account. Up to 50 answers for 30 days. Reuse a question to check current data.</p>
+  <input id="savedFilter" placeholder="Search saved questions and answers" aria-label="Search saved answers">
+  <div id="savedList"></div>
+</dialog>
 <script src="../shared/lumina.js"></script>
 <script>
 let devPanelActive = false;
@@ -881,7 +895,9 @@ function sessionStorageKey() {
 
 function loadSessionsFromStorage() {
   try {
-    activeSessions = JSON.parse(localStorage.getItem(sessionStorageKey()) || '[]');
+    activeSessions = JSON.parse(localStorage.getItem(sessionStorageKey()) || '[]')
+      .filter(s => Date.now() - (s.updatedAt || s.createdAt) < 30 * 86400000);
+    localStorage.setItem(sessionStorageKey(), JSON.stringify(activeSessions));
   } catch(e) { activeSessions = []; }
 
   if (!Array.isArray(activeSessions) || activeSessions.length === 0) {
@@ -951,7 +967,60 @@ function renameSession(id) {
   }
 }
 
-function deleteSession(id) {
+async function openSaved() {
+  const panel = document.getElementById('savedPanel');
+  const list = document.getElementById('savedList');
+  const filter = document.getElementById('savedFilter');
+  list.textContent = 'Loading…';
+  filter.value = '';
+  panel.showModal();
+  try {
+    const data = await Lumina.apiGet('/api/memory/recall');
+    const draw = () => {
+      list.replaceChildren();
+      for (const item of data.memories) {
+        if (!(item.question + ' ' + item.answer).toLowerCase().includes(filter.value.toLowerCase())) continue;
+        const row = document.createElement('article');
+        const title = document.createElement('strong');
+        title.textContent = item.question;
+        const text = document.createElement('p');
+        text.textContent = item.answer;
+        const reuse = document.createElement('button');
+        reuse.textContent = 'Reuse question';
+        reuse.onclick = () => {
+          panel.close();
+          const input = document.getElementById('promptInput');
+          input.value = item.question;
+          input.focus();
+        };
+        const remove = document.createElement('button');
+        remove.textContent = 'Delete saved answer';
+        remove.onclick = async () => {
+          try {
+            await Lumina.apiDelete('/api/memory/saved/' + encodeURIComponent(item.id));
+            data.memories = data.memories.filter(m => m.id !== item.id);
+            draw();
+          } catch { alert('Could not delete this saved answer. Please retry.'); }
+        };
+        row.append(title, text, reuse, remove);
+        list.append(row);
+      }
+      if (!list.childElementCount) list.textContent = 'No matching saved answers.';
+    };
+    filter.oninput = draw;
+    panel.onclose = () => { list.replaceChildren(); filter.oninput = null; };
+    draw();
+  } catch { list.textContent = 'Unable to load saved answers.'; }
+}
+
+async function deleteSession(id) {
+  if (isStreaming || !confirm('Delete this conversation and its saved answers? This also clears its server context.')) return;
+  try {
+    await Lumina.apiDelete('/api/memory/session?session_id=' + encodeURIComponent(id));
+  } catch {
+    alert('Could not clear server context. Your conversation was kept.');
+    return;
+  }
   activeSessions = activeSessions.filter(s => s.id !== id);
   if (activeSessions.length === 0) {
     createNewSession(false);
@@ -1130,7 +1199,7 @@ async function submitAnalysis() {
       citations: res.citations || [],
       answer_type: res.answer_type,
       execution_trace: res.execution_trace || [],
-      tool_plan: res.tool_plan, usage: res.usage,
+      tool_plan: res.tool_plan, usage: res.usage, context_summary: res.context_summary,
       verification: res.verification,
       corrected: res.corrected,
       resolved_question: res.context_used ? res.resolved_question : null,
@@ -1143,6 +1212,7 @@ async function submitAnalysis() {
       ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
+    sess.updatedAt = Date.now();
     sess.messages.push(aiMsgObj);
     saveSessionsToStorage();
     renderAiBubbleCard(aiMsgObj);
@@ -1420,6 +1490,8 @@ function renderAiBubbleCard(msg) {
   const plan = msg.tool_plan || {};
   const usage = msg.usage || {};
   const auditInfo = [];
+  if (Array.isArray(msg.context_summary) && msg.context_summary.length)
+    auditInfo.push('Recent topics · ' + msg.context_summary.join(' → '));
   if (Array.isArray(plan.tools) && plan.tools.length) {
     auditInfo.push('Tools · ' + plan.tools.join(' + ') + ' · ' + plan.mode);
     if (Number.isFinite(plan.selection_score))
@@ -1438,7 +1510,8 @@ function renderAiBubbleCard(msg) {
     <div class="msg-actions">
       <button type="button" class="act-btn" onclick="copyCardText(this)">📋 Copy</button>
       <button type="button" class="act-btn" onclick="retryQuestion(this)">🔄 Retry</button>
-      <button type="button" class="act-btn" onclick="deleteMessageCard(this)">🗑️ Delete</button>
+      <button type="button" class="act-btn save-answer">Save</button>
+      <button type="button" class="act-btn" onclick="deleteMessageCard(this)">Hide</button>
     </div>
 
     <div class="ai-card-meta">
@@ -1501,6 +1574,21 @@ function renderAiBubbleCard(msg) {
   `;
 
   card.dataset.question = msg.question || '';
+  const saveButton = card.querySelector('.save-answer');
+  const sourceSession = currentSessionId;
+  saveButton.hidden = ['error','approval','clarify'].includes(routeName);
+  saveButton.onclick = async () => {
+    saveButton.disabled = true;
+    try {
+      await Lumina.apiPost('/api/memory/save', {
+        session_id: sourceSession, question: msg.resolved_question || msg.question, answer: analysisText
+      });
+      saveButton.textContent = 'Saved';
+    } catch {
+      saveButton.disabled = false;
+      alert('Answer could not be saved.');
+    }
+  };
   area.appendChild(card);
   scrollToBottom();
 

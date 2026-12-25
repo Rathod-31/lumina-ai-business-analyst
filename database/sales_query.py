@@ -111,6 +111,18 @@ class SalesQuery:
 
 def compile_sales(question, today=None):
     q = " ".join(question.lower().split())
+    comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
+    if comparison:
+        now = today or date.today()
+        last = date(now.year - 1, now.month, min(now.day, calendar.monthrange(now.year - 1, now.month)[1]))
+        region = comparison[1].title()
+        sql = (f"SELECT {DIMENSIONS['year']} AS year, {METRICS['total_revenue']} AS total_revenue "
+               f"FROM sales s JOIN {JOINS['r']} WHERE r.name = '{region}' AND ("
+               f"(s.sale_date >= '{last.year}-01-01' AND s.sale_date < '{last + timedelta(days=1)}') OR "
+               f"(s.sale_date >= '{now.year}-01-01' AND s.sale_date < '{now + timedelta(days=1)}')) "
+               f"GROUP BY {DIMENSIONS['year']} ORDER BY year")
+        scope = f"{region}, year to date through {last} and {now}"
+        return SalesQuery(sql, "total_revenue", ("year",), scope, None)
     if re.search(r"\b(profits?|margin|costs?|discounts?|median|growth|percentage|refunds?|yoy|mom|since|before|after|excluding|except|above|below|over|under|more than|less than|per capita)\b|[<>%]", q):
         raise Unsupported
     if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
@@ -225,6 +237,14 @@ def describe(rows, info):
         value = row[metric]
         formatted = f"{value:,.2f}" if "revenue" in metric else f"{value:,}"
         lines.append(f"- {group} — {formatted}" if group else formatted)
+    if ", year to date through " in info["scope"]:
+        if len(rows) == 2:
+            prior, current = (row[metric] for row in rows)
+            delta = current - prior
+            pct = f" ({delta / prior:+.2%})" if prior else " (percentage unavailable from a zero base)"
+            lines.append(f"Year-over-year change {delta:+,.2f}" + pct)
+        else:
+            lines.append("One comparison period has no records. Change is unavailable.")
     if len(rows) > 10:
         lines.append(f"Showing 10 of {len(rows)} returned groups.")
     if info.get("capped"):

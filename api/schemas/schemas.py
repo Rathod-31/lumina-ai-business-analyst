@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, StrictBool
+from pydantic import BaseModel, StrictBool, Field
 
 
 class AnalysisRequest(BaseModel):
@@ -18,6 +18,7 @@ class AnalysisResponse(BaseModel):
     question: str
     route: str
     context_used: bool = False
+    context_summary: List[str] = []
     resolved_question: Optional[str] = None
     answer_type: Optional[str] = "data_analysis"
     processing_time: Optional[float] = 0.0
@@ -128,9 +129,9 @@ class EvalResponse(BaseModel):
 
 
 class MemorySaveRequest(BaseModel):
-    question: str
-    answer: str
-    session_id: str = "default"
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=20000)
+    session_id: str = Field(default="default", min_length=1, max_length=128)
     metadata: Optional[Dict[str, Any]] = None
 
 
