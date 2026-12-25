@@ -17,6 +17,7 @@ services:
     expose:
       - "8000"
     volumes:
+      - lumina_system:/app/storage
       - lumina_chromadb:/app/storage/chromadb
       - lumina_documents:/app/storage/documents
       - lumina_reports:/app/storage/reports
@@ -61,6 +62,8 @@ services:
         max-size: "10m"
         max-file: "3"
 volumes:
+  lumina_system:
+    name: lumina_system_data
   lumina_chromadb:
     name: lumina_chromadb_data
   lumina_documents:

@@ -32,6 +32,9 @@ def check():
         raise ValueError("Runtime data must be excluded from the build context")
     if "server backend:8000;" not in (ROOT / "nginx.conf").read_text():
         raise ValueError("Gateway upstream mismatch")
+    compose = (ROOT / "docker-compose.yml").read_text().splitlines()
+    if "      - lumina_system:/app/storage" not in compose or "  lumina_system:" not in compose:
+        raise ValueError("Compose must persist the system database across replacements")
     print("Five Dockerfiles passed static checks. No container build performed.")
 
 
