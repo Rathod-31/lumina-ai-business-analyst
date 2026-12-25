@@ -43,3 +43,13 @@ The planner recognizes a limited set of English and Hinglish task boundaries bef
 - “Sales dikhao aur orders count karo” asks which data task to run first. Three recognized tasks also need clarification.
 
 This rule handles one independent sales read and one document lookup, in either order. It does not pass a result from one tool as an input to another. The existing permission, evidence and confirmation checks still apply. Run the compound routing tests with `python -m pytest tests/integration/test_compound_intent.py`.
+
+## Local semantic fallback
+
+Explicit instructions, task boundaries, named files and keyword rules take precedence. On a weak keyword match the planner can use local embeddings. It caches vectors for fixed examples for one model, then compares each new question with the closest example in each route. No query vectors are stored in that cache.
+
+A match needs cosine similarity of at least 0.68. If the top two routes are less than 0.10 apart at that threshold, the planner requests clarification. Below the threshold or when embeddings are unavailable, the existing document or model fallback applies. The tool selection score for an accepted semantic match is its cosine similarity rounded to two decimals. This measures similarity, not the probability of a correct answer. Authorization, SQL validation and citation checks still run.
+
+The sales compiler supports a limited set of Hinglish requests using “bikri”, including a named region, this month or previous months. Unknown modifiers require clarification. Ambiguous spending or income questions with no strong source signal also prompt for the intended metric.
+
+Run the standard tests for deterministic routing checks. With local all-MiniLM-L6-v2 weights installed, run `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python -m tests.integration.eval_semantic` to check the 16 model and routing examples. This is a development regression set. It evaluates route choice only.

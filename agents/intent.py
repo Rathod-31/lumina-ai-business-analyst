@@ -1,6 +1,7 @@
 """Intent decisions that need no business data or provider credentials."""
 import re
 import time
+from functools import lru_cache
 
 GLOSSARY = {
     "revenue": "Revenue is income from sales before subtracting expenses. Selling 10 units at ₹50 earns ₹500 in revenue.",
@@ -19,7 +20,7 @@ GLOSSARY = {
     "kpi": "A key performance indicator measures progress toward a goal, such as monthly customer retention.",
     "forecasting": "Forecasting estimates future values from past observations and assumptions. Forecasts carry uncertainty.",
 }
-METRIC = r"\b(revenues?|turnover|sell|sold|buyers?|sales|orders?|units sold|deal size|customers?|profit|transactions?)\b"
+METRIC = r"\b(revenues?|bikri|turnover|sell|sold|buyers?|sales|orders?|units sold|deal size|customers?|profit|transactions?)\b"
 FILE = r"\b(reports?|files?|documents?|pdfs?|uploaded|attachments?|attached|memos?|agreements?|briefings?|statements?|briefing note|roadmap|contract|policy|resume|docx|csv|txt)\b"
 GROUP = r"(?:by|per) (region|product|customer|month)"
 PROTOTYPES = {
@@ -30,27 +31,74 @@ PROTOTYPES = {
 }
 
 
-def semantic_route(text, embedder):
-    """Conservative local prototype matching. Cosine similarities are not probabilities."""
-    if getattr(embedder, "provider", None) not in {"sentence-transformers", "transformers"}:
+# Keep label ownership explicit. Routes need not have equal numbers of examples.
+EXAMPLES = tuple((route, text) for route, phrases in PROTOTYPES.items() for text in phrases) + (
+    ("rag_only", "How much advance notice is needed to cancel?"),
+    ("rag_only", "What is the cancellation notice period?"),
+    ("rag_only", "How long is the warranty valid?"),
+    ("rag_only", "What is the warranty end date?"),
+    ("rag_only", "How many paid vacation days do employees get?"),
+    ("rag_only", "What is the paid leave allowance?"),
+    ("rag_only", "What are the refund eligibility rules?"),
+    ("rag_only", "What is the returns and refund procedure?"),
+    ("rag_only", "Warranty kitne din tak valid hai?"),
+    ("analytics_focus", "Identify strange patterns in the data"),
+    ("analytics_focus", "Look for irregular patterns in business metrics"),
+    ("analytics_focus", "Check these figures for unusual patterns"),
+    ("analytics_focus", "Spot irregularities in a series of numbers"),
+    ("analytics_focus", "Estimate upcoming demand"),
+    ("analytics_focus", "Detect unexpected deviations in the figures"),
+)
+MIN_SIMILARITY = 0.68
+MIN_GAP = 0.10
+
+
+def _normalized(batch, count):
+    import numpy as np
+    values = np.asarray(batch, dtype=float)
+    if values.ndim != 2 or len(values) != count or not np.isfinite(values).all():
+        raise ValueError("Invalid embedding batch")
+    lengths = np.linalg.norm(values, axis=1, keepdims=True)
+    if (lengths == 0).any() or not np.isfinite(lengths).all():
+        raise ValueError("Invalid embedding lengths")
+    return values / lengths
+
+
+@lru_cache(maxsize=1)
+def _examples(embedder, provider, model_name):
+    # Only fixed public examples are cached, never questions or account data.
+    return _normalized(embedder.embed_batch([p for _, p in EXAMPLES]), len(EXAMPLES))
+
+
+def semantic_match(text, embedder):
+    """Return (route, cosine, lead over next route) or abstain on weak evidence."""
+    provider = getattr(embedder, "provider", None)
+    if provider not in {"sentence-transformers", "transformers"}:
         return None
     try:
-        import numpy as np
-        phrases = [p for examples in PROTOTYPES.values() for p in examples]
-        values = np.asarray(embedder.embed_batch([text] + phrases), dtype=float)
-        if values.ndim != 2 or len(values) != len(phrases) + 1 or not np.isfinite(values).all():
-            return None
-        lengths = np.linalg.norm(values, axis=1, keepdims=True)
-        if (lengths == 0).any():
-            return None
-        values /= lengths
-        scores = (values[1:] @ values[0]).reshape(len(PROTOTYPES), -1).max(axis=1)
-        best, second = sorted(zip(scores, PROTOTYPES), reverse=True)[:2]
-        if best[0] >= .68 and best[0] - second[0] >= .10:
-            return best[1]
+        if callable(getattr(embedder, "embed", None)):
+            bank = _examples(embedder, provider, getattr(embedder, "model_name", None))
+            query = _normalized([embedder.embed(text)], 1)[0]
+        else:
+            batch = embedder.embed_batch([text] + [p for _, p in EXAMPLES])
+            vectors = _normalized(batch, len(EXAMPLES) + 1)
+            query, bank = vectors[0], vectors[1:]
+        scores = {}
+        for (route, _), similarity in zip(EXAMPLES, bank @ query):
+            scores[route] = max(scores.get(route, -1.0), float(similarity))
+        first, second = sorted(scores, key=scores.get, reverse=True)[:2]
+        score = scores[first]
+        if score >= MIN_SIMILARITY:
+            gap = score - scores[second]
+            return (first if gap >= MIN_GAP else "clarify", min(score, 1.0), gap)
     except Exception:
         return None
     return None
+
+
+def semantic_route(text, embedder):
+    match = semantic_match(text, embedder)
+    return match[0] if match and match[0] != "clarify" else None
 
 
 def direct(state, route, answer):

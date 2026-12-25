@@ -21,6 +21,7 @@ class BusinessAnalystState(TypedDict, total=False):
     route: str
     answer_type: str
     route_reason: str
+    semantic_similarity: float
     context_time: float
     context_used: bool
     pending_group: str

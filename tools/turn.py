@@ -53,6 +53,8 @@ def plan(state):
     if names:
         if route == "calculator":
             confidence = 1.0
+        elif state.get("semantic_similarity") is not None:
+            confidence = round(state["semantic_similarity"], 2)
         elif score:
             others = [v for k, v in state["route_scores"].items() if k != route]
             confidence = round(score / (score + max(others, default=0) + 2), 2)

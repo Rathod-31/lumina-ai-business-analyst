@@ -298,7 +298,7 @@ Reply with ONLY the category name, nothing else.
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
         question = state.get("question", "")
         
-        from agents.intent import early_decision, semantic_route
+        from agents.intent import direct, early_decision, semantic_match
         if early_decision(state, self._ask):
             return state
 
@@ -326,10 +326,19 @@ Reply with ONLY the category name, nothing else.
         
         # Step 3: If no strong signal, use LLM for ambiguous cases
         if best_score < 10:  # No phrase matched strongly
-            semantic = semantic_route(question, getattr(self, "embedder", None))
+            if re.search(r"\b(income|spend|spent|spending)\b", question, re.I):
+                return direct(state, "clarify", "Do you mean sales revenue, customer spending or expenses?")
+            if (re.search(r"\b(?:or|ya)\b", question, re.I)
+                    and re.search(r"\b(?:numbers|figures|data|totals)\b", question, re.I)
+                    and re.search(r"\b(?:written|terms|clauses?|text)\b", question, re.I)):
+                return direct(state, "clarify", "Should I query sales or search your documents?")
+            semantic = semantic_match(question, getattr(self, "embedder", None))
             if semantic:
-                best_route = semantic
-                state["route_reason"] = "Local embedding match to intent examples"
+                best_route, similarity, gap = semantic
+                if best_route == "clarify":
+                    return direct(state, "clarify", "Should I query sales, search a document or analyze a trend?")
+                state["semantic_similarity"] = similarity
+                state["route_reason"] = f"Local semantic match (cosine {similarity:.2f}, gap {gap:.2f})"
             elif state.get("has_documents"):
                 best_route = "rag_only"
                 state["route_reason"] = "Search available documents for matching evidence"

@@ -184,6 +184,7 @@ def check_sales(state, rows, today):
     cap, fingerprint = state.pop("_sales_receipt")
     require(receipt(question, state["sql"], info, rows, cap) == fingerprint)
     text = " ".join(question.lower().split())
+    text = re.sub(r"\bbikri\b", "sales", text)
     for term, replacement in [
         (r"product categor(?:y|ies)|categories", "category"), (r"customer segments?", "segment"),
         (r"mid market", "mid-market"), (r"pichh?le (?:mahin(?:e|o|on)|months?)", "last month"),

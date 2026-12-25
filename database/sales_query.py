@@ -87,6 +87,9 @@ def region_request(q):
 
 def sales_clarification(question):
     q = normalize_sales(" ".join(question.lower().split()))
+    if re.search(r"\bbikri\b", q):
+        return ("Please specify a supported region or time period for sales. "
+                "Try 'West ki bikri batao' or 'Pichle mahine ki bikri dikhao'.")
     if unresolved_location(q) or EXCLUSION.search(q) or SEPARATE.search(q):
         return ("Which region should I include or leave out? Choose North, South, East, West "
                 "or Central. For one exclusion, try 'Revenue by region without North'.")
@@ -218,6 +221,14 @@ class SalesQuery:
 
 def compile_sales(question, today=None):
     q = normalize_sales(" ".join(question.lower().split()))
+    if re.search(r"\bbikri\b", q):
+        # Only accept familiar modifiers. Never discard an unknown place or date.
+        if not re.fullmatch(
+                r"(?:(?:last month|this month|last \d+ months|region wise|by region|"
+                r"north|south|east|west|central|ki|ka|kul|total|kitni) )*"
+                r"bikri(?: (?:kitni|hui|hai|thi|batao|dikhao|by region|region wise))*[?!.]*", q):
+            raise Unsupported
+        q = re.sub(r"\bbikri\b", "sales", q)
     exclude, split_regions = region_request(q)
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
     if comparison:
