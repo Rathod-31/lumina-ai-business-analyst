@@ -5,6 +5,19 @@ import sys
 
 
 def main() -> int:
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    from tests.integration.eval_reliability import run
+    import json
+
+    with TemporaryDirectory() as folder:
+        legacy = smoke("sqlite:///" + str(Path(folder) / "sample.db"))
+    report = run()
+    print(json.dumps(report, sort_keys=True))
+    return int(bool(legacy) or not report["passed"])
+
+
+def smoke(url) -> int:
     from database.connectors import make_connector
     from database.sql_safety import SQLSafetyValidator
     from database.semantic_layer import default_semantic_layer
@@ -15,7 +28,6 @@ def main() -> int:
     from sample_data.generate import generate
     from types import SimpleNamespace
 
-    url = "sqlite:///./sample_data/business.sqlite3"
     generate(url=url, reset=True)
     conn = make_connector(url); conn.connect()
 
@@ -27,7 +39,10 @@ def main() -> int:
     orch = Orchestrator(PlannerAgent(),
                         SQLAgent(conn, SQLSafetyValidator("sqlite"), default_semantic_layer()),
                         RAGAgent(FakePipe()), AnalyticsAgent(), VisualizationAgent(), ReportAgent())
-    res = Evaluator(orch).run(GoldenDataset.sample())
+    try:
+        res = Evaluator(orch).run(GoldenDataset.sample())
+    finally:
+        conn.close()
     print(f"Eval pass_rate={res['pass_rate']:.2f} ({res['passed']}/{res['total']})")
     return 0 if res["pass_rate"] >= 0.66 else 1
 

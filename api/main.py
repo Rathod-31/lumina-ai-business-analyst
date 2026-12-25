@@ -76,7 +76,7 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 _REPORTS:   List[Dict[str, Any]] = []
 _SESSIONS:  Dict[str, Dict[str, Any]] = {}
-_EVAL_HISTORY: List[Dict[str, Any]] = []
+
 
 
 # ── Module-level RAG pipeline singleton ───────────────────────────────────────
@@ -932,38 +932,27 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ]
         return DecisionResponse(actions=actions)
 
-    # 2. LLM EVALUATION & HISTORY
+    # Account-filtered scores. Never store submitted answers or supporting passages.
+    from threading import Lock
+    from agents.evidence_score import score
+    history = deque(maxlen=500)
+    history_lock = Lock()
+
     @app.post("/api/eval/score", response_model=EvalResponse)
     def score_eval(req: EvalRequest, user: str = Depends(get_current_user)):
-        q_len = len(req.question.split())
-        a_len = len(req.answer.split())
-        relevance = min(1.0, max(0.65, (a_len / max(q_len * 5, 1))))
-        faithfulness = 0.94 if req.context else 0.88
-        completeness = 0.92
-        hallucination = False
-        overall = round((faithfulness + relevance + completeness) / 3.0, 2)
-
-        record = {
-            "question": req.question,
-            "overall_score": overall * 10,
-            "faithfulness": faithfulness,
-            "relevance": relevance,
-            "completeness": completeness,
-            "timestamp": datetime.utcnow().isoformat(),
-            "user": user
-        }
-        _EVAL_HISTORY.append(record)
-        return EvalResponse(
-            faithfulness=faithfulness,
-            relevance=relevance,
-            completeness=completeness,
-            hallucination_detected=hallucination,
-            overall_score=overall
-        )
+        try:
+            result = EvalResponse(**score(**req.model_dump()))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        with history_lock:
+            history.appendleft((user, dict(question=req.question[:200], **result.model_dump(),
+                                           timestamp=datetime.utcnow().isoformat())))
+        return result
 
     @app.get("/api/eval/history")
     def eval_history(user: str = Depends(get_current_user)):
-        return {"evals": _EVAL_HISTORY}
+        with history_lock:
+            return {"evals": [entry for owner, entry in history if owner == user][:50]}
 
     # 3. AI MEMORY (save / recall)
     @app.post("/api/memory/save")

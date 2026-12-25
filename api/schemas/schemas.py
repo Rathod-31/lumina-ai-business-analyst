@@ -114,18 +114,25 @@ class DecisionResponse(BaseModel):
 
 
 class EvalRequest(BaseModel):
-    question: str
-    answer: str
-    context: Optional[str] = None
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=10000)
+    context: Optional[str] = Field(default=None, max_length=50000)
     source_data: Optional[Any] = None
+    reference: Optional[str] = Field(default=None, max_length=10000)
+    retrieved_ids: Optional[List[str]] = Field(default=None, max_length=500)
+    relevant_ids: Optional[List[str]] = Field(default=None, max_length=500)
 
 
 class EvalResponse(BaseModel):
-    faithfulness: float
-    relevance: float
-    completeness: float
-    hallucination_detected: bool
-    overall_score: float
+    method: str
+    faithfulness: Optional[float]
+    relevance: Optional[float]
+    completeness: Optional[float]
+    hallucination_detected: Optional[bool]
+    unsupported_clauses: List[int]
+    context_precision: Optional[float]
+    context_recall: Optional[float]
+    overall_score: Optional[float]
 
 
 class MemorySaveRequest(BaseModel):
