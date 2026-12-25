@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from database.region_scope import EXCLUSION, REGION, REGIONS, SEPARATE, unresolved_location
+
 METRICS = {
     "total_revenue": "ROUND(SUM(s.revenue), 2)",
     "avg_revenue": "ROUND(AVG(s.revenue), 2)",
@@ -66,10 +68,33 @@ def mixed_measures(q):
 
 
 
+def region_request(q):
+    if unresolved_location(q):
+        raise Unsupported
+    names = re.findall(rf"\b{REGION}(?:ern)?\b", q)
+    separate = bool(SEPARATE.search(q))
+    if separate and (len(set(names)) < 2 or re.search(r"\b(combined|together)\b", q)):
+        raise Unsupported
+    split = separate or bool(re.search(r"\b(?:sabhi|saare) regions?\b", q))
+    if not EXCLUSION.search(q):
+        return False, split
+    # Only one unambiguous exclusion is supported.
+    if (len(names) != 1 or len(EXCLUSION.findall(q)) != 1 or
+            not re.search(rf"\b(?:without {REGION}|{REGION} ke ala[wv]a)\b", q)):
+        raise Unsupported
+    return True, split
+
+
 def sales_clarification(question):
     q = normalize_sales(" ".join(question.lower().split()))
+    if unresolved_location(q) or EXCLUSION.search(q) or SEPARATE.search(q):
+        return ("Which region should I include or leave out? Choose North, South, East, West "
+                "or Central. For one exclusion, try 'Revenue by region without North'.")
     if re.search(r"\b(pichh?le|agle|agla|mahino[n]?|mahine|kal|aaj)\b", q) or re.search(r"\b(last|past|previous) \d+ months?\b", q):
         return "Please give one date range or choose 1 to 120 completed months."
+    if re.search(r"\b(weeks?|half of|first quarter|second quarter|third quarter|fourth quarter)\b", q) or len(
+            re.findall(r"\b(?:" + "|".join(calendar.month_name[1:]).lower() + r")\b", q)) > 1:
+        return "Please specify the dates as 'from YYYY-MM-DD to YYYY-MM-DD'."
     if mixed_measures(q):
         return "Which single metric should I show first, revenue or quantity/count?"
     if len(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)) > 1:
@@ -193,6 +218,7 @@ class SalesQuery:
 
 def compile_sales(question, today=None):
     q = normalize_sales(" ".join(question.lower().split()))
+    exclude, split_regions = region_request(q)
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
     if comparison:
         now = today or date.today()
@@ -238,8 +264,10 @@ def compile_sales(question, today=None):
     q = re.sub(r"\b(categories|companies)\b", lambda m: m[1][:-3] + "y", q)
     q = re.sub(r"\b(regions|products|customers|segments|months|years|quarters)\b", lambda m: m[1][:-1], q)
     rank = re.search(r"\b(top|bottom|highest|lowest|most|fewest|least|best selling|rank)\b(?: (\d+))?", q)
-    dims = []
+    dims = ["region"] if split_regions else []
     for name in DIMENSIONS:
+        if name in dims:
+            continue
         if re.search(rf"\b(?:by|per|each|across|which|compare|rank|top|bottom|highest|lowest|and|vs|for every) (?:\d+ )?{name}\b", q) or (
             rank and re.search(rf"\b{name}\b", q) and name not in ("year", "month", "quarter", "day")
         ):
@@ -284,11 +312,14 @@ def compile_sales(question, today=None):
             labels.append(f"{a} to {b-timedelta(days=1)}")
     elif re.search(r"\b(last|previous|past|next|q\d+|week|ytd|mtd|yesterday)\b", q):
         raise Unsupported
-    for expr, names in (("r.name", ("North", "South", "East", "West", "Central")),
+    for expr, names in (("r.name", REGIONS),
                         ("p.category", ("Software", "Electronics", "Hardware", "Services")),
                         ("c.segment", ("Enterprise", "Mid-Market", "SMB"))):
         selected = [x for x in names if re.search(rf"\b{x.lower()}(?:ern)?\b", q)]
-        if selected:
+        if expr == "r.name" and exclude:
+            filters.append(f"r.name <> '{selected[0]}'")
+            labels.append("excluding " + selected[0])
+        elif selected:
             filters.append(expr + " IN (" + ", ".join(repr(x) for x in selected) + ")")
             labels.extend(selected)
     if rank and not dims:
@@ -300,13 +331,13 @@ def compile_sales(question, today=None):
         labels.append(f"second {ordinal[2]}")
     if not span:
         labels.append("all recorded dates")
-    partition = rank and re.search(r"\b(?:per|within|each|for every) (?:each )?(region|category)\b", q)
+    partition = rank and re.search(r"\b(?:per|within|each|every) (?:each )?(region|category)\b", q)
     if partition:
         group = partition[1]
         if set(dims) != {group, "product"} or rank[1] not in ("top", "bottom"):
             raise Unsupported
         dims = [group, "product"]
-    if rank and re.search(r"\b(?:per|within|in each|for each|for every) (?:each )?(?:product|customer|segment|company|month|year|quarter|day)\b", q):
+    if rank and re.search(r"\b(?:per|within|in each|for each|every) (?:each )?(?:product|customer|segment|company|month|year|quarter|day)\b", q):
         raise Unsupported
     select = [f"{DIMENSIONS[d]} AS {d}" for d in dims] + [f"{METRICS[metric]} AS {metric}"]
     if include_units:

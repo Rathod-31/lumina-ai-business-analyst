@@ -50,6 +50,7 @@ def test_extreme_region(client, facts, q, idx):
 @pytest.mark.parametrize("q,key,n", [
     ("Har category ke top 3 products batao.", "category", 3),
     ("Top 2 products per category by revenue", "category", 2),
+    ("Show top 2 products in every category by revenue", "category", 2),
     ("Har region ke top 2 products dikhao", "region", 2),
 ])
 def test_ranked_products(client, facts, q, key, n):
@@ -119,3 +120,38 @@ def test_monthly_units_difference(client):
     if len(rows) == 2:
         change = rows[1]["total_units"] - rows[0]["total_units"]
         assert f"{change:+,}" in reply["analysis"]
+
+
+@pytest.mark.parametrize("question,regions", [
+    ("Show revenue for North or West separately", {"North", "West"}),
+    ("Show revenue by region without North", {"East", "West", "Central", "South"}),
+    ("North ke alawa sabhi regions ki sales dikhao", {"East", "West", "Central", "South"}),
+    ("West aur South ki sales alag alag dikhao", {"West", "South"}),
+    ("East ke alava har region ka revenue batao", {"North", "West", "Central", "South"}),
+    ("Revenue by region without Central in 2025", {"North", "West", "East", "South"}),
+])
+def test_region_scope(client, facts, question, regions):
+    selected = [r for r in facts if r["region"] in regions and
+                ("2025" not in question or r["day"].year == 2025)]
+    reply = checked(client, question)
+    expected = totals(selected, "region")
+    assert len(reply["results"]) == len(expected) == len(regions)
+    assert {(r["region"],): r["total_revenue"] for r in reply["results"]} == expected
+
+
+@pytest.mark.parametrize("question", [
+    "Sirf Mumbai ki sales batao", "Pune mein revenue dikhao", "Revenue without Mumbai",
+    "North aur Pune ki sales", "Revenue by region without West and South",
+    "Sales in North and Mumbai separately", "Sales without Hardware",
+    "Revenue for North, South and Pune separately",
+])
+def test_unresolved_scope(client, question):
+    result = ask(client, question)
+    assert result["route"] == "clarify" and not result["results"] and not result["sql"]
+    assert "region" in result["analysis"].lower()
+
+
+def test_combined_regions_stay_combined(client, facts):
+    chosen = [r for r in facts if r["region"] in {"West", "East"}]
+    reply = checked(client, "Show total revenue for West and East combined")
+    assert reply["results"] == [{"total_revenue": totals(chosen)[()]}]

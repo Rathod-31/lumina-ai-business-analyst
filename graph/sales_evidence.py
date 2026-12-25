@@ -9,6 +9,8 @@ import sqlglot
 from dateutil.relativedelta import relativedelta
 from sqlglot import exp
 
+from database.region_scope import EXCLUSION, SEPARATE, unresolved_location
+
 
 def require(condition):
     if not condition:
@@ -132,7 +134,14 @@ def filters(text, today):
         ("c.segment", ["Enterprise", "Mid-Market", "SMB"]),
     ]:
         values = [v for v in options if re.search(rf"\b{v.lower()}(?:ern)?\b", text)]
-        if values:
+        if field == "r.name" and EXCLUSION.search(text):
+            require(len(values) == 1 and len(EXCLUSION.findall(text)) == 1)
+            name = values[0]
+            token = name.lower()
+            require(re.search(rf"\bwithout {token}\b|\b{token} ke (alawa|alava)\b", text))
+            clauses.append(f"r.name <> '{name}'")
+            labels.append("excluding " + name)
+        elif values:
             clauses.append(field + " IN (" + ", ".join(map(repr, values)) + ")")
             labels.extend(values)
     return " AND ".join(clauses), labels
@@ -152,6 +161,8 @@ def groups(text, ranked):
     expected = {key for key, word in zip(("month", "year", "quarter", "day"),
                                         ("monthly", "yearly", "quarterly", "daily"))
                 if re.search(rf"\b{word}\b", text)}
+    if SEPARATE.search(text) or re.search(r"\b(sabhi|saare) regions?\b", text):
+        expected.add("region")
     if two_months(text):
         expected.add("month")
     for key in FIELDS:
@@ -183,6 +194,7 @@ def check_sales(state, rows, today):
     ]:
         text = re.sub(rf"\b(?:{term})\b", replacement, text)
     require(not re.search(r"\b(excluding|except|before|after|since|above|below|versus|vs)\b", text))
+    require(not unresolved_location(text))
     dual = bool(re.search(r"\b(dono|both)\b", text) and re.search(r"\b(revenue|sales)\b", text)
                 and re.search(r"\b(quantity|units?)\b", text))
     require(bool(info.get("include_units")) == dual)

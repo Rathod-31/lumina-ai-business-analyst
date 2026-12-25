@@ -10,6 +10,10 @@ from tests.integration.test_conversation import ask
 
 @pytest.mark.parametrize("question,substitute", [
     ("Revenue in North", "Total revenue"),
+    ("Show revenue by region without North", "Revenue by region in North"),
+    ("North ke alawa sabhi regions ki sales dikhao", "Revenue by region"),
+    ("Show revenue for North or West separately", "Revenue for North and West"),
+    ("Sirf Mumbai ki sales batao", "Total revenue"),
     ("Total revenue", "Revenue in North"),
     ("Show total revenue for mid market customers", "Total revenue"),
     ("Show revenue by product category", "Show revenue by product"),
