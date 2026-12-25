@@ -46,6 +46,12 @@ def date_window(text, today):
     periods = re.findall(r"\b(?:today|yesterday|(?:previous|current|this|last) (?:week|month|quarter|year))\b", text)
     require(len(periods) <= 1 or (len(periods) == 2 and two_months(text)))
     dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
+    spans = re.findall(r"\b(?:last|previous|past|pichh?le) (\d+) (?:months?|mahine|mahino[n]?)\b", text)
+    if spans:
+        require(len(spans) == 1 and not dates and not periods and 1 <= int(spans[0]) <= 120)
+        require(not re.search(r"\b(?:19|20)\d\d\b|\bq[1-4]\b", text))
+        cutoff = today.replace(day=1)
+        return cutoff - relativedelta(months=int(spans[0])), cutoff - timedelta(days=1)
     if dates:
         require(len(dates) <= 2)
         if len(dates) == 2:
@@ -169,15 +175,27 @@ def check_sales(state, rows, today):
     text = " ".join(question.lower().split())
     for term, replacement in [
         (r"product categor(?:y|ies)|categories", "category"), (r"customer segments?", "segment"),
-        (r"mid market", "mid-market"), (r"pichh?le mahine", "last month"),
+        (r"mid market", "mid-market"), (r"pichh?le (?:mahin(?:e|o|on)|months?)", "last month"),
+        (r"(?:iss?|this) (?:month|mahine)", "this month"), (r"aur", "and"),
+        (r"har", "each"), (r"sabse (?:zyada|zyda|jyada|jada|adhik)", "highest"),
+        (r"sabse (?:kam|kum)", "lowest"),
         (r"companies", "company"), (r"territor(?:y|ies)", "region"), (r"buyers?", "customer"),
     ]:
         text = re.sub(rf"\b(?:{term})\b", replacement, text)
     require(not re.search(r"\b(excluding|except|before|after|since|above|below|versus|vs)\b", text))
+    dual = bool(re.search(r"\b(dono|both)\b", text) and re.search(r"\b(revenue|sales)\b", text)
+                and re.search(r"\b(quantity|units?)\b", text))
+    require(bool(info.get("include_units")) == dual)
+    if dual:
+        require(" and " in text and not re.search(r"\b(order|orders|count|avg|average|mean|transactions?)\b", text))
+        text = re.sub(r"\b(quantity|units?)( sold)?\b", "", text)
     require(not re.search(r"\b(revenue|sales|turnover) (and|plus|or) (total )?(orders?|units?|quantity|transactions?)\b", text))
     metric, aggregate = measure(text)
     rank = re.search(r"\b(top|bottom|highest|lowest|most|least|fewest|rank|best selling)\b(?: (\d+))?", text)
-    per_region = rank and re.search(r"\b(?:per|within|each|every) (?:each )?regions?\b", text)
+    split = rank and re.search(r"\b(?:per|within|each|every) (?:each )?(region|category)s?\b", text)
+    if split:
+        partition = split[1]
+        require(info["dimensions"] == [partition, "product"])
     ordinal = re.search(r"\b(?:second|2nd)[ -](highest|lowest)\b", text)
     dims = info["dimensions"]
     require(metric == info["metric"] and set(dims) == groups(text, rank) and len(dims) == len(set(dims)))
@@ -190,7 +208,7 @@ def check_sales(state, rows, today):
     outer = sqlglot.parse_one(state["sql"], read="sqlite")
     require(isinstance(outer, exp.Select))
     selects = list(outer.find_all(exp.Select))
-    require(len(selects) == (3 if per_region else 1))
+    require(len(selects) == (3 if split else 1))
     base = selects[-1]
     for node in selects:
         require(all(not val or key in {"expressions", "from", "order", "where", "joins", "group", "limit", "offset"}
@@ -199,7 +217,9 @@ def check_sales(state, rows, today):
     require(sql(base.args.get("where")) == ("WHERE " + where if where else ""))
     keys = [FIELDS[d] for d in dims]
     projection = [f"{FIELDS[d]} AS {d}" for d in dims] + [f"{aggregate} AS {metric}"]
-    if per_region:
+    if dual:
+        projection.append("SUM(s.quantity) AS total_units")
+    if split:
         projection.append("s.product_id AS pid")
     require([sql(x) for x in base.expressions] == projection)
     required = {"r": ("regions", "region"), "p": ("products", "product"),
@@ -213,14 +233,14 @@ def check_sales(state, rows, today):
     if rank:
         direction = "ASC" if rank[1] in ("bottom", "lowest", "least", "fewest") else "DESC"
         n = int(rank[2] or (10 if rank[1] in ("top", "bottom") else 1))
-        if per_region:
-            labels.append(f"{rank[1]} {n} per region")
+        if split:
+            labels.append(f"{rank[1]} {n} per {partition}")
             middle = selects[1]
-            require([sql(x) for x in outer.expressions] == ["region", "product", metric])
+            require([sql(x) for x in outer.expressions] == [partition, "product", metric])
             require([sql(x) for x in middle.expressions] == [
-                "g.*", f"ROW_NUMBER() OVER (PARTITION BY region ORDER BY {metric} {direction}, product, pid) AS pos"])
+                "g.*", f"ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY {metric} {direction}, product, pid) AS pos"])
             require(sql(outer.args.get("where")) == f"WHERE pos <= {n}")
-            require(sql(outer.args.get("order")) == "ORDER BY region, pos")
+            require(sql(outer.args.get("order")) == f"ORDER BY {partition}, pos")
             for node in (middle, base):
                 require(not any(node.args.get(k) for k in ("order", "limit", "offset")))
             require(not any(node.args.get(k) for node in (middle, outer) for k in ("group", "joins")))

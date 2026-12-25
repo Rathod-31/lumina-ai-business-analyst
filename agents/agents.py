@@ -576,6 +576,8 @@ A:"""
                     rows = []
                 state["sales_metric"] = dict(metric=plan.metric, dimensions=list(plan.dimensions),
                                              scope=plan.scope, capped=not plan.limit and len(rows) >= self.safety.max_rows)
+                if plan.include_units:
+                    state["sales_metric"]["include_units"] = True
                 from graph.sales_evidence import receipt
                 cap = self.safety.max_rows
                 state["_sales_receipt"] = [cap, receipt(question, state["sql"], state["sales_metric"], rows, cap)]

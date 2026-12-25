@@ -48,7 +48,14 @@ def normalize_sales(q):
     q = re.sub(r"\bproduct categor(?:y|ies)\b", "category", q)
     q = re.sub(r"\bcustomer segments?\b", "segment", q)
     q = re.sub(r"\bmid market\b", "mid-market", q)
-    return re.sub(r"\bpichh?le mahine\b", "last month", q)
+    q = re.sub(r"\bpichh?le(?: (\d{1,3}))? (?:mahin(?:e|o|on)|months?)\b",
+               lambda m: f"last {m[1]} months" if m[1] else "last month", q)
+    q = re.sub(r"\biss? (?:mahine|month)\b", "this month", q)
+    q = re.sub(r"\baur\b", "and", q)
+    q = re.sub(r"\bsabse (?:zyada|zyda|jyada|jada|adhik)\b", "highest", q)
+    q = re.sub(r"\bsabse (?:kam|kum)\b", "lowest", q)
+    q = re.sub(r"\bhar (region|category|product|customer|month)\b", r"each \1", q)
+    return re.sub(r"\b(category|segment)[ -]wise\b", r"by \1", q)
 
 
 def mixed_measures(q):
@@ -61,6 +68,8 @@ def mixed_measures(q):
 
 def sales_clarification(question):
     q = normalize_sales(" ".join(question.lower().split()))
+    if re.search(r"\b(pichh?le|agle|agla|mahino[n]?|mahine|kal|aaj)\b", q) or re.search(r"\b(last|past|previous) \d+ months?\b", q):
+        return "Please give one date range or choose 1 to 120 completed months."
     if mixed_measures(q):
         return "Which single metric should I show first, revenue or quantity/count?"
     if len(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)) > 1:
@@ -80,6 +89,14 @@ def period(q, today):
     months = [i for i in range(1, 13) if re.search(
         rf"\b(?:{calendar.month_name[i]}|{calendar.month_abbr[i]})\b", q, re.I)]
     relative = RELATIVE.findall(q)
+    completed = re.findall(r"\b(?:previous|last|past) (\d+) months?\b", q)
+    if completed:
+        if len(completed) != 1 or dates or years or quarters or months or relative:
+            raise Unsupported
+        n = int(completed[0])
+        if not 1 <= n <= 120:
+            raise Unsupported
+        return month_start(today, -n), month_start(today, 0)
     if dates:
         if relative or months or quarters or len(years) > len(dates):
             raise Unsupported
@@ -147,11 +164,18 @@ class SalesQuery:
     dimensions: tuple
     scope: str
     limit: int | None
+    include_units: bool = False
 
     def check(self, rows):
+        expected = {*self.dimensions, self.metric}
+        if self.include_units:
+            expected.add("total_units")
         for row in rows:
-            if set(row) != {*self.dimensions, self.metric}:
+            if set(row) != expected:
                 raise ValueError("Unexpected sales columns")
+            if self.include_units and type(row["total_units"]) is not int:
+                if self.dimensions or row["total_units"] is not None or row[self.metric] is not None:
+                    raise ValueError("Invalid total units")
             value = row[self.metric]
             if value is None and not self.dimensions and self.metric in ("total_units", "avg_revenue", "total_revenue"):
                 continue
@@ -185,8 +209,19 @@ def compile_sales(question, today=None):
         raise Unsupported
     if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
         raise Unsupported
-    if mixed_measures(q):
+    if re.search(r"\b(pichh?le|agle|agla|mahine|mahino|mahinon|kal|aaj|sabse|bina|sirf nahi|chhodkar)\b", q):
         raise Unsupported
+    pair = re.search(r"\b(?:(?:revenue|sales) and (?:quantity|units(?: sold)?)|"
+                     r"(?:quantity|units(?: sold)?) and (?:revenue|sales))\b", q)
+    include_units = bool(pair and re.search(r"\b(dono|both)\b", q))
+    if re.search(r"\bdono\b", q) and not include_units and not TWO_MONTHS.search(q):
+        raise Unsupported
+    if mixed_measures(q) and not include_units:
+        raise Unsupported
+    if include_units:
+        if re.search(r"\b(average|avg|mean|orders?|transactions?|count|top|bottom|highest|lowest|rank)\b", q):
+            raise Unsupported
+        q = q[:pair.start()] + "revenue" + q[pair.end():]
     if re.search(r"\b(?:in|for|from)\s+(?:the )?(?:region of )?([a-z]+)", q):
         allowed = {"north", "south", "west", "east", "central", "northern", "southern",
                    "western", "eastern", "last", "previous", "this", "past", "current",
@@ -265,14 +300,18 @@ def compile_sales(question, today=None):
         labels.append(f"second {ordinal[2]}")
     if not span:
         labels.append("all recorded dates")
-    per_region = rank and re.search(
-        r"\b(?:per|within|in each|for each|for every) (?:each )?region\b", q)
-    if rank and re.search(r"\b(?:per|within|in each|for each|for every) (?:each )?(?:product|customer|category|segment|company|month|year|quarter|day)\b", q):
+    partition = rank and re.search(r"\b(?:per|within|each|for every) (?:each )?(region|category)\b", q)
+    if partition:
+        group = partition[1]
+        if set(dims) != {group, "product"} or rank[1] not in ("top", "bottom"):
+            raise Unsupported
+        dims = [group, "product"]
+    if rank and re.search(r"\b(?:per|within|in each|for each|for every) (?:each )?(?:product|customer|segment|company|month|year|quarter|day)\b", q):
         raise Unsupported
     select = [f"{DIMENSIONS[d]} AS {d}" for d in dims] + [f"{METRICS[metric]} AS {metric}"]
-    if per_region:
-        if dims != ["region", "product"] or rank[1] not in ("top", "bottom"):
-            raise Unsupported
+    if include_units:
+        select.append("SUM(s.quantity) AS total_units")
+    if partition:
         select.append("s.product_id AS pid")
     sql = "SELECT " + ", ".join(select) + " FROM sales s"
     for alias, join in JOINS.items():
@@ -285,17 +324,17 @@ def compile_sales(question, today=None):
         keys = [DIMENSIONS[d] for d in dims]
         keys += [f"s.{d}_id" for d in dims if d in ("customer", "product", "company")]
         sql += " GROUP BY " + ", ".join(keys)
-        # Rank aggregate groups inside each region before applying the outer safety cap.
-        if per_region:
+        # Rank aggregate groups inside each partition before applying the outer safety cap.
+        if partition:
             n = int(rank[2] or 10)
             if not 1 <= n <= 1000:
                 raise Unsupported
             order = "DESC" if rank[1] == "top" else "ASC"
-            sql = (f"SELECT region, product, {metric} FROM ("
-                   f"SELECT g.*, ROW_NUMBER() OVER (PARTITION BY region "
+            sql = (f"SELECT {group}, product, {metric} FROM ("
+                   f"SELECT g.*, ROW_NUMBER() OVER (PARTITION BY {group} "
                    f"ORDER BY {metric} {order}, product, pid) AS pos FROM ({sql}) AS g"
-                   f") AS ranked WHERE pos <= {n} ORDER BY region, pos")
-            labels.append(f"{rank[1]} {n} per region")
+                   f") AS ranked WHERE pos <= {n} ORDER BY {group}, pos")
+            labels.append(f"{rank[1]} {n} per {group}")
             return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), None)
         if rank or not any(d in dims for d in ("day", "month", "quarter", "year")):
             direction = "ASC" if rank and rank[1] in ("lowest", "bottom", "fewest", "least") else "DESC"
@@ -307,7 +346,7 @@ def compile_sales(question, today=None):
             if not 1 <= limit <= 1000:
                 raise Unsupported
             sql += f" LIMIT {limit}" + (" OFFSET 1" if ordinal else "")
-    return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), limit)
+    return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), limit, include_units)
 
 
 def describe(rows, info):
@@ -316,6 +355,8 @@ def describe(rows, info):
              "customer_count": "Distinct purchasing customers",
              "product_count": "Distinct products sold",
              "order_count": "Order count (sales rows)"}.get(metric, metric.replace("_", " ").title())
+    if info.get("include_units"):
+        title = "Total revenue and units"
     header = f"**{title}** ({info['scope']})"
     if not rows or rows[0][metric] is None:
         return header + "\n\nNo matching sales records."
@@ -324,7 +365,15 @@ def describe(rows, info):
         group = " / ".join(str(row[key]) for key in info["dimensions"])
         value = row[metric]
         formatted = f"{value:,.2f}" if "revenue" in metric else f"{value:,}"
+        if info.get("include_units"):
+            formatted = f"Revenue {formatted}, units {row['total_units']:,}"
         lines.append(f"- {group} — {formatted}" if group else formatted)
+    if (info["dimensions"] == ["month"] and len(rows) == 2 and not info.get("include_units")
+            and metric in ("total_units", "total_revenue") and not info.get("capped")
+            and rows[0]["month"] < rows[1]["month"]):
+        change = rows[1][metric] - rows[0][metric]
+        amount = f"{change:+,.2f}" if metric == "total_revenue" else f"{change:+,}"
+        lines.append(f"Difference between the two displayed totals: {amount}")
     if ", year to date through " in info["scope"]:
         if len(rows) == 2:
             prior, current = (row[metric] for row in rows)

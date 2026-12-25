@@ -51,3 +51,17 @@ Checks cover the supported aggregate expressions, projections, dimension joins, 
 - **partial** can still provide an available source if another source is unavailable. **query_only** is reserved for reads without a compiled sales interpretation.
 
 This check can miss an unrecognized business constraint. It also conservatively rejects some unsupported requests and alternate SQL shapes. It does not validate upstream fact quality or recompute totals from the source. When updating the sales compiler or SQLGlot, run the independent verification tests and the sales accuracy and scope suites on disposable sample data. Keep the verifier independent of compiler helpers.
+
+## Hinglish sales questions
+
+The SQLite sales path recognizes a limited set of Roman-script Hindi phrases mixed with English business terms. It returns English explanations. These rules also work through the sales tool.
+
+| Example | Interpretation |
+| --- | --- |
+| Pichle 3 mahine ki sales dikhao | Total revenue for the three completed calendar months before this month. The supported count is 1 to 120. |
+| Kis region mein sabse zyada revenue aaya? | Highest revenue region across recorded dates. Use sabse kam for the lowest. |
+| Har category ke top 3 products batao | Up to three products ranked separately in each category. Revenue is the default measure. The full results table may contain more than ten rows. |
+| Iss month aur last month ki sales compare karo | Previous calendar month and current month through today. The difference uses the displayed totals. This is a partial current month. |
+| Revenue aur quantity dono region-wise dikhao | Revenue and summed sales quantity by region, ordered by revenue. Both measures appear in text and table. The default chart shows revenue. |
+
+Use dono or both to explicitly request the supported revenue and quantity pair. Asking for multiple measures without that marker may prompt clarification. The pair does not support rankings or averages. Missing months are not filled with zeros. Ask for an explicit date range when a rolling interval is needed. Unrecognized phrasing can still require review of the displayed scope.
