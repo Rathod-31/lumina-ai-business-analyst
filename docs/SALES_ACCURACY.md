@@ -39,3 +39,15 @@ python -m tests.integration.run_eval_gate
 ```
 
 The new tests read source tables separately and group records in Python. They compare 16 API answers plus a separate region and year case with those calculations. Additional checks cover calendar boundaries, unsupported filters, malformed result rows, missing data and forecast disclosures. Synthetic data does not measure performance on unseen production questions.
+
+## What evidence_checked means for SQLite sales
+
+After a successful sales read, the SQL agent records a temporary checksum of the resolved sales question, sanitized SQL, metric metadata, returned rows and configured cap. The verifier checks for changes, parses the actual SQL with SQLGlot and applies separate interpretation rules in graph/sales_evidence.py. It does not call compile_sales or issue another database query. The temporary checksum is removed before the final state is returned. It detects accidental changes within the process. It does not authenticate the database or its contents.
+
+Checks cover the supported aggregate expressions, projections, dimension joins, grouping, recognized calendar boundaries, segment and region filters, ordering, rank limits, second-place offsets and per-region product rankings. For combined answers, document citations are checked separately. A referenced upload such as West.txt must not silently select the West sales region.
+
+- **evidence_checked** means the supported checks agreed with the read. The answer text can be rebuilt from those rows when it disagrees.
+- **failed** suppresses unverified results and skips visualization, report and recommendation steps. Ask a narrower question and check the source if the issue persists.
+- **partial** can still provide an available source if another source is unavailable. **query_only** is reserved for reads without a compiled sales interpretation.
+
+This check can miss an unrecognized business constraint. It also conservatively rejects some unsupported requests and alternate SQL shapes. It does not validate upstream fact quality or recompute totals from the source. When updating the sales compiler or SQLGlot, run the independent verification tests and the sales accuracy and scope suites on disposable sample data. Keep the verifier independent of compiler helpers.

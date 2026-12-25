@@ -149,7 +149,7 @@ class Orchestrator:
             snapshot = deepcopy(state)
             snapshot["execution_trace"] = []
             data = read(snapshot)
-            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "retries") if sales else (
+            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries") if sales else (
                 "rag_answer", "citations", "grounded", "retrieval_failed")
             return {key: data[key] for key in (*fields, "execution_trace") if key in data}
 
@@ -218,6 +218,14 @@ class Orchestrator:
         return result
 
     def hybrid(self, state):
+        # A filename such as West.pdf identifies evidence, not a sales filter.
+        if state.get("named_document") and not state.get("sql_question"):
+            question = state["question"]
+            for doc in owned(state["document_owner"]):
+                match = mentions(question, doc["filename"])
+                if match:
+                    question = match.re.sub("document", question)
+            state["sql_question"] = question
         sql = deepcopy(state)
         rag = deepcopy(state)
         sql.update(question=state.get("sql_question", state["question"]), execution_trace=[])
@@ -234,7 +242,7 @@ class Orchestrator:
         else:
             sql = self.source(sql, turn.SALES)
             rag = retrieve()
-        for key in ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "retries"):
+        for key in ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries"):
             if key in sql:
                 state[key] = sql[key]
         for key in ("rag_answer", "citations", "grounded", "retrieval_failed", "document_unavailable"):
@@ -249,10 +257,13 @@ class Orchestrator:
         try:
             return verify(state)
         except Exception:
-            state.update(analysis="Evidence could not be verified. Please retry.", verification="failed",
+            state.pop("sales_metric", None)
+            state.update(sql="", confidence=None, analysis="Evidence could not be verified. Please retry.", verification="failed",
                          results=[], columns=[], citations=[], grounded=False, charts=[], sql_valid=False,
                          rag_answer="", insights=[], memory={}, recommended_actions=[], report={})
             return state
+        finally:
+            state.pop("_sales_receipt", None)
 
     def finish(self, state):
         names = {"calculator_tool": "Calculator", "supervisor": "Planner", "sql": "SQL Agent", "rag": "RAG Agent",

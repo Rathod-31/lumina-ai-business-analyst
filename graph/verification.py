@@ -1,7 +1,10 @@
 """Reconstruct supported answers from returned rows and current authorized passages."""
 import re
 
-from database.sales_query import compile_sales, describe
+from datetime import date
+
+from database.sales_query import describe
+from graph.sales_evidence import check_sales
 from rag import scoped, evidence
 
 
@@ -49,11 +52,7 @@ def verify(state):
             expected = "I could not verify the database result. Please check the metric and filters."
         elif state.get("sales_metric"):
             info = state["sales_metric"]
-            plan = compile_sales(state.get("sql_question", state["question"]))
-            if info["metric"] != plan.metric or info["dimensions"] != list(plan.dimensions) or info["scope"] != plan.scope:
-                raise ValueError("Metric mismatch")
-            if rows or plan.dimensions:
-                plan.check(rows)
+            check_sales(state, rows, date.today())
             expected = describe(rows, info)
         else:
             state["verification"] = "query_only"

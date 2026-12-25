@@ -537,6 +537,7 @@ A:"""
         state.pop("sql_error", None)
         state.pop("retryable", None)
         state.pop("sales_metric", None)
+        state.pop("_sales_receipt", None)
         state.update(sql="", results=[], sql_valid=False)
         plan = None
         if self._is_raw_sql(question):
@@ -575,6 +576,9 @@ A:"""
                     rows = []
                 state["sales_metric"] = dict(metric=plan.metric, dimensions=list(plan.dimensions),
                                              scope=plan.scope, capped=not plan.limit and len(rows) >= self.safety.max_rows)
+                from graph.sales_evidence import receipt
+                cap = self.safety.max_rows
+                state["_sales_receipt"] = [cap, receipt(question, state["sql"], state["sales_metric"], rows, cap)]
         except Exception:
             state["sql_error"] = "Unable to validate or execute query"
             return state
