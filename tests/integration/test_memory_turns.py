@@ -1,5 +1,6 @@
 """Conversation and saved-answer lifecycle on isolated SQLite data."""
 import sqlite3
+from contextlib import closing
 from datetime import date
 
 import pytest
@@ -22,7 +23,7 @@ def recall(client, query=""):
     return client.get("/api/memory/recall", params={"query": query}).json()["memories"]
 
 
-def test_multi_turn_region_comparison(client):
+def test_multi_turn_region_comparison(client, seeded_db):
     data = ask(client, "Show revenue by region")
     ask(client, "Thanks")
     r = ask(client, "Now show only the highest performing region.")
@@ -31,7 +32,7 @@ def test_multi_turn_region_comparison(client):
     result = ask(client, "Compare it with last year.")
     assert result["context_used"] and area in result["resolved_question"]
     today = date.today()
-    with sqlite3.connect("sample_data/business.sqlite3") as conn:
+    with closing(sqlite3.connect(seeded_db.removeprefix("sqlite:///"))) as conn:
         expected = []
         for year in (today.year - 1, today.year):
             revenue = conn.execute("""SELECT ROUND(SUM(revenue),2) FROM sales

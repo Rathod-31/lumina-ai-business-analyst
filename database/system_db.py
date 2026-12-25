@@ -11,6 +11,7 @@ Ensures app state survives backend server restarts.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from collections.abc import Iterator
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-STORAGE_DIR = ROOT / "storage"
+STORAGE_DIR = Path(os.environ.get("LUMINA_STORAGE_DIR") or ROOT / "storage").resolve()
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = STORAGE_DIR / "lumina_system.db"
 

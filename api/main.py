@@ -60,6 +60,7 @@ import re
 # ── System Database Persistence ────────────────────────────────────────────────
 from memory import turns
 from database.system_db import (
+    STORAGE_DIR,
     db_get_session, db_list_sessions,
     db_save_document, db_delete_document,
     db_save_report, db_list_reports
@@ -67,7 +68,6 @@ from database.system_db import (
 
 # ── Storage paths ──────────────────────────────────────────────────────────────
 ROOT        = Path(__file__).resolve().parent.parent
-STORAGE_DIR = ROOT / "storage"
 DOCS_DIR    = STORAGE_DIR / "documents"
 REPORTS_DIR = STORAGE_DIR / "reports"
 DOCS_DIR.mkdir(parents=True, exist_ok=True)

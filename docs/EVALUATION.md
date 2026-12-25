@@ -26,7 +26,7 @@ The evaluation uses small, synthetic fixtures, the LangGraph workflow, actual in
 
 Latency uses nearest-rank p50 and p95 for local workflow calls, excluding setup and HTTP transport. Zero tokens and model cost are expected in this profile. They do not estimate hosted inference costs. No hardware-dependent latency cutoff is enforced.
 
-Use `python -m tests.integration.eval_retrieval` separately with the local MiniLM embedder and cross-encoder available to compare hybrid retrieval against BM25. The full pytest suite also checks the independent sales calculations, conversation API, streaming, tool permissions and failures. Run pytest on disposable sample data because its seed fixture resets the sample sales database.
+Use `python -m tests.integration.eval_retrieval` separately with the local MiniLM embedder and cross-encoder available to compare hybrid retrieval against BM25. The full pytest suite also checks the independent sales calculations, conversation API, streaming, tool permissions and failures. Pytest and the evaluation gate create temporary sales and system storage before application imports. See [Testing](TESTING.md) for CI and local checks.
 
 ## Check a custom answer
 
