@@ -11,6 +11,7 @@ from typing import Any, Annotated
 from langgraph.graph import StateGraph, END
 
 from agents.intent import context, direct
+from database.sales_query import sales_clarification
 from graph.approval import InvalidApproval, challenge
 from graph.conditions import needs_hitl
 from graph.state import new_state
@@ -165,7 +166,7 @@ class Orchestrator:
         state["execution_trace"].extend(result.pop("execution_trace"))
         state.update(result)
         if sales and state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
-            return direct(state, "clarify", "Please specify a supported sales metric and grouping.")
+            return direct(state, "clarify", sales_clarification(question))
         if not sales:
             state["analysis"] = state.get("rag_answer", "")
         return state
@@ -173,7 +174,7 @@ class Orchestrator:
     def sql(self, state):
         state = self.sql_agent.run(state)
         if state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
-            direct(state, "clarify", "I couldn't map that to a query. Try total revenue by region, or specify a metric and grouping.")
+            direct(state, "clarify", sales_clarification(state["question"]))
         return state
 
     def read_tool(self, question, owner, route):

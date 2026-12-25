@@ -35,11 +35,59 @@ def month_start(day, offset):
     return date(year, month + 1, 1)
 
 
+TWO_MONTHS = re.compile(
+    r"\b(?:(?:this|current) month and (?:last|previous) month|"
+    r"(?:last|previous) month and (?:this|current) month)\b"
+)
+RELATIVE = re.compile(r"\b(?:(?:this|last|previous|current) (?:month|quarter|year|week)"
+                      r"|(?:last|past) \d+ days?|today|yesterday)\b")
+
+
+def normalize_sales(q):
+    # Match compound dimensions before their shorter entity names.
+    q = re.sub(r"\bproduct categor(?:y|ies)\b", "category", q)
+    q = re.sub(r"\bcustomer segments?\b", "segment", q)
+    q = re.sub(r"\bmid market\b", "mid-market", q)
+    return re.sub(r"\bpichh?le mahine\b", "last month", q)
+
+
+def mixed_measures(q):
+    money = r"(?:total )?(?:revenue|sales|turnover)"
+    count = r"(?:total )?(?:units(?: sold)?|orders?|quantity|transactions?)"
+    link = r"\s+(?:and|or|plus)\s+"
+    return bool(re.search(rf"\b(?:{money}{link}{count}|{count}{link}{money})\b", q))
+
+
+
+def sales_clarification(question):
+    q = normalize_sales(" ".join(question.lower().split()))
+    if mixed_measures(q):
+        return "Which single metric should I show first, revenue or quantity/count?"
+    if len(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)) > 1:
+        return ("Do you mean two separate dates or an inclusive range? "
+                "Use 'from YYYY-MM-DD to YYYY-MM-DD' for a range or ask about one date at a time.")
+    if len(RELATIVE.findall(q)) > 1 or len(re.findall(r"\bq[1-4]\b", q)) > 1:
+        return "Please choose one time period or provide a start and end date."
+    return "Please specify a supported sales metric and grouping."
+
+
 def period(q, today):
     """Use half-open intervals, including both dates for an explicit range."""
     tomorrow = today + timedelta(days=1)
     dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)
+    years = re.findall(r"\b(?:19|20)\d{2}\b", q)
+    quarters = re.findall(r"\bq([1-4])\b", q)
+    months = [i for i in range(1, 13) if re.search(
+        rf"\b(?:{calendar.month_name[i]}|{calendar.month_abbr[i]})\b", q, re.I)]
+    relative = RELATIVE.findall(q)
     if dates:
+        if relative or months or quarters or len(years) > len(dates):
+            raise Unsupported
+        if len(dates) == 2:
+            between = q.split(dates[0], 1)[1].split(dates[1], 1)[0].strip()
+            if between not in ("to", "through", "until", "-", "–"):
+                if between != "and" or "between " + dates[0] not in q:
+                    raise Unsupported
         try:
             days = list(map(date.fromisoformat, dates))
             if len(days) > 2 or days[-1] < days[0]:
@@ -47,6 +95,22 @@ def period(q, today):
             return days[0], days[-1] + timedelta(days=1)
         except (ValueError, OverflowError):
             raise Unsupported("Invalid range")
+    if len(years) > 1 or len(months) + len(quarters) > 1:
+        raise Unsupported
+    if re.search(r"\bq(?![1-4]\b)\d+\b", q):
+        raise Unsupported
+    if relative and years:
+        raise Unsupported
+    if TWO_MONTHS.search(q) and len(relative) == 2 and not (months or quarters):
+        return month_start(today, -1), tomorrow
+    if len(relative) > 1:
+        raise Unsupported
+    if relative and (months or quarters):
+        if not relative[0].endswith(" year"):
+            raise Unsupported
+        year = today.year - int(relative[0] in ("last year", "previous year"))
+        q = q.replace(relative[0], str(year))
+        years = [str(year)]
     if match := re.search(r"\b(?:last|past) (\d{1,4}) days?\b", q):
         n = int(match[1])
         if not n:
@@ -64,12 +128,6 @@ def period(q, today):
         size = {"month": 1, "quarter": 3, "year": 12}[match[2]]
         start = month_start(today, -((today.month - 1) % size))
         return (month_start(start, -size), start) if past else (start, tomorrow)
-    years = re.findall(r"\b(?:19|20)\d{2}\b", q)
-    quarters = re.findall(r"\bq([1-4])\b", q)
-    months = [i for i in range(1, 13) if re.search(
-        rf"\b(?:{calendar.month_name[i]}|{calendar.month_abbr[i]})\b", q, re.I)]
-    if len(years) > 1 or len(months) + len(quarters) > 1:
-        raise Unsupported
     if quarters or months:
         num = months[0] if months else 3 * int(quarters[0]) - 2
         size = 1 if months else 3
@@ -110,7 +168,7 @@ class SalesQuery:
 
 
 def compile_sales(question, today=None):
-    q = " ".join(question.lower().split())
+    q = normalize_sales(" ".join(question.lower().split()))
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
     if comparison:
         now = today or date.today()
@@ -127,7 +185,7 @@ def compile_sales(question, today=None):
         raise Unsupported
     if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
         raise Unsupported
-    if re.search(r"\b(?:revenue|sales|turnover)\s+(?:and|or|plus)\s+(?:units|orders|quantity|transactions)\b", q):
+    if mixed_measures(q):
         raise Unsupported
     if re.search(r"\b(?:in|for|from)\s+(?:the )?(?:region of )?([a-z]+)", q):
         allowed = {"north", "south", "west", "east", "central", "northern", "southern",
@@ -154,6 +212,11 @@ def compile_sales(question, today=None):
     for word, key in (("daily", "day"), ("monthly", "month"), ("quarterly", "quarter"), ("yearly", "year")):
         if word in q and key not in dims:
             dims.append(key)
+    if TWO_MONTHS.search(q):
+        if rank or any(d in dims for d in ("day", "quarter", "year")):
+            raise Unsupported
+        if "month" not in dims:
+            dims.append("month")
     if re.search(r"\b(average|avg|mean) (?:monthly|daily|yearly|quarterly)\b", q):
         raise Unsupported
     if re.search(r"\b(average|avg|mean)\b", q):
@@ -195,9 +258,22 @@ def compile_sales(question, today=None):
             labels.extend(selected)
     if rank and not dims:
         raise Unsupported
+    ordinal = re.search(r"\b(second|2nd|third|3rd|\d+(?:st|nd|rd|th)|fourth|fifth)[ -]+(highest|lowest)\b", q)
+    if ordinal and (not rank or ordinal[1] not in ("second", "2nd") or len(dims) != 1 or rank[2]):
+        raise Unsupported
+    if ordinal:
+        labels.append(f"second {ordinal[2]}")
     if not span:
         labels.append("all recorded dates")
+    per_region = rank and re.search(
+        r"\b(?:per|within|in each|for each|for every) (?:each )?region\b", q)
+    if rank and re.search(r"\b(?:per|within|in each|for each|for every) (?:each )?(?:product|customer|category|segment|company|month|year|quarter|day)\b", q):
+        raise Unsupported
     select = [f"{DIMENSIONS[d]} AS {d}" for d in dims] + [f"{METRICS[metric]} AS {metric}"]
+    if per_region:
+        if dims != ["region", "product"] or rank[1] not in ("top", "bottom"):
+            raise Unsupported
+        select.append("s.product_id AS pid")
     sql = "SELECT " + ", ".join(select) + " FROM sales s"
     for alias, join in JOINS.items():
         if alias + "." in " ".join(select + filters):
@@ -209,6 +285,18 @@ def compile_sales(question, today=None):
         keys = [DIMENSIONS[d] for d in dims]
         keys += [f"s.{d}_id" for d in dims if d in ("customer", "product", "company")]
         sql += " GROUP BY " + ", ".join(keys)
+        # Rank aggregate groups inside each region before applying the outer safety cap.
+        if per_region:
+            n = int(rank[2] or 10)
+            if not 1 <= n <= 1000:
+                raise Unsupported
+            order = "DESC" if rank[1] == "top" else "ASC"
+            sql = (f"SELECT region, product, {metric} FROM ("
+                   f"SELECT g.*, ROW_NUMBER() OVER (PARTITION BY region "
+                   f"ORDER BY {metric} {order}, product, pid) AS pos FROM ({sql}) AS g"
+                   f") AS ranked WHERE pos <= {n} ORDER BY region, pos")
+            labels.append(f"{rank[1]} {n} per region")
+            return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), None)
         if rank or not any(d in dims for d in ("day", "month", "quarter", "year")):
             direction = "ASC" if rank and rank[1] in ("lowest", "bottom", "fewest", "least") else "DESC"
             sql += f" ORDER BY {metric} {direction}, " + ", ".join(keys)
@@ -218,7 +306,7 @@ def compile_sales(question, today=None):
             limit = int(rank[2] or (10 if rank[1] in ("top", "bottom") else 1))
             if not 1 <= limit <= 1000:
                 raise Unsupported
-            sql += f" LIMIT {limit}"
+            sql += f" LIMIT {limit}" + (" OFFSET 1" if ordinal else "")
     return SalesQuery(sql, metric, tuple(dims), ", ".join(labels), limit)
 
 
