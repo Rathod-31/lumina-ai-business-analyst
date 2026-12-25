@@ -33,3 +33,13 @@ python -m pytest tests/integration/test_supervisor.py -q
 python -m pytest tests/unit tests/integration tests/agent_tests -q
 python -m tests.integration.run_eval_gate
 ```
+
+## Compound questions
+
+The planner recognizes a limited set of English and Hinglish task boundaries before scoring routes. A list or date range can contain “and” without starting a second request.
+
+- “Show revenue for North and West separately and find budget in South.txt” sends the regional request to sales and only the budget question to retrieval. The filename does not select a sales region.
+- “Read the report and quote its revenue” stays with the document.
+- “Sales dikhao aur orders count karo” asks which data task to run first. Three recognized tasks also need clarification.
+
+This rule handles one independent sales read and one document lookup, in either order. It does not pass a result from one tool as an input to another. The existing permission, evidence and confirmation checks still apply. Run the compound routing tests with `python -m pytest tests/integration/test_compound_intent.py`.

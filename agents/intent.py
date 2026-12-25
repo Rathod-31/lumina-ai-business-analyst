@@ -165,18 +165,50 @@ def early_decision(state, ask):
                 ) and not re.search(r"\b(our|my|last|this|by|q[1-4]|20\d\d)\b", q):
             answer = ask("Explain this concept briefly. Do not claim access to company records. " + q)
             return direct(state, "general", answer or "I need an available language model to explain that concept.")
-    parts = re.split(r"\s+(?:and then|and|then|also|plus)\s+|;\s*", state["question"], flags=re.I)
-    if len(parts) > 2 and sum(bool(re.search(r"\b(show|list|forecast|find|summarize|count|calculate)\b", p, re.I)) for p in parts) > 1:
+    return compound_decision(state)
+
+
+_LINK = re.compile(r"\s+(?:and then|and|then|also|plus|aur|phir)\s+|;\s*", re.I)
+_ACTION = re.compile(
+    r"^(?:please )?(?:summarize|quote|read|extract|find|explain|check|search|list|show|"
+    r"compare|give|tell|what|who|where|how many|count|calculate|forecast|predict)\b", re.I)
+_HINDI_ACTION = re.compile(r"\b(?:dikhao|batao|nikalo|karo|dhundo)[.!? ]*$", re.I)
+_DATA = re.compile(METRIC + r"|\b(?:quantity|units|volume)\b", re.I)
+
+
+def task_clauses(question):
+    """Keep lists and date ranges intact. A new request needs an action."""
+    links = list(_LINK.finditer(question))
+    start = 0
+    for i, link in enumerate(links):
+        end = links[i + 1].start() if i + 1 < len(links) else len(question)
+        following = question[link.end():end].strip()
+        preceding = question[start:link.start()].strip()
+        if (_ACTION.match(following) or link.group().strip().lower() in {"then", "and then", "phir", ";"}
+                or (_HINDI_ACTION.search(preceding) and _HINDI_ACTION.search(following))):
+            yield preceding
+            start = link.end()
+    yield question[start:].strip()
+
+
+def compound_decision(state):
+    parts = list(task_clauses(state["question"]))
+    if len(parts) == 1:
+        return None
+    if len(parts) > 2 or not all(parts):
         return direct(state, "clarify", "Which single task should I start with?")
-    if len(parts) == 2:
-        for data, file in (parts, parts[::-1]):
-            if re.search(METRIC, data, re.I) and not re.search(FILE, data, re.I) and re.search(FILE, file, re.I):
-                if not re.search(r"\b(summarize|quote|read|extract|find|explain|check|search|list|show|compare|give|tell|what|who|where)\b", parts[1], re.I):
-                    continue
-                if re.search(r"\b(forecast|predict)\b", data, re.I):
-                    return direct(state, "clarify", "Which should I do first, the forecast or the document search?")
-                state.update(sql_question=data, document_question=file)
-                break
-        if not state.get("sql_question") and all(re.search(METRIC, part, re.I) for part in parts) and not re.search(FILE, q) and re.search(r"\b(show|count|list|forecast|predict|calculate)\b", parts[1], re.I):
-            return direct(state, "clarify", "There are two data tasks. Which one should I run first?")
+    files = [bool(re.search(FILE, part, re.I)) for part in parts]
+    if sum(files) == 1:
+        doc = parts[files.index(True)]
+        data = parts[files.index(False)]
+        # A reference back to the document does not authorize a database read.
+        if not _DATA.search(data) or re.search(r"\b(its|their|therein|uska|uski|usme|from it)\b", data, re.I):
+            return None
+        if files[0] and re.match(r"^(?:quote|extract|read|summarize|explain)\b", data, re.I):
+            return None
+        if re.search(r"\b(forecast|predict|projected|anomalies)\b", data, re.I):
+            return direct(state, "clarify", "Which should I do first, the forecast or the document search?")
+        state.update(sql_question=data, document_question=doc)
+    elif not any(files) and all(_DATA.search(part) for part in parts):
+        return direct(state, "clarify", "There are two data tasks. Which one should I run first?")
     return None
