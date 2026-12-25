@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run from a clean checkout on an isolated Docker host. No published ports.
 set -eu
-docker compose --env-file /dev/null config --no-env-resolution --quiet
+docker compose --env-file /dev/null config --no-interpolate --no-env-resolution --quiet
 image=$(docker build -q -f Dockerfile .)
 volume=$(docker volume create)
 container=''
@@ -15,8 +15,11 @@ start() {
     container=$(docker run -d --network none -e APP_ENV=production -e DEBUG=false \
         -e JWT_SECRET -e HF_HUB_OFFLINE=1 -v "$volume:/app/storage" "$image")
     for attempt in $(seq 1 60); do
-        if docker exec "$container" curl -fs http://127.0.0.1:8000/ready; then
-            docker exec "$container" curl -fs http://127.0.0.1:8000/live
+        if docker exec "$container" curl -fs --max-time 5 http://127.0.0.1:8000/ready; then
+            docker exec "$container" curl -fs --max-time 5 http://127.0.0.1:8000/live
+            # Empty sales data is expected in an unseeded image. Missing RAG is a failure.
+            docker exec "$container" curl -fs --max-time 5 http://127.0.0.1:8000/ready |
+                python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["components"]["rag"] is True else "RAG unavailable")'
             return
         fi
         sleep 2
