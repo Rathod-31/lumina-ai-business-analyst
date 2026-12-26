@@ -78,8 +78,18 @@ def region_request(q):
     split = separate or bool(re.search(r"\b(?:sabhi|saare|baaki|baki) regions?\b", q))
     if not EXCLUSION.search(q):
         return False, split
-    # Bind a single exclusion to its operand before generating SQL. Do not
-    # silently apply an exclusion to the first member of a longer list.
+    # Two operands must form a complete request. Extra qualifiers could
+    # describe a third region, another metric or a different grouping.
+    if len(names) == 2:
+        pair = rf"{REGION} and {REGION}"
+        english = (rf"(?:show )?(?:total )?(?:sales|revenue)(?: by region)? "
+                   rf"(?:without|leaving out|leave out|(?:for )?all (?:regions? )?but) {pair}")
+        hindi = (rf"{pair} (?:ke (?:ala[wv]a|bina)|ko hataa? ?kar) "
+                 rf"(?:(?:baaki|baki|sabhi|saare) regions ki |total )?"
+                 rf"(?:sales|revenue)(?: dikhao| batao)?")
+        if names[0] == names[1] or not re.fullmatch(rf"(?:{english}|{hindi})[?!.]*", q):
+            raise Unsupported
+        return True, split
     if len(names) != 1 or len(EXCLUSION.findall(q)) != 1:
         raise Unsupported
     match = re.search(
@@ -334,8 +344,8 @@ def compile_sales(question, today=None):
                         ("c.segment", ("Enterprise", "Mid-Market", "SMB"))):
         selected = [x for x in names if re.search(rf"\b{x.lower()}(?:ern)?\b", q)]
         if expr == "r.name" and exclude:
-            filters.append(f"r.name <> '{selected[0]}'")
-            labels.append("excluding " + selected[0])
+            filters.extend(f"r.name <> '{name}'" for name in selected)
+            labels.append("excluding " + " and ".join(selected))
         elif selected:
             filters.append(expr + " IN (" + ", ".join(repr(x) for x in selected) + ")")
             labels.extend(selected)

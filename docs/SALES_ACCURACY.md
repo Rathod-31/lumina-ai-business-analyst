@@ -76,6 +76,19 @@ Use dono or both to explicitly request the supported revenue and quantity pair. 
 | North ke bina total sales batao | One combined total excluding North |
 | Show revenue for South and Central side by side | Two regional totals when both have data |
 
-These forms support one excluded region. For a reliable fallback, use “Show revenue by region without East”. An ambiguous list or an unsupported exclusion marker should trigger clarification. The verifier derives the exclusion from word order separately from the SQL compiler, checks the query predicate and inspects regional labels when present. For combined totals there is no region column to inspect. The verifier does not independently recompute every aggregate.
+The exclusion examples above each omit one region. For a reliable fallback, use “Show revenue by region without East”. An ambiguous list or an unsupported exclusion marker should trigger clarification. The verifier derives the exclusion from word order separately from the SQL compiler, checks the query predicate and inspects regional labels when present. For combined totals there is no region column to inspect. The verifier does not independently recompute every aggregate.
 
 Run `python -m pytest tests/integration/test_exclusion_scope.py` to check against the source records, including substituted plans, unexpected rows and a mixed document lookup.
+
+### Phase 3 — two named exclusions
+
+The following complete requests also accept two distinct regions joined by “and” or “aur”.
+
+| Request | Result |
+|---|---|
+| Show revenue without East and West | Combined revenue from the other regions |
+| Show sales by region leaving out South and Central | Separate totals for the other regions with sales |
+| North aur West ke bina total sales batao | Combined revenue excluding both regions |
+| West aur East ko hata kar baaki regions ki sales dikhao | Separate totals for the remaining regions with sales |
+
+The pair must use known region names. Repeated names, “or”, longer lists and additional filters on a pair require clarification. For the supported pair forms, the SQL uses two inequalities joined by AND. The verifier checks both operands against the request, the full predicate, the displayed scope and any returned regional labels. Combined totals are checked against source records in integration tests. Runtime verification does not recompute the aggregate.

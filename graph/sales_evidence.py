@@ -110,7 +110,7 @@ def interval(start, end):
     return f"s.sale_date >= '{start}' AND s.sale_date < '{end + timedelta(days=1)}'"
 
 
-def excluded_region(text):
+def excluded_regions(text):
     """Read the operand from word order independently of the compiler regex."""
     words = re.findall(r"\w+", text)
     markers = {"without", "exclude", "excluding", "except", "not", "minus", "bina",
@@ -121,7 +121,7 @@ def excluded_region(text):
                  (i and (words[i-1], word) in {("leave", "out"), ("leaving", "out"),
                                               ("other", "than"), ("apart", "from")})]
     if not positions:
-        return None
+        return set()
     require(len(positions) == 1)
     index = positions[0]
     before, after = words[:index], words[index+1:]
@@ -129,8 +129,11 @@ def excluded_region(text):
     if marker in {"without", "out", "but"}:
         if marker == "but":
             require(before[-1:] == ["all"] or before[-2:] in (["all", "regions"], ["all", "region"]))
-        require(after and after[1:2] not in (["and"], ["or"], ["plus"]))
-        name = after[0]
+        require(after and after[1:2] not in (["or"], ["plus"]))
+        operands = after[:1]
+        if after[1:2] == ["and"]:
+            require(len(after) == 3)
+            operands.append(after[2])
     else:
         require(len(before) >= 2)
         if marker in {"bina", "alawa", "alava"}:
@@ -138,10 +141,13 @@ def excluded_region(text):
         else:
             require(before[-1] == "ko" and (marker in {"hatakar", "hataakar"} or
                     (marker in {"hata", "hataa"} and after[:1] == ["kar"])))
-        name = before[-2]
+        operands = [before[-2]]
+        if before[-3:-2] == ["and"]:
+            require(len(before) == 4)
+            operands.insert(0, before[0])
     regions = [w for w in words if w in {"north", "south", "east", "west", "central"}]
-    require(regions == [name])
-    return name.title()
+    require(regions == operands and len(set(regions)) == len(regions))
+    return {name.title() for name in regions}
 
 
 def filters(text, today, excluded):
@@ -169,9 +175,9 @@ def filters(text, today, excluded):
     ]:
         values = [v for v in options if re.search(rf"\b{v.lower()}(?:ern)?\b", text)]
         if field == "r.name" and excluded:
-            require(values == [excluded])
-            clauses.append(f"r.name <> '{excluded}'")
-            labels.append("excluding " + excluded)
+            require(set(values) == excluded)
+            clauses.extend(f"r.name <> '{name}'" for name in values)
+            labels.append("excluding " + " and ".join(values))
         elif values:
             clauses.append(field + " IN (" + ", ".join(map(repr, values)) + ")")
             labels.extend(values)
@@ -243,11 +249,11 @@ def check_sales(state, rows, today):
     ordinal = re.search(r"\b(?:second|2nd)[ -](highest|lowest)\b", text)
     dims = info["dimensions"]
     require(metric == info["metric"] and set(dims) == groups(text, rank) and len(dims) == len(set(dims)))
-    excluded = excluded_region(text)
+    excluded = excluded_regions(text)
     if "region" in dims:
         allowed = {"North", "East", "West", "South", "Central"}
         named = {r for r in allowed if re.search(rf"\b{r.lower()}(?:ern)?\b", text)}
-        expected_regions = allowed - {excluded} if excluded else (named or allowed)
+        expected_regions = allowed - excluded if excluded else (named or allowed)
         require(all(row["region"] in expected_regions for row in rows))
     where, labels = filters(text, today, excluded)
     if ordinal:

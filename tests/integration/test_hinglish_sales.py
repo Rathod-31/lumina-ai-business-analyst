@@ -141,7 +141,7 @@ def test_region_scope(client, facts, question, regions):
 
 @pytest.mark.parametrize("question", [
     "Sirf Mumbai ki sales batao", "Pune mein revenue dikhao", "Revenue without Mumbai",
-    "North aur Pune ki sales", "Revenue by region without West and South",
+    "North aur Pune ki sales", "Revenue by region without West or South",
     "Sales in North and Mumbai separately", "Sales without Hardware",
     "Revenue for North, South and Pune separately",
 ])
