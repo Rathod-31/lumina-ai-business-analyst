@@ -1,4 +1,4 @@
-"""A bounded region ranking -> like-for-like comparison -> optional PDF lookup."""
+"""Plan verified regional reads from a bounded set of operations."""
 import re
 
 from agents.intent import direct
@@ -9,32 +9,80 @@ from rag.scoped import owned
 from tools import turn
 
 
-_REQUEST = re.compile(
-    r"(?:please )?(?:find|show|identify|get) (?:me )?(?:the )?"
-    r"(?:(?:highest|top)[ -]revenue region|(?:top|highest) region by revenue|"
-    r"region with (?:the )?highest revenue)"
-    r"(?:,? (?:and |then |and then )?)compare (?:it|its revenue|that region) "
-    r"(?:with|to|against) (?:last year|the previous year)"
-    r"(?:,? (?:and |then |and then )?(?:check|find|look up) (?:its|the) (?:revenue )?target "
-    r"(?:from|in) (?:the |my )?(?P<file>(?:uploaded )?pdf|[\w .-]+\.pdf))?[?.!]?", re.I)
+_RANK = re.compile(
+    r"(?:find|show|identify|get) (?:me )?(?:the )?"
+    r"(?:(?:highest|lowest|top|bottom)[ -]revenue region|"
+    r"(?:top|bottom|highest|lowest) region by revenue|"
+    r"region with (?:the )?(?:highest|lowest) revenue)", re.I)
+_PERIOD = r"(?:with|to|against) (?:last year|the previous year)"
+_NAMED = re.compile(r"compare (?:revenue in (\w+)|(\w+) revenue) " + _PERIOD, re.I)
+_COMPARE = re.compile(r"compare (?:it|its revenue|that region) " + _PERIOD, re.I)
+_PRODUCTS = re.compile(r"(?:show|find|list|get) (?:its|the) top ([1-9]|10) products(?: by revenue)?", re.I)
+_TARGET = re.compile(r"(?:check|find|look up) (?:its|the) (?:revenue )?target "
+                     r"(?:from|in) (?:the |my )?((?:uploaded )?pdf|[\w .-]+\.pdf)", re.I)
+_LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |show |find |list |get |check |look up )", re.I)
+_RANK_STEP = "rank_regions"
+_COMPARE_STEP = "compare_year_to_date"
+_PRODUCT_STEP = "rank_products"
+_TARGET_STEP = "lookup_region_target"
+
+
+def _parse(question):
+    """Return an ordered list of approved operations, never user-provided tool names."""
+    text = re.sub(r"^please ", "", " ".join(question.split()), flags=re.I)
+    parts = _LINK.split(text.rstrip("?.!"))
+    if not 2 <= len(parts) <= 4:
+        return None
+    region = file = limit = None
+    named = _NAMED.fullmatch(parts[0])
+    if named:
+        region = (named[1] or named[2]).title()
+        if region not in REGIONS:
+            return None
+        steps = [_COMPARE_STEP]
+    elif _RANK.fullmatch(parts[0]):
+        steps = [_RANK_STEP]
+    else:
+        return None
+    for clause in parts[1:]:
+        if _COMPARE.fullmatch(clause):
+            step = _COMPARE_STEP
+        elif products := _PRODUCTS.fullmatch(clause):
+            step, limit = _PRODUCT_STEP, int(products[1])
+        elif target := _TARGET.fullmatch(clause):
+            step, file = _TARGET_STEP, target[1]
+        else:
+            return None
+        if step in steps:
+            return None
+        steps.append(step)
+    # Keep document content outside the SQL chain, even when requested first.
+    if file:
+        steps.remove(_TARGET_STEP)
+        steps.append(_TARGET_STEP)
+    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file
 
 
 def prepare(state):
-    request = _REQUEST.fullmatch(" ".join(state["question"].split()))
     if not state.get("document_owner"):
         return False
+    q = " ".join(state["question"].split())
+    request = _parse(q)
     if not request:
-        # Never let an unsupported modifier collapse a dependent request to a
-        # single database read (for example, ranking a specified year).
-        if (re.search(r"\b(?:highest|top)\b", state["question"], re.I)
-                and re.search(r"\bregion\b", state["question"], re.I)
-                and re.search(r"\bcompare (?:it|its revenue|that region)\b", state["question"], re.I)):
-            direct(state, "clarify", "I can rank regions over all recorded dates and compare the leader "
-                   "year to date. Try 'Show the top region by revenue and compare it to last year'.")
+        ranked = re.search(r"\b(?:highest|top|lowest|bottom)\b", q, re.I) and re.search(r"\bregion\b", q, re.I)
+        named = re.match(r"(?:please )?compare .*revenue.*(?:last|previous) year", q, re.I)
+        # Only inspect follow-up actions. "Top 3 products per region" is
+        # an ordinary grouped query, not a request to select a region first.
+        followups = _LINK.split(re.sub(r"^please ", "", q, flags=re.I))[1:]
+        dependent = re.search(r"\b(?:compare (?:it|its revenue|that region)|(?:its|the) (?:revenue )?target|"
+                              r"(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
+        if (ranked or named) and dependent:
+            direct(state, "clarify", "Specify a supported region or rank by all-time revenue. "
+                   "I can compare year to date, list 1–10 products by revenue and check a PDF target.")
             state["tool_plan"] = turn.plan(state)
             return True
         return False
-    name = request["file"]
+    steps, area, lowest, limit, name = request
     selected = None
     if name:
         docs = [d for d in owned(state["document_owner"]) if d["indexed"]
@@ -46,15 +94,12 @@ def prepare(state):
             state["tool_plan"] = turn.plan(state)
             return True
         selected = docs[0] if docs else None
-    steps = ["rank_regions", "compare_year_to_date"]
-    tools = [turn.SALES, turn.SALES]
-    if selected:
-        steps.append("lookup_region_target")
-        tools.append(turn.DOCS)
+    tools = [turn.DOCS if step == _TARGET_STEP else turn.SALES for step in steps
+             if step != _TARGET_STEP or selected]
     state.update(route="regional_review", plan=steps, parallel=False,
-                 route_reason="Compare the verified revenue leader with the same period last year.",
-                 tool_plan=dict(mode="sequential", tools=tools, selection_score=1.0),
-                 target_requested=bool(name),
+                 route_reason="Use the named or verified region for each requested read.",
+                 tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0),
+                 review_area=area, lowest=lowest, product_limit=limit,
                  target_pdf=(selected["id"], selected["filename"]) if selected else None)
     return True
 
@@ -94,29 +139,66 @@ def _target(citations, doc_id, area):
 
 def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
+    area = state["review_area"]
+    for step in state["plan"]:
+        if step == _RANK_STEP:
+            area = _rank(engine, state)
+            if not area:
+                return state
+        elif step == _TARGET_STEP:
+            return _lookup(engine, state, area)
+        else:
+            if step == _COMPARE_STEP:
+                question = f"Compare year-to-date revenue in {area} with last year"
+                label = "Year-to-date comparison"
+            elif step == _PRODUCT_STEP:
+                count = state["product_limit"]
+                question = f"Show top {count} products by revenue in {area}"
+                label = f"Top {count} products by revenue in {area}"
+            else:
+                raise ValueError("Unknown regional operation")
+            result = _read(engine, state, question, turn.SALES)
+            if result.get("verification") != "evidence_checked":
+                state["verification"] = "partial" if state["analysis"] else "unavailable"
+                state["analysis"] += f"\n\n{label} could not be verified. Remaining steps skipped."
+                return state
+            _table(state, result)
+            state["analysis"] += f"\n\n**{label}**\n\n" + result["analysis"]
+            if not result["results"] or (step == _COMPARE_STEP and len(result["results"]) != 2):
+                state["verification"] = "partial"
+    return state
+
+
+def _table(state, result):
+    state.update(columns=result.get("columns", []), results=result["results"],
+                 sql=result["sql"], sql_valid=True)
+    state.setdefault("verification", "evidence_checked")
+
+
+def _rank(engine, state):
     ranking = _read(engine, state, "Show total revenue by region", turn.SALES)
     if ranking.get("verification") != "evidence_checked" or ranking.get("sales_metric", {}).get("capped"):
         state.update(verification="unavailable", analysis="I could not verify the complete regional ranking.")
-        return state
+        return None
     rows = ranking["results"]
     if not rows:
         state.update(verification="no_evidence", analysis="No recorded regional revenue was found.")
-        return state
-    best = max(row["total_revenue"] for row in rows)
+        return None
+    choose = min if state["lowest"] else max
+    best = choose(row["total_revenue"] for row in rows)
     leaders = [row["region"] for row in rows if row["total_revenue"] == best]
     if len(leaders) != 1 or leaders[0] not in REGIONS:
-        return direct(state, "clarify", "No unique supported leader. Which region should I compare?")
+        direct(state, "clarify", "No unique supported region. Which region should I use?")
+        return None
     area = leaders[0]
-    header = f"**Highest revenue across all recorded dates** — {area} ({best:,.2f})"
-    comparison = _read(engine, state, f"Compare year-to-date revenue in {area} with last year", turn.SALES)
-    if comparison.get("verification") != "evidence_checked":
-        state.update(verification="partial", analysis=header + "\n\nThe comparison could not be verified.")
-        return state
-    state.update(columns=comparison.get("columns", []), results=comparison["results"], sql=comparison["sql"], sql_valid=True,
-                 analysis=header + "\n\n" + comparison["analysis"],
-                 verification="evidence_checked" if len(comparison["results"]) == 2 else "partial")
-    if not state["target_requested"]:
-        return state
+    direction = "Lowest" if state["lowest"] else "Highest"
+    state["analysis"] = f"**{direction} revenue across all recorded dates** — {area} ({best:,.2f})"
+    if not any(step in state["plan"] for step in (_COMPARE_STEP, _PRODUCT_STEP)):
+        _table(state, ranking)
+    return area
+
+
+def _lookup(engine, state, area):
     state.update(route="both", answer_type="hybrid_analysis")
     pdf = state["target_pdf"]
     match = None

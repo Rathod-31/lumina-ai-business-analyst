@@ -65,7 +65,20 @@ In authenticated chat, the supervisor clears any proposed tool plan scoring belo
 Ask “Find the highest revenue region, compare it with last year and check its target from the uploaded PDF.” You can name a PDF instead, for example “from goals.pdf”, or omit the target request. This is a bounded workflow for authenticated chat.
 
 1. Rank regional revenue over all recorded dates. An incomplete or unverified ranking stops the workflow. A tie asks the user to choose a region.
-2. Use the verified leader for a year-to-date comparison through today's date and the corresponding date last year. The result table and SQL describe this comparison. The answer separately identifies the all-time leader and total. If a period is missing, the change is unavailable.
+2. Use the verified leader for a year-to-date comparison through today's date and the corresponding date last year. The result table and SQL describe the last verified database step. The answer separately identifies the all-time leader and total. If a period is missing, the change is unavailable.
 3. For a target request, select the named indexed PDF or the only indexed PDF owned by this account. Multiple candidates require clarification before execution. Look for a standalone line such as “East revenue target INR 985400” in verified passages. The answer quotes that line and its page. It does not calculate target attainment. Multiple conflicting retrieved lines, OCR-only evidence or missing evidence leave the answer partial.
 
 The workflow runs sequentially even when parallel mode is requested. Each read uses the existing MCP permission checks. A failed comparison stops the PDF lookup. No document text is used to construct a database query. Run `python -m pytest tests/integration/test_regional_review.py` for the workflow checks.
+
+## Choosing regional steps
+
+Authenticated chat accepts these combinations of dependent tasks.
+
+- “Show the lowest revenue region and list its top 3 products by revenue” ranks all recorded regional totals, then ranks products within the verified lowest region.
+- “Compare West revenue with last year and check its target in goals.pdf” uses the named region directly and skips the regional ranking.
+- “Find the highest revenue region and check its target from the uploaded PDF” skips the comparison.
+- “Find the highest revenue region, compare it with last year, show its top 2 products and check its target in targets.pdf” runs all four steps.
+
+The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. Product rankings cover all recorded dates. The comparison uses matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
+
+The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
