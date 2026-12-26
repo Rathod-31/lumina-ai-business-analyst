@@ -65,3 +65,17 @@ The SQLite sales path recognizes a limited set of Roman-script Hindi phrases mix
 | Revenue aur quantity dono region-wise dikhao | Revenue and summed sales quantity by region, ordered by revenue. Both measures appear in text and table. The default chart shows revenue. |
 
 Use dono or both to explicitly request the supported revenue and quantity pair. Asking for multiple measures without that marker may prompt clarification. The pair does not support rankings or averages. Missing months are not filled with zeros. Ask for an explicit date range when a rolling interval is needed. Unrecognized phrasing can still require review of the displayed scope.
+
+## Regional exclusions and comparisons
+
+| Question | Expected scope |
+|---|---|
+| Show revenue by region leaving out East | One row per remaining region with data |
+| Show sales for all regions but West | One combined total excluding West |
+| East ko hata kar baaki regions ki sales dikhao | Separate totals for the other regions |
+| North ke bina total sales batao | One combined total excluding North |
+| Show revenue for South and Central side by side | Two regional totals when both have data |
+
+These forms support one excluded region. For a reliable fallback, use “Show revenue by region without East”. An ambiguous list or an unsupported exclusion marker should trigger clarification. The verifier derives the exclusion from word order separately from the SQL compiler, checks the query predicate and inspects regional labels when present. For combined totals there is no region column to inspect. The verifier does not independently recompute every aggregate.
+
+Run `python -m pytest tests/integration/test_exclusion_scope.py` to check against the source records, including substituted plans, unexpected rows and a mixed document lookup.

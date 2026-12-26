@@ -75,12 +75,17 @@ def region_request(q):
     separate = bool(SEPARATE.search(q))
     if separate and (len(set(names)) < 2 or re.search(r"\b(combined|together)\b", q)):
         raise Unsupported
-    split = separate or bool(re.search(r"\b(?:sabhi|saare) regions?\b", q))
+    split = separate or bool(re.search(r"\b(?:sabhi|saare|baaki|baki) regions?\b", q))
     if not EXCLUSION.search(q):
         return False, split
-    # Only one unambiguous exclusion is supported.
-    if (len(names) != 1 or len(EXCLUSION.findall(q)) != 1 or
-            not re.search(rf"\b(?:without {REGION}|{REGION} ke ala[wv]a)\b", q)):
+    # Bind a single exclusion to its operand before generating SQL. Do not
+    # silently apply an exclusion to the first member of a longer list.
+    if len(names) != 1 or len(EXCLUSION.findall(q)) != 1:
+        raise Unsupported
+    match = re.search(
+        rf"\b(?:(?:without|leaving out|leave out|all (?:regions? )?but) {REGION}|"
+        rf"{REGION} (?:ke (?:ala[wv]a|bina)|ko hataa? ?kar))\b", q)
+    if not match or re.match(r"\s*(?:(?:and|or|plus)\b|[,&/])", q[match.end():]):
         raise Unsupported
     return True, split
 
@@ -230,6 +235,7 @@ def compile_sales(question, today=None):
             raise Unsupported
         q = re.sub(r"\bbikri\b", "sales", q)
     exclude, split_regions = region_request(q)
+    q = re.sub(r"\bside by side\b", "separately", q)
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
     if comparison:
         now = today or date.today()
@@ -246,7 +252,7 @@ def compile_sales(question, today=None):
         raise Unsupported
     if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
         raise Unsupported
-    if re.search(r"\b(pichh?le|agle|agla|mahine|mahino|mahinon|kal|aaj|sabse|bina|sirf nahi|chhodkar)\b", q):
+    if re.search(r"\b(pichh?le|agle|agla|mahine|mahino|mahinon|kal|aaj|sabse|sirf nahi|chhodkar)\b", q):
         raise Unsupported
     pair = re.search(r"\b(?:(?:revenue|sales) and (?:quantity|units(?: sold)?)|"
                      r"(?:quantity|units(?: sold)?) and (?:revenue|sales))\b", q)

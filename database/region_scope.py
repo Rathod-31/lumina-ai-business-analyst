@@ -5,8 +5,9 @@ import re
 REGIONS = ("North", "South", "East", "West", "Central")
 REGION = r"(?:north|south|east|west|central)"
 EXCLUSION = re.compile(r"\b(?:without|exclude|excluding|except|other than|not|minus|bina|"
-                       r"chh?od\w*|alawa|alava|nahi|apart from)\b")
-SEPARATE = re.compile(r"\b(?:separately|individually|alag[ -]alag)\b")
+                       r"leav(?:e|ing) out|left out|but|omit(?:ted|ting)?|remov(?:e|ing|ed)|skip(?:ping)?|"
+                       r"hata\w*|chh?od\w*|alawa|alava|nahi|apart from)\b")
+SEPARATE = re.compile(r"\b(?:separately|individually|side by side|alag[ -]alag)\b")
 KNOWN = set("""
 north west east south central northern western eastern southern region regions
 month months mahine mahino mahinon year quarter day week category categories
