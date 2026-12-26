@@ -112,7 +112,7 @@ def summarize(state, previous):
         return {}
     if route in {"general", "calculator"}:
         return previous or {}
-    if route == "clarify" and not state.get("pending_group"):
+    if route == "clarify" and not state.get("pending_group") and not state.get("pending_pdf"):
         return {}
     if route not in {"sql_only", "rag_only", "both", "clarify"}:
         return {}
@@ -120,6 +120,8 @@ def summarize(state, previous):
     if len(question) > 500 or any(t["step"] == "approval" for t in state["execution_trace"]):
         return {}
     item = dict(context_time=state["context_time"], route=route, question=question)
+    if state.get("pending_pdf"):
+        item["pending_pdf"] = state["pending_pdf"]
     if state.get("pending_group"):
         item["pending_group"] = state["pending_group"]
     citations = state.get("citations", [])

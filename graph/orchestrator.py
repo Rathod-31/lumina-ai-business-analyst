@@ -61,7 +61,8 @@ class Orchestrator:
             store = getattr(getattr(self.rag_agent, "pipeline", None), "store", None)
             state["has_documents"] = bool(store and store.count())
         state["available_files"] = docs
-        context(state, previous)
+        if not regional_review.continue_pdf(state, previous):
+            context(state, previous)
         state.pop("available_files")
         state["named_document"] = any(mentions(state["question"], d["filename"]) for d in docs)
 
@@ -152,7 +153,7 @@ class Orchestrator:
             snapshot = deepcopy(state)
             snapshot["execution_trace"] = []
             data = read(snapshot)
-            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries") if sales else (
+            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries", "retryable") if sales else (
                 "rag_answer", "citations", "grounded", "retrieval_failed")
             return {key: data[key] for key in (*fields, "execution_trace") if key in data}
 
@@ -286,7 +287,7 @@ class Orchestrator:
         graph.add_node("recover", lambda s: self._step(s, "retry", self.retry))
         graph.set_entry_point("execute")
         graph.add_conditional_edges("execute", lambda s: "recover" if (
-            s.get("retryable") and not s.get("sql_valid") and s["retries"] < 2
+            s.get("retryable") and not s.get("sql_valid") and s["retries"] < s.get("retry_limit", 2)
         ) else END, ["recover", END])
         graph.add_edge("recover", "execute")
         return graph.compile()

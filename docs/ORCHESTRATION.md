@@ -82,3 +82,15 @@ Authenticated chat accepts these combinations of dependent tasks.
 The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. Product rankings cover all recorded dates. The comparison uses matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
 
 The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
+
+## Regional workflow recovery
+
+The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. Exhausting the budget stops later steps and retains the last verified table, including the regional ranking if the comparison timed out. A failed evidence check does not trigger a retry.
+
+In a named chat session, reply to a pending PDF request with the exact filename, for example “Use goals.pdf”. The choice expires 30 minutes after the original request. An incorrect filename does not extend the deadline. A new unrelated request can replace the pending context.
+
+- If multiple PDF files were available before the ranking, choosing one starts the original plan.
+- If the sales analysis already finished, upload or select a suitable PDF and reply with its name. Lumina checks account access again and runs only the document step for the previously selected region. The follow-up returns the target evidence. The sales values remain in the earlier answer and are not refreshed.
+- In a stateless or default session, include the filename in the original question. For fresh sales values, repeat the full request.
+
+The continuation stores the request, start time and selected region in the existing account-scoped context. It does not use a saved result table as instructions.

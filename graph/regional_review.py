@@ -1,11 +1,14 @@
 """Plan verified regional reads from a bounded set of operations."""
 import re
+import time
 
 from agents.intent import direct
 from database.region_scope import REGIONS
 from graph.conditions import needs_hitl
 from graph.state import new_state
+from memory.turns import ACTIVE
 from rag.scoped import owned
+from tools.catalog import _REGISTRY
 from tools import turn
 
 
@@ -63,11 +66,32 @@ def _parse(question):
     return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file
 
 
+def continue_pdf(state, previous):
+    """Accept a filename only for an active, account-scoped pending review."""
+    if not previous or not state.get("document_owner"):
+        return False
+    pending = previous.get("pending_pdf")
+    if not pending or not 0 <= time.time() - pending["started"] <= ACTIVE:
+        return False
+    reply = re.fullmatch(r"(?:use )?([\w .-]{1,251}\.pdf)[.!]?", state["question"].strip(), re.I)
+    if not reply:
+        return False
+    state.update(context_used=True, pdf_reply=reply[1], pending_pdf=pending)
+    return True
+
+
+def _pending(state, area=None):
+    prior = state.get("resume_pdf") or {}
+    state["pending_pdf"] = dict(started=prior.get("started", state["context_time"]),
+                                request=prior.get("request", state["question"]), area=area)
+
+
 def prepare(state):
     if not state.get("document_owner"):
         return False
     q = " ".join(state["question"].split())
-    request = _parse(q)
+    pending = state.get("pending_pdf")
+    request = _parse(pending["request"] if pending else q)
     if not request:
         ranked = re.search(r"\b(?:highest|top|lowest|bottom)\b", q, re.I) and re.search(r"\bregion\b", q, re.I)
         named = re.match(r"(?:please )?compare .*revenue.*(?:last|previous) year", q, re.I)
@@ -83,17 +107,32 @@ def prepare(state):
             return True
         return False
     steps, area, lowest, limit, name = request
+    if pending:
+        name = state["pdf_reply"]
+        if pending["area"]:
+            if (pending["area"] not in REGIONS or
+                    turn.SALES not in _REGISTRY.enabled(state["document_owner"])):
+                direct(state, "clarify", "Sales access is required to continue this review.")
+                state.update(verification="unavailable", tool_plan=turn.plan(state))
+                return True
+            area = pending["area"]
+            steps = [_TARGET_STEP]
     selected = None
     if name:
         docs = [d for d in owned(state["document_owner"]) if d["indexed"]
                 and d["filename"].lower().endswith(".pdf")]
         if name.lower().endswith(".pdf"):
             docs = [d for d in docs if d["filename"].casefold() == name.casefold()]
-        if len(docs) > 1:
-            direct(state, "clarify", "Which PDF should I use for the target? Include its filename.")
+        if len(docs) > 1 or (pending and not docs):
+            if not pending:
+                _pending(state)
+            prompt = ("Which PDF should I use for the target?" if docs
+                      else "I could not find that indexed PDF.")
+            direct(state, "clarify", prompt + " Reply with the exact filename, for example 'Use goals.pdf'.")
             state["tool_plan"] = turn.plan(state)
             return True
         selected = docs[0] if docs else None
+    state["resume_pdf"] = state.pop("pending_pdf", None)
     tools = [turn.DOCS if step == _TARGET_STEP else turn.SALES for step in steps
              if step != _TARGET_STEP or selected]
     state.update(route="regional_review", plan=steps, parallel=False,
@@ -108,6 +147,7 @@ def _read(engine, parent, question, tool):
     child = new_state(question)
     child.update(route="sql_only" if tool == turn.SALES else "rag_only",
                  document_owner=parent["document_owner"], execution_trace=[],
+                 retry_limit=max(0, 2 - parent["retries"]),
                  tool_plan={"tools": [tool]})
     if needs_hitl(child) or turn.suspicious(question):
         child.update(verification="blocked")
@@ -139,10 +179,12 @@ def _target(citations, doc_id, area):
 
 def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
+    ranking = None
     area = state["review_area"]
     for step in state["plan"]:
         if step == _RANK_STEP:
-            area = _rank(engine, state)
+            ranking = _read(engine, state, "Show total revenue by region", turn.SALES)
+            area = _rank(state, ranking)
             if not area:
                 return state
         elif step == _TARGET_STEP:
@@ -160,9 +202,18 @@ def execute(engine, state):
             result = _read(engine, state, question, turn.SALES)
             if result.get("verification") != "evidence_checked":
                 state["verification"] = "partial" if state["analysis"] else "unavailable"
-                state["analysis"] += f"\n\n{label} could not be verified. Remaining steps skipped."
+                if result.get("retryable"):
+                    if ranking and not state["results"]:
+                        _table(state, ranking)
+                    reason = "The database is temporarily unavailable. Please try again later."
+                elif result.get("route") == "clarify":
+                    reason = "Check your sales access or the requested filters."
+                else:
+                    reason = "The returned evidence failed validation."
+                state["analysis"] += f"\n\n{label} could not be verified. {reason} Remaining steps skipped."
                 return state
-            _table(state, result)
+            if result["results"] or not state["results"]:
+                _table(state, result)
             state["analysis"] += f"\n\n**{label}**\n\n" + result["analysis"]
             if not result["results"] or (step == _COMPARE_STEP and len(result["results"]) != 2):
                 state["verification"] = "partial"
@@ -175,8 +226,7 @@ def _table(state, result):
     state.setdefault("verification", "evidence_checked")
 
 
-def _rank(engine, state):
-    ranking = _read(engine, state, "Show total revenue by region", turn.SALES)
+def _rank(state, ranking):
     if ranking.get("verification") != "evidence_checked" or ranking.get("sales_metric", {}).get("capped"):
         state.update(verification="unavailable", analysis="I could not verify the complete regional ranking.")
         return None
@@ -199,7 +249,11 @@ def _rank(engine, state):
 
 
 def _lookup(engine, state, area):
-    state.update(route="both", answer_type="hybrid_analysis")
+    lookup_only = state["plan"] == [_TARGET_STEP]
+    if lookup_only:
+        state.update(route="rag_only", answer_type="document_qa")
+    else:
+        state.update(route="both", answer_type="hybrid_analysis")
     pdf = state["target_pdf"]
     match = None
     if pdf:
@@ -209,11 +263,17 @@ def _lookup(engine, state, area):
             match = _target(doc["citations"], doc_id, area)
     if match:
         line, hit = match
+        state.setdefault("verification", "evidence_checked")
         state.update(grounded=True, citations=[hit],
                      rag_answer=f"**Target passage** — {line} [{hit['source']}, p. {hit['page']}]")
     else:
-        state["verification"] = "partial"
-        state["rag_answer"] = (f"No unambiguous target for {area} was verified in the retrieved passages."
-                               if pdf else "Upload or name an indexed PDF to check the target.")
-    state["analysis"] += "\n\n" + state["rag_answer"]
+        state["verification"] = "no_evidence" if lookup_only else "partial"
+        if pdf and doc.get("verification") in {"failed", "blocked", "unavailable"}:
+            state["rag_answer"] = "Document lookup could not be verified. Check access and try again."
+        else:
+            _pending(state, area)
+            reason = (f"No unambiguous target for {area} was verified in the retrieved passages."
+                      if pdf else "Upload or name an indexed PDF to check the target.")
+            state["rag_answer"] = reason + " Reply with its filename, for example 'Use goals.pdf'."
+    state["analysis"] = (state["analysis"] + "\n\n" + state["rag_answer"]).strip()
     return state
