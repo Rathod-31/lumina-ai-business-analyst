@@ -11,27 +11,38 @@ Ensures app state survives backend server restarts.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+from contextlib import contextmanager
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
-STORAGE_DIR = ROOT / "storage"
+STORAGE_DIR = Path(os.environ.get("LUMINA_STORAGE_DIR") or ROOT / "storage").resolve()
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = STORAGE_DIR / "lumina_system.db"
 
 
-def _get_connection() -> sqlite3.Connection:
+@contextmanager
+def _get_connection() -> Iterator[sqlite3.Connection]:
+    """Commit or roll back before releasing the file handle on every exit."""
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_system_db() -> None:
     """Initialize system DB schema if tables do not exist."""
     with _get_connection() as conn:
         cursor = conn.cursor()
+        cursor.execute("""CREATE TABLE IF NOT EXISTS account_roles (
+            username TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('member','analyst','admin')))""")
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 username TEXT PRIMARY KEY,
@@ -72,6 +83,12 @@ def init_system_db() -> None:
                 created_at TEXT NOT NULL
             )
         """)
+        cursor.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks
+                          USING fts5(doc_id UNINDEXED, owner UNINDEXED, page UNINDEXED, body)""")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS passage_meta (
+            chunk_id INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, owner TEXT NOT NULL,
+            model TEXT, vector BLOB, ocr INTEGER NOT NULL DEFAULT 0)""")
+        cursor.execute("CREATE INDEX IF NOT EXISTS passage_owner ON passage_meta(owner, doc_id)")
         conn.commit()
 
 
@@ -149,7 +166,7 @@ def db_list_sessions(username: Optional[str] = None) -> List[Dict[str, Any]]:
 
 # ── DOCUMENTS ─────────────────────────────────────────────────────────────────
 
-def db_save_document(doc: Dict[str, Any]) -> None:
+def db_save_document(doc: Dict[str, Any], chunks=None, *, vectors=(), model=None, scanned=()) -> None:
     init_system_db()
     with _get_connection() as conn:
         conn.execute(
@@ -169,21 +186,40 @@ def db_save_document(doc: Dict[str, Any]) -> None:
                 doc.get("created_at", datetime.utcnow().isoformat())
             )
         )
+        if chunks is not None:
+            if vectors and len(vectors) != len(chunks):
+                raise ValueError("Embedding count does not match passage count")
+            conn.execute("DELETE FROM passage_meta WHERE doc_id=?", (doc["id"],))
+            conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc["id"],))
+            for i, (page, text) in enumerate(chunks):
+                row = conn.execute("INSERT INTO document_chunks VALUES (?,?,?,?)",
+                                   (doc["id"], doc["user"], page, text))
+                conn.execute("INSERT INTO passage_meta VALUES (?,?,?,?,?,?)",
+                             (row.lastrowid, doc["id"], doc["user"], model if vectors else None,
+                              vectors[i] if vectors else None, int(page in scanned)))
         conn.commit()
 
 
-def db_list_documents() -> List[Dict[str, Any]]:
+def db_list_documents(username: Optional[str] = None) -> List[Dict[str, Any]]:
     init_system_db()
     with _get_connection() as conn:
-        rows = conn.execute("SELECT * FROM documents ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("""
+            WITH counts AS (
+                SELECT owner, doc_id, COUNT(*) AS n FROM document_chunks
+                WHERE (? IS NULL OR owner = ?) GROUP BY owner, doc_id
+            )
+            SELECT d.*, COALESCE(c.n, 0) AS searchable FROM documents d
+            LEFT JOIN counts c ON c.doc_id = d.id AND c.owner = d.username
+            WHERE (? IS NULL OR d.username = ?) ORDER BY d.created_at DESC
+        """, (username,) * 4).fetchall()
         return [
             {
                 "id": r["id"],
                 "filename": r["filename"],
                 "source_type": r["source_type"],
-                "chunk_count": r["chunk_count"],
-                "indexed": bool(r["indexed"]),
-                "index_error": r["index_error"],
+                "chunk_count": r["searchable"],
+                "indexed": bool(r["searchable"]),
+                "index_error": None if r["searchable"] else "Reindex this document for scoped search",
                 "size_bytes": r["size_bytes"],
                 "user": r["username"],
                 "created_at": r["created_at"]
@@ -195,6 +231,8 @@ def db_list_documents() -> List[Dict[str, Any]]:
 def db_delete_document(doc_id: str) -> bool:
     init_system_db()
     with _get_connection() as conn:
+        conn.execute("DELETE FROM passage_meta WHERE doc_id=?", (doc_id,))
+        conn.execute("DELETE FROM document_chunks WHERE doc_id=?", (doc_id,))
         conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
         conn.commit()
         return True
@@ -223,10 +261,11 @@ def db_save_report(record: Dict[str, Any]) -> None:
         conn.commit()
 
 
-def db_list_reports() -> List[Dict[str, Any]]:
+def db_list_reports(username: Optional[str] = None) -> List[Dict[str, Any]]:
     init_system_db()
     with _get_connection() as conn:
-        rows = conn.execute("SELECT * FROM reports ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("SELECT * FROM reports WHERE (? IS NULL OR username=?) ORDER BY created_at DESC",
+                            (username, username)).fetchall()
         return [
             {
                 "id": r["id"],

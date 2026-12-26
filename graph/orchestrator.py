@@ -1,32 +1,36 @@
-"""Workflow orchestrator (Phase 5.11-5.19).
-
-A lightweight, LangGraph-compatible orchestrator: sequential main graph
-(Planner->SQL/RAG->Analytics->Viz->Report) with conditional routing, parallel
-SQL+RAG, iterative SQL self-correction, HITL pause/resume, and a pluggable
-checkpointer for persistence. `to_langgraph()` builds the equivalent
-StateGraph when the langgraph package is installed.
-"""
+"""Shared LangGraph execution path for API, streaming and offline evaluation."""
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from copy import deepcopy
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Any, Annotated
 
-from langsmith import traceable
-from graph.conditions import needs_hitl, route_after_planner, should_retry_sql
-from graph.state import BusinessAnalystState, new_state
+from langgraph.graph import StateGraph, END
+
+from agents.intent import context, direct
+from database.sales_query import sales_clarification
+from graph.approval import InvalidApproval, challenge
+from graph.conditions import needs_hitl
+from graph.state import new_state
+from graph.verification import verify
+from graph.usage import monitored
+from graph import regional_review
+from tools import turn
+from rag.scoped import mentions, owned
 
 
-class MemoryCheckpointer:
-    """Persist state per thread (PostgreSQL checkpointer equivalent, 5.18)."""
-    def __init__(self) -> None:
-        self._store: Dict[str, BusinessAnalystState] = {}
+# Each transition supplies a complete snapshot. Hybrid branches merge explicitly.
+Snapshot = Annotated[dict, lambda previous, current: current]
+_CONFIRMED = object()
 
-    def save(self, thread_id: str, state: BusinessAnalystState) -> None:
-        self._store[thread_id] = dict(state)
 
-    def load(self, thread_id: str) -> Optional[BusinessAnalystState]:
-        return self._store.get(thread_id)
+class ReadUnavailable(RuntimeError):
+    def __init__(self, state):
+        super().__init__("Read unavailable")
+        self.tool_retries = state["retries"]
 
 
 @dataclass
@@ -39,177 +43,298 @@ class Orchestrator:
     report: Any
     general_chat_agent: Any = None
     decision_agent: Any = None
-    checkpointer: MemoryCheckpointer = field(default_factory=MemoryCheckpointer)
+    checkpointer: Any = None
     allow_hitl: bool = True
 
-    def _check_documents_available(self) -> bool:
-        """Check if any documents are indexed in RAG store."""
-        try:
-            if self.rag_agent and self.rag_agent.pipeline:
-                store = getattr(self.rag_agent.pipeline, 'vector_store', None) or getattr(self.rag_agent.pipeline, 'store', None)
-                if store:
-                    return store.count() > 0
-        except Exception:
-            pass
-        return False
-
-    @traceable(name="Orchestrator.run", run_type="chain")
-    def run(self, question: str, thread_id: str = "default",
-            resume: bool = False, parallel: bool = False) -> BusinessAnalystState:
-        if resume and (prev := self.checkpointer.load(thread_id)):
-            state = prev
-            state["hitl_flag"] = False
+    def run(self, question, thread_id="default", resume=False, parallel=False,
+            document_owner=None, previous=None, approval_id=None, approve=None):
+        if resume:
+            raise InvalidApproval("Use one-time approval")
+        state = new_state(question, session_id=thread_id)
+        state.update(context_time=time.time(), parallel=parallel, execution_trace=[])
+        docs = []
+        if document_owner is not None:
+            docs = owned(document_owner)
+            state["document_owner"] = document_owner
+            state["has_documents"] = any(d["indexed"] for d in docs)
         else:
-            state = new_state(question, session_id=thread_id)
-            state["has_documents"] = self._check_documents_available()
+            store = getattr(getattr(self.rag_agent, "pipeline", None), "store", None)
+            state["has_documents"] = bool(store and store.count())
+        state["available_files"] = docs
+        if not regional_review.continue_pdf(state, previous):
+            context(state, previous)
+        state.pop("available_files")
+        state["named_document"] = any(mentions(state["question"], d["filename"]) for d in docs)
+
+        # Pause before any model call. Never send the nonce to a graph or tracer.
+        if self.allow_hitl and needs_hitl(state):
+            decision = challenge(document_owner, thread_id, state["question"], approval_id, approve)
+            if decision is not True:
+                pending = decision is not False
+                state.update(route="approval", answer_type="approval", hitl_flag=pending,
+                             approval_id=decision if pending else None,
+                             verification="pending" if pending else "cancelled",
+                             analysis=("This question may involve sensitive information. "
+                                       "Confirm before processing." if pending else "Request cancelled."),
+                             execution_trace=[{"step": "approval", "status": "paused" if pending else "cancelled"}])
+                return state
+            state.update(hitl_flag=False, hitl_reason=None, _confirmed=_CONFIRMED)
+            state["execution_trace"].append({"step": "approval", "status": "confirmed"})
+        elif approval_id is not None or approve is not None:
+            raise InvalidApproval
+        result = monitored(self.to_langgraph(), state)
+        if self.checkpointer:
+            self.checkpointer.save(thread_id, deepcopy(result))
+        return result
+
+    @staticmethod
+    def _step(state, name, action):
+        if name == "supervisor":
+            state = {**new_state(state["question"]), **state}
+            state.setdefault("execution_trace", [])
+        start = time.perf_counter()
+        result = action(state)
+        status = "done"
+        if name == "verify":
+            status = result["verification"]
+        elif name == "sql" and result.get("sql_error"):
+            status = "failed"
+        elif name == "rag" and result.get("retrieval_failed"):
+            status = "failed"
+        result["execution_trace"].append(dict(step=name, status=status,
+            duration_ms=round((time.perf_counter() - start) * 1000, 2)))
+        return result
+
+    def supervise(self, state):
+        confirmed = state.pop("_confirmed", None) is _CONFIRMED
+        if self.allow_hitl and not confirmed and needs_hitl(state):
+            raise InvalidApproval("Use run() to request confirmation")
+        if turn.suspicious(state["question"]):
+            direct(state, "clarify", "Please ask a business question without tool or system instructions.")
+            state.update(verification="blocked", tool_plan=turn.plan(state))
+            return state
+        if not state.get("route") and regional_review.prepare(state):
+            return state
+        expression = turn.arithmetic(state["question"])
+        if expression and state.get("document_owner") and not state.get("named_document"):
+            state.update(route="calculator", expression=expression, route_reason="Arithmetic expression")
+            state["tool_plan"] = turn.plan(state)
+            return state
+        if not state.get("route"):
             state = self.planner.run(state)
+        route = state.get("route")
+        if route == "off_topic":
+            state.update(analysis="I can help with business metrics, forecasts and uploaded documents.",
+                         answer_type="off_topic_redirect")
+        elif route not in {"general", "clarify", "sql_only", "rag_only", "both", "analytics_focus"}:
+            direct(state, "clarify", "Please specify a metric or a document.")
+        state["tool_plan"] = turn.plan(state)
+        if (state.get("document_owner") and state["tool_plan"]["tools"]
+                and state["tool_plan"]["selection_score"] < 0.5):
+            direct(state, "clarify", "Please specify the sales metric or document you want to analyze.")
+            state["tool_plan"].update(tools=[], mode="clarify")
+        return state
 
-        # HITL gate
-        if self.allow_hitl and not resume and needs_hitl(state):
-            self.checkpointer.save(thread_id, state)
+    def source(self, state, name):
+        sales = name == turn.SALES
+
+        def read(snapshot):
+            if sales:
+                return self._sql_graph.invoke(snapshot)
+            return self._step(snapshot, "rag", self.rag)
+
+        if state.get("document_owner") is None:
+            return read(state)
+        question = state["question"]
+        if sales and (self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question)):
+            return direct(state, "clarify", "Ask for a supported sales metric in plain language.")
+
+        def execute():
+            snapshot = deepcopy(state)
+            snapshot["execution_trace"] = []
+            data = read(snapshot)
+            fields = ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries", "retryable") if sales else (
+                "rag_answer", "citations", "grounded", "retrieval_failed")
+            return {key: data[key] for key in (*fields, "execution_trace") if key in data}
+
+        result = turn.invoke(state, name, {"question": question}, execute)
+        if result is None:
+            if state["route"] != "both":
+                direct(state, "clarify", "The requested tool is unavailable. Check your access or try again.")
+                state["verification"] = "unavailable"
+            elif sales:
+                state.update(sql_error="Sales unavailable", sql_valid=False)
+            else:
+                state.update(document_unavailable=True, grounded=False, citations=[])
             return state
+        state["execution_trace"].extend(result.pop("execution_trace"))
+        state.update(result)
+        if sales and state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
+            return direct(state, "clarify", sales_clarification(question))
+        if not sales:
+            state["analysis"] = state.get("rag_answer", "")
+        return state
 
-        route = state.get("route", "sql_only")
-        is_off_topic = state.get("off_topic", False)
+    def sql(self, state):
+        state = self.sql_agent.run(state)
+        if state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
+            direct(state, "clarify", sales_clarification(state["question"]))
+        return state
 
-        # If off-topic, return friendly redirect message
-        if is_off_topic:
-            state['analysis'] = self._generate_off_topic_response(question)
-            state['answer_type'] = 'off_topic_redirect'
-            state['route'] = 'off_topic'
-            state['response_metadata'] = {
-                'route': 'off_topic',
-                'answer_type': 'off_topic_redirect',
-                'agents_used': ['Planner (rejected)'],
-            }
-            self.checkpointer.save(thread_id, state)
-            return state
+    def read_tool(self, question, owner, route):
+        """Execute one authorized read without planning, model calls or session mutations."""
+        from database.sales_query import compile_sales
 
-        # Execute based on route (NO general)
+        state = new_state(question)
+        state.update(document_owner=owner, route=route, execution_trace=[])
+        if not owner or needs_hitl(state) or turn.suspicious(question):
+            raise PermissionError
         if route == "sql_only":
-            state = self._execute_sql_pipeline(state)
+            if self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question):
+                raise ValueError
+            compile_sales(question)
+            state = self._sql_graph.invoke(state)
+            if not state.get("sales_metric"):
+                raise ReadUnavailable(state)
         elif route == "rag_only":
-            state = self._execute_rag_pipeline(state)
-        elif route == "both":
-            state = self._execute_hybrid_pipeline(state, parallel=parallel)
-        elif route == "analytics_focus":
-            state = self._execute_analytics_pipeline(state)
+            state = self._step(state, "rag", self.rag)
         else:
-            state = self._execute_sql_pipeline(state)
+            raise ValueError
+        state = self._step(state, "verify", self.check)
+        if state["verification"] not in {"evidence_checked", "partial", "no_evidence"}:
+            raise ReadUnavailable(state)
+        return {key: state[key] for key in (
+            "analysis", "results", "citations", "verification", "retries", "execution_trace")}
 
-        state['answer_type'] = self._get_answer_type(route)
-        state['response_metadata'] = {
-            'route': route,
-            'answer_type': state['answer_type'],
-            'agents_used': self._get_agents_used(route),
-        }
-
-        self.checkpointer.save(thread_id, state)
+    def retry(self, state):
+        state["retries"] += 1
+        state.pop("retryable", None)
+        time.sleep(.05 * state["retries"])
         return state
 
-    def _generate_off_topic_response(self, question: str) -> str:
-        """When user asks a non-business question, politely redirect them to business topics."""
-        return (
-            "I'm Lumina, your **business data analyst**. "
-            "I focus on helping you understand your business data and documents.\n\n"
-            "I can help you with:\n"
-            "- 📊 **Database questions**: 'What is total revenue by region?'\n"
-            "- 📄 **Document questions**: 'Summarize the Q3 strategy document'\n"
-            "- 🔀 **Combined analysis**: 'Compare actual sales vs strategy targets'\n"
-            "- 📈 **Advanced analytics**: 'Forecast next quarter revenue'\n\n"
-            "Try asking about your business data or upload documents to analyze. "
-            "I'm not designed for general knowledge questions."
-        )
+    def rag(self, state):
+        try:
+            result = self.rag_agent.run(state)
+        except Exception:
+            result = dict(state, citations=[], grounded=False, analysis="Document search unavailable.",
+                          retrieval_failed=True)
+        result["rag_answer"] = result.get("analysis", "")
+        return result
 
-    @traceable(name="pipeline.sql_only", run_type="chain")
-    def _execute_sql_pipeline(self, state: dict) -> dict:
-        state = self.sql_agent.run(state)
-        state = self.analytics.run(state)
-        state = self.viz.run(state)
-        state = self.report.run(state)
-        if self.decision_agent:
-            state = self.decision_agent.run(state)
-        return state
+    def hybrid(self, state):
+        # A filename such as West.pdf identifies evidence, not a sales filter.
+        if state.get("named_document") and not state.get("sql_question"):
+            question = state["question"]
+            for doc in owned(state["document_owner"]):
+                match = mentions(question, doc["filename"])
+                if match:
+                    question = match.re.sub("document", question)
+            state["sql_question"] = question
+        sql = deepcopy(state)
+        rag = deepcopy(state)
+        sql.update(question=state.get("sql_question", state["question"]), execution_trace=[])
+        rag.update(question=state.get("document_question", state["question"]), execution_trace=[])
 
-    @traceable(name="pipeline.rag_only", run_type="chain")
-    def _execute_rag_pipeline(self, state: dict) -> dict:
-        state = self.rag_agent.run(state)
-        state['analytics_mode'] = 'narrative_only'
-        state = self.analytics.run(state)
-        state = self.report.run(state)
-        if self.decision_agent:
-            state = self.decision_agent.run(state)
-        return state
+        def retrieve():
+            return self.source(rag, turn.DOCS)
 
-    @traceable(name="pipeline.both", run_type="chain")
-    def _execute_hybrid_pipeline(self, state: dict, parallel: bool = False) -> dict:
-        if parallel:
-            with ThreadPoolExecutor(max_workers=2) as ex:
-                f_sql = ex.submit(self.sql_agent.run, dict(state))
-                f_rag = ex.submit(self.rag_agent.run, dict(state))
-                sql_state, rag_state = f_sql.result(), f_rag.result()
+        if state.get("parallel"):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                future = pool.submit(retrieve)
+                sql = self.source(sql, turn.SALES)
+                rag = future.result()
         else:
-            sql_state = self.sql_agent.run(dict(state))
-            rag_state = self.rag_agent.run(dict(state))
-
-        # Merge results
-        state.update(sql_state)
-        state['rag_answer'] = rag_state.get('analysis', '')
-        state['citations'] = rag_state.get('citations', [])
-        state['grounded'] = rag_state.get('grounded', False)
-        state['analytics_mode'] = 'hybrid_synthesis'
-
-        state = self.analytics.run(state)
-        state = self.viz.run(state)
-        state = self.report.run(state)
-        if self.decision_agent:
-            state = self.decision_agent.run(state)
+            sql = self.source(sql, turn.SALES)
+            rag = retrieve()
+        for key in ("sql", "results", "columns", "sql_valid", "sql_error", "sales_metric", "_sales_receipt", "retries"):
+            if key in sql:
+                state[key] = sql[key]
+        for key in ("rag_answer", "citations", "grounded", "retrieval_failed", "document_unavailable"):
+            if key in rag:
+                state[key] = rag[key]
+        if state.get("retrieval_failed"):
+            state.update(document_unavailable=True, citations=[], grounded=False, rag_answer="")
+        state["execution_trace"].extend(sql["execution_trace"] + rag["execution_trace"])
         return state
 
-    @traceable(name="pipeline.analytics", run_type="chain")
-    def _execute_analytics_pipeline(self, state: dict) -> dict:
-        state = self.sql_agent.run(state)
-        state['analytics_mode'] = state.get('analytics_type', 'general')
-        state = self.analytics.run(state)
-        state = self.viz.run(state)
-        state = self.report.run(state)
-        if self.decision_agent:
-            state = self.decision_agent.run(state)
+    def check(self, state):
+        try:
+            return verify(state)
+        except Exception:
+            state.pop("sales_metric", None)
+            state.update(sql="", confidence=None, analysis="Evidence could not be verified. Please retry.", verification="failed",
+                         results=[], columns=[], citations=[], grounded=False, charts=[], sql_valid=False,
+                         rag_answer="", insights=[], memory={}, recommended_actions=[], report={})
+            return state
+        finally:
+            state.pop("_sales_receipt", None)
+
+    def finish(self, state):
+        names = {"calculator_tool": "Calculator", "supervisor": "Planner", "sql": "SQL Agent", "rag": "RAG Agent",
+                 "analytics": "Analytics Agent", "verify": "Verifier", "viz": "Visualization Agent",
+                 "report": "Report Agent", "decision": "Decision Agent"}
+        agents = [names[t["step"]] for t in state["execution_trace"] if t["step"] in names]
+        state["response_metadata"] = dict(route=state["route"], agents_used=list(dict.fromkeys(agents)))
+        state.setdefault("verification", "not_applicable")
+        state.setdefault("answer_type", {"sql_only": "data_analysis", "rag_only": "document_qa",
+                         "both": "hybrid_analysis", "analytics_focus": "advanced_analytics"}.get(state["route"]))
         return state
 
-    def _get_answer_type(self, route: str) -> str:
-        mapping = {
-            'sql_only': 'data_analysis',
-            'rag_only': 'document_qa',
-            'both': 'hybrid_analysis',
-            'analytics_focus': 'advanced_analytics',
-        }
-        return mapping.get(route, 'data_analysis')
+    @cached_property
+    def _sql_graph(self):
+        graph = StateGraph(Snapshot)
+        graph.add_node("execute", lambda s: self._step(s, "sql", self.sql))
+        graph.add_node("recover", lambda s: self._step(s, "retry", self.retry))
+        graph.set_entry_point("execute")
+        graph.add_conditional_edges("execute", lambda s: "recover" if (
+            s.get("retryable") and not s.get("sql_valid") and s["retries"] < s.get("retry_limit", 2)
+        ) else END, ["recover", END])
+        graph.add_edge("recover", "execute")
+        return graph.compile()
 
-    def _get_agents_used(self, route: str) -> list:
-        agents = {
-            'sql_only': ['Planner', 'SQL Agent', 'Analytics Agent', 'Visualization Agent', 'Report Agent'],
-            'rag_only': ['Planner', 'RAG Agent', 'Analytics Agent', 'Report Agent'],
-            'both': ['Planner', 'SQL Agent', 'RAG Agent', 'Analytics Agent', 'Visualization Agent', 'Report Agent'],
-            'analytics_focus': ['Planner', 'SQL Agent', 'Analytics Agent (Advanced)', 'Visualization Agent', 'Report Agent'],
-        }
-        return agents.get(route, [])
+    @cached_property
+    def _workflow(self):
+        graph = StateGraph(Snapshot)
 
-    def to_langgraph(self):  # pragma: no cover - needs langgraph installed
-        from langgraph.graph import StateGraph, END
-        g = StateGraph(dict)
-        g.add_node("planner", self.planner.run)
-        g.add_node("sql", self.sql_agent.run)
-        g.add_node("rag", self.rag_agent.run)
-        g.add_node("analytics", self.analytics.run)
-        g.add_node("viz", self.viz.run)
-        g.add_node("report", self.report.run)
-        g.set_entry_point("planner")
-        g.add_conditional_edges("planner", route_after_planner,
-                                {"sql_only": "sql", "rag_only": "rag", "both": "sql", "hitl": END})
-        g.add_edge("sql", "analytics")
-        g.add_edge("rag", "analytics")
-        g.add_edge("analytics", "viz")
-        g.add_edge("viz", "report")
-        g.add_edge("report", END)
-        return g.compile()
+        def add(name, action):
+            graph.add_node(name, lambda s: self._step(s, name, action))
+
+        add("supervisor", self.supervise)
+        add("regional_review", lambda s: regional_review.execute(self, s))
+        graph.add_edge("regional_review", "finish")
+        graph.add_node("database", lambda s: self.source(s, turn.SALES))
+        graph.add_node("rag", lambda s: self.source(s, turn.DOCS))
+        graph.add_node("calculator", turn.calculator)
+        graph.add_edge("calculator", "finish")
+        add("hybrid", self.hybrid)
+        add("analytics", self.analytics.run)
+        add("verify", self.check)
+        add("viz", self.viz.run)
+        add("report", self.report.run)
+        graph.add_node("finish", self.finish)
+        graph.set_entry_point("supervisor")
+        graph.add_conditional_edges("supervisor", lambda s: s["route"], {
+            "regional_review": "regional_review",
+            "calculator": "calculator", "general": "finish", "clarify": "finish", "off_topic": "finish",
+            "sql_only": "database", "analytics_focus": "database", "both": "hybrid", "rag_only": "rag"})
+        graph.add_conditional_edges("database", lambda s: "finish" if s["route"] == "clarify"
+                                    else "analytics", ["finish", "analytics"])
+        graph.add_conditional_edges("rag", lambda s: "finish" if s["route"] == "clarify" else "analytics", ["finish", "analytics"])
+        graph.add_edge("hybrid", "analytics")
+        graph.add_edge("analytics", "verify")
+        graph.add_conditional_edges("verify", lambda s: "finish" if s["verification"] == "failed"
+                                    else "report" if s["route"] == "rag_only" else "viz",
+                                    ["finish", "report", "viz"])
+        graph.add_edge("viz", "report")
+        if self.decision_agent:
+            add("decision", self.decision_agent.run)
+            graph.add_conditional_edges("report", lambda s: "decision" if s["verification"] == "evidence_checked" and s["route"] == "sql_only"
+                                        else "finish", ["decision", "finish"])
+            graph.add_edge("decision", "finish")
+        else:
+            graph.add_edge("report", "finish")
+        graph.add_edge("finish", END)
+        return graph.compile()
+
+    def to_langgraph(self):
+        return self._workflow

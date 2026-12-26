@@ -70,7 +70,7 @@ def _build_chain():
         else:
             warnings_out.append("GROQ_API_KEY not set - Groq skipped")
     except ImportError as e:
-        warnings_out.append(f"GroqClient unavailable: {e}")
+        warnings_out.append(f"GroqClient unavailable: {type(e).__name__}")
     try:
         from llm.gemini_client import GeminiClient
         if gemini_key:
@@ -79,12 +79,12 @@ def _build_chain():
         else:
             warnings_out.append("GEMINI_API_KEY not set - Gemini skipped")
     except ImportError as e:
-        warnings_out.append(f"GeminiClient unavailable: {e}")
+        warnings_out.append(f"GeminiClient unavailable: {type(e).__name__}")
     try:
         from llm.ollama_client import OllamaClient
         clients.append(OllamaClient(model="llama3:8b"))
     except ImportError as e:
-        warnings_out.append(f"OllamaClient unavailable: {e}")
+        warnings_out.append(f"OllamaClient unavailable: {type(e).__name__}")
     return clients, warnings_out
 
 def _key_status():
@@ -181,9 +181,11 @@ def chat(body: ChatRequest, _user: str = Depends(_require_auth)):
     if not clients:
         raise HTTPException(status_code=503, detail=f"No LLM providers configured. {warnings}")
     messages = []
-    if body.system_prompt:
-        messages.append(LLMMessage("system", body.system_prompt))
-    messages.append(LLMMessage("user", body.question))
+    from api.access import mask
+    from tools.turn import suspicious
+    if body.system_prompt or suspicious(body.question):
+        raise HTTPException(403, "System instructions are managed by the server")
+    messages.append(LLMMessage("user", mask(body.question)))
     fallback_trail = []
     last_error = None
     for client in clients:
@@ -206,7 +208,7 @@ def chat(body: ChatRequest, _user: str = Depends(_require_auth)):
         except Exception as e:
             last_error = e
             continue
-    raise HTTPException(status_code=503, detail=f"All providers failed. Trail: {fallback_trail}. Last: {last_error}")
+    raise HTTPException(status_code=503, detail="Providers unavailable")
 
 @router.get("/costs")
 def costs(_user: str = Depends(_require_auth)):
@@ -234,5 +236,5 @@ def test_providers(_user: str = Depends(_require_auth)):
             healthy = client.health()
             results.append(ProviderHealth(model=client.model, provider=provider, healthy=bool(healthy)))
         except Exception as exc:
-            results.append(ProviderHealth(model=client.model, provider=provider, healthy=False, error=str(exc)[:200]))
+            results.append(ProviderHealth(model=client.model, provider=provider, healthy=False, error="Provider health check failed"))
     return TestResponse(results=results)

@@ -53,6 +53,22 @@ class _SQLAlchemyConnector(DatabaseConnector):
 class SQLiteConnector(_SQLAlchemyConnector):
     dialect = "sqlite"
 
+    def execute(self, sql, params=None):
+        """The analyst connector never needs to modify its business database."""
+        import time
+        from config.settings import settings
+
+        with self._ensure().connect() as conn:
+            raw = conn.connection.driver_connection
+            raw.execute("PRAGMA query_only=ON")
+            deadline = time.monotonic() + settings.SQL_QUERY_TIMEOUT_SECONDS
+            raw.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+            try:
+                result = conn.execute(text(sql), params or {})
+                return [dict(row._mapping) for row in result]
+            finally:
+                raw.set_progress_handler(None, 0)
+
 
 class PostgresConnector(_SQLAlchemyConnector):
     dialect = "postgres"

@@ -1,0 +1,105 @@
+# Analysis orchestration
+
+Use `Orchestrator.run` for a question. The API and streaming endpoint share this entry point. It resolves session context and checks for sensitive terms before invoking the compiled LangGraph workflow. The compiled graph is for trusted internal state only. Never let an HTTP client supply graph state or document ownership.
+
+## How a turn runs
+
+- The supervisor routes greetings, clarifications and off-topic requests directly to the response. It sends other requests to SQL, document retrieval or both.
+- For hybrid requests, `parallel=true` runs a database read and document lookup on separate state copies. The merge takes selected fields from each copy. Trace order reflects the merge order, so overlapping timings should not be added together.
+- Validated sales reads can retry twice on timeout or a busy or locked SQLite database. Validation failures do not trigger a retry.
+- After analytics, the verifier checks supported sales metrics against the question and returned rows. For account-owned documents it checks citation ownership and passage integrity. It rebuilds supported answers from evidence and suppresses downstream reports on verification failure.
+- The decision step requires checked evidence. Forecast requests in chat distinguish historical data from predictive model output.
+
+## Confirmation in the client
+
+Send a question and session ID to `POST /api/analysis`. If the response contains an `approval_id`, ask the user to confirm. Repeat the same request with that ID and a boolean `approve`. Use false to cancel. Streaming clients receive the ID in the final event and submit the decision by POST.
+
+The ID expires after five minutes and is single use. It is bound to the account, session and resolved question. Repeating the challenge replaces its previous ID. On HTTP 409, submit the question again and request a new confirmation. Pending and cancelled turns do not overwrite conversation history.
+
+This is same-user confirmation for a short list of sensitive terms, including salary and credit card. It does not enforce data permissions or detect every sensitive request. Separate endpoints need their own access controls.
+
+## Reading results
+
+Inspect `execution_trace`, `retries`, `verification` and `corrected`. A correction means the verifier replaced the draft. A checked citation confirms its source but cannot guarantee relevance. A database result marked `query_only` has no supported metric check. A failed document lookup differs from a successful search with no evidence.
+
+Completed turns provide follow-up context. Interrupted graphs cannot resume mid-step after a restart. Validate container builds, hosted providers and concurrency limits before production use.
+
+## Local checks
+
+Run against an isolated test database from the repository root.
+
+```bash
+python -m pytest tests/integration/test_supervisor.py -q
+python -m pytest tests/unit tests/integration tests/agent_tests -q
+python -m tests.integration.run_eval_gate
+```
+
+## Compound questions
+
+The planner recognizes a limited set of English and Hinglish task boundaries before scoring routes. A list or date range can contain “and” without starting a second request.
+
+- “Show revenue for North and West separately and find budget in South.txt” sends the regional request to sales and only the budget question to retrieval. The filename does not select a sales region.
+- “Read the report and quote its revenue” stays with the document.
+- “Sales dikhao aur orders count karo” asks which data task to run first. Three recognized tasks also need clarification.
+
+This rule handles one independent sales read and one document lookup, in either order. It does not pass a result from one tool as an input to another. The existing permission, evidence and confirmation checks still apply. Run the compound routing tests with `python -m pytest tests/integration/test_compound_intent.py`.
+
+## Local semantic fallback
+
+Explicit instructions, task boundaries, named files and keyword rules take precedence. On a weak keyword match the planner can use local embeddings. It caches vectors for fixed examples for one model, then compares each new question with the closest example in each route. No query vectors are stored in that cache.
+
+A match needs cosine similarity of at least 0.68. If the top two routes are less than 0.10 apart at that threshold, the planner requests clarification. Below the threshold or when embeddings are unavailable, the planner checks for document fields and requests missing details before considering a model fallback. The tool selection score for an accepted semantic match is its cosine similarity rounded to two decimals. This measures similarity, not the probability of a correct answer. Authorization, SQL validation and citation checks still run.
+
+The sales compiler supports a limited set of Hinglish requests using “bikri”, including a named region, this month or previous months. Unknown modifiers require clarification. Ambiguous spending or income questions with no strong source signal also prompt for the intended metric.
+
+Run the standard tests for deterministic routing checks. With local all-MiniLM-L6-v2 weights installed, run `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python -m tests.integration.eval_semantic` to evaluate 44 prompts both with and without indexed documents (88 routing decisions). This is a development regression set. It evaluates route choice only.
+
+## Document routing and low confidence
+
+An indexed file alone does not trigger retrieval. A named document, explicit source, semantic match or recognized field such as annual leave, refund terms or a contact number can select document search. Vague requests such as “Show the target” ask for a metric or source. With indexed files, otherwise unmatched questions stay local and receive an off-topic response. Without files, the existing optional model fallback remains available.
+
+In authenticated chat, the supervisor clears any proposed tool plan scoring below 0.5 and asks for clarification before execution. Explicit document endpoints are separate. To retrieve a less common field that the planner misses, include the filename in the question.
+
+## Regional revenue review
+
+Ask “Find the highest revenue region, compare it with last year and check its target from the uploaded PDF.” You can name a PDF instead, for example “from goals.pdf”, or omit the target request. This is a bounded workflow for authenticated chat.
+
+1. Rank regional revenue over all recorded dates. An incomplete or unverified ranking stops the workflow. A tie asks the user to choose a region.
+2. Use the verified leader for a year-to-date comparison through today's date and the corresponding date last year. The result table and SQL describe the last verified database step. The answer separately identifies the all-time leader and total. If a period is missing, the change is unavailable.
+3. For a target request, select the named indexed PDF or the only indexed PDF owned by this account. Multiple candidates require clarification before execution. Look for a standalone line such as “East revenue target INR 985400” in verified passages. The answer quotes that line and its page. It does not calculate target attainment. Multiple conflicting retrieved lines, OCR-only evidence or missing evidence leave the answer partial.
+
+The workflow runs sequentially even when parallel mode is requested. Each read uses the existing MCP permission checks. A failed comparison stops the PDF lookup. No document text is used to construct a database query. Run `python -m pytest tests/integration/test_regional_review.py` for the workflow checks.
+
+## Choosing regional steps
+
+Authenticated chat accepts these combinations of dependent tasks.
+
+- “Show the lowest revenue region and list its top 3 products by revenue” ranks all recorded regional totals, then ranks products within the verified lowest region.
+- “Compare West revenue with last year and check its target in goals.pdf” uses the named region directly and skips the regional ranking.
+- “Find the highest revenue region and check its target from the uploaded PDF” skips the comparison.
+- “Find the highest revenue region, compare it with last year, show its top 2 products and check its target in targets.pdf” runs all four steps.
+
+The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. Product rankings cover all recorded dates. The comparison uses matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
+
+The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
+
+## Regional workflow recovery
+
+The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. Exhausting the budget stops later steps and retains the last verified table, including the regional ranking if the comparison timed out. A failed evidence check does not trigger a retry.
+
+In a named chat session, reply to a pending PDF request with the exact filename, for example “Use goals.pdf”. The choice expires 30 minutes after the original request. An incorrect filename does not extend the deadline. A new unrelated request can replace the pending context.
+
+- If multiple PDF files were available before the ranking, choosing one starts the original plan.
+- If the sales analysis already finished, upload or select a suitable PDF and reply with its name. Lumina checks account access again and runs only the document step for the previously selected region. The follow-up returns the target evidence. The sales values remain in the earlier answer and are not refreshed.
+- In a stateless or default session, include the filename in the original question. For fresh sales values, repeat the full request.
+
+The continuation stores the request, start time and selected region in the existing account-scoped context. It does not use a saved result table as instructions.
+
+## Exclusions before regional ranking
+
+- “Find the highest revenue region without East and West, compare it with last year, show its top 2 products and check its target in targets.pdf”
+- “South ko hata kar sabse kam revenue wala region aur uske top 3 products dikhao”
+
+The first read ranks regions across all recorded dates after removing one or two distinct named regions. The response names the exclusions. Only a unique verified winner can supply the region for later steps. A failed ranking stops the review before product or document reads.
+
+English ranking requests accept “without”, “excluding” or “leaving out” followed by names joined with “and”. The Hinglish pattern supports “sabse kam” and “sabse zyada” with a top product count from 1 to 10. Use “aur” between two region names. These patterns cover revenue rankings. They do not support arbitrary time filters on the ranking.

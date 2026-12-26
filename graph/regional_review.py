@@ -1,0 +1,307 @@
+"""Plan verified regional reads from a bounded set of operations."""
+import re
+import time
+
+from agents.intent import direct
+from database.region_scope import REGIONS
+from graph.conditions import needs_hitl
+from graph.state import new_state
+from memory.turns import ACTIVE
+from rag.scoped import owned
+from tools.catalog import _REGISTRY
+from tools import turn
+
+
+_RANK = re.compile(
+    r"(?:find|show|identify|get) (?:me )?(?:the )?"
+    r"(?:(?:highest|lowest|top|bottom)[ -]revenue region|"
+    r"(?:top|bottom|highest|lowest) region by revenue|"
+    r"region with (?:the )?(?:highest|lowest) revenue)", re.I)
+_PERIOD = r"(?:with|to|against) (?:last year|the previous year)"
+_NAMED = re.compile(r"compare (?:revenue in (\w+)|(\w+) revenue) " + _PERIOD, re.I)
+_COMPARE = re.compile(r"compare (?:it|its revenue|that region) " + _PERIOD, re.I)
+_PRODUCTS = re.compile(r"(?:show|find|list|get) (?:its|the) top ([1-9]|10) products(?: by revenue)?", re.I)
+_TARGET = re.compile(r"(?:check|find|look up) (?:its|the) (?:revenue )?target "
+                     r"(?:from|in) (?:the |my )?((?:uploaded )?pdf|[\w .-]+\.pdf)", re.I)
+_LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |show |find |list |get |check |look up )", re.I)
+_OMIT = re.compile(r" (?:without|excluding|leaving out) (\w+)(?: and (\w+))?$", re.I)
+_HINDI = re.compile(
+    r"(\w+)(?: aur (\w+))? ko hata ?kar sabse (zyada|kam) revenue wala region "
+    r"aur uske top ([1-9]|10) products dikhao", re.I)
+_RANK_STEP = "rank_regions"
+_COMPARE_STEP = "compare_year_to_date"
+_PRODUCT_STEP = "rank_products"
+_TARGET_STEP = "lookup_region_target"
+
+
+def _parse(question):
+    """Return an ordered list of approved operations, never user-provided tool names."""
+    text = re.sub(r"^please ", "", " ".join(question.split()), flags=re.I)
+    text = text.rstrip("?.!")
+    if match := _HINDI.fullmatch(text):
+        direction = "highest" if match[3].lower() == "zyada" else "lowest"
+        names = " and ".join(name for name in match.group(1, 2) if name)
+        text = (f"Find the {direction} revenue region without {names} "
+                f"and show its top {match[4]} products")
+    parts = _LINK.split(text)
+    if not 2 <= len(parts) <= 4:
+        return None
+    region = file = limit = None
+    excluded = []
+    if omit := _OMIT.search(parts[0]):
+        excluded = [name.title() for name in omit.groups() if name]
+        if len(set(excluded)) != len(excluded) or not set(excluded).issubset(REGIONS):
+            return None
+        parts[0] = parts[0][:omit.start()]
+        if not _RANK.fullmatch(parts[0]):
+            return None
+    named = _NAMED.fullmatch(parts[0])
+    if named:
+        region = (named[1] or named[2]).title()
+        if region not in REGIONS:
+            return None
+        steps = [_COMPARE_STEP]
+    elif _RANK.fullmatch(parts[0]):
+        steps = [_RANK_STEP]
+    else:
+        return None
+    for clause in parts[1:]:
+        if _COMPARE.fullmatch(clause):
+            step = _COMPARE_STEP
+        elif products := _PRODUCTS.fullmatch(clause):
+            step, limit = _PRODUCT_STEP, int(products[1])
+        elif target := _TARGET.fullmatch(clause):
+            step, file = _TARGET_STEP, target[1]
+        else:
+            return None
+        if step in steps:
+            return None
+        steps.append(step)
+    # Keep document content outside the SQL chain, even when requested first.
+    if file:
+        steps.remove(_TARGET_STEP)
+        steps.append(_TARGET_STEP)
+    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file, excluded
+
+
+def continue_pdf(state, previous):
+    """Accept a filename only for an active, account-scoped pending review."""
+    if not previous or not state.get("document_owner"):
+        return False
+    pending = previous.get("pending_pdf")
+    if not pending or not 0 <= time.time() - pending["started"] <= ACTIVE:
+        return False
+    reply = re.fullmatch(r"(?:use )?([\w .-]{1,251}\.pdf)[.!]?", state["question"].strip(), re.I)
+    if not reply:
+        return False
+    state.update(context_used=True, pdf_reply=reply[1], pending_pdf=pending)
+    return True
+
+
+def _pending(state, area=None):
+    prior = state.get("resume_pdf") or {}
+    state["pending_pdf"] = dict(started=prior.get("started", state["context_time"]),
+                                request=prior.get("request", state["question"]), area=area)
+
+
+def prepare(state):
+    if not state.get("document_owner"):
+        return False
+    q = " ".join(state["question"].split())
+    pending = state.get("pending_pdf")
+    request = _parse(pending["request"] if pending else q)
+    if not request:
+        ranked = re.search(r"\b(?:highest|top|lowest|bottom)\b", q, re.I) and re.search(r"\bregion\b", q, re.I)
+        named = re.match(r"(?:please )?compare .*revenue.*(?:last|previous) year", q, re.I)
+        # Only inspect follow-up actions. "Top 3 products per region" is
+        # an ordinary grouped query, not a request to select a region first.
+        followups = _LINK.split(re.sub(r"^please ", "", q, flags=re.I))[1:]
+        dependent = re.search(r"\b(?:compare (?:it|its revenue|that region)|(?:its|the) (?:revenue )?target|"
+                              r"(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
+        hindi_followup = re.search(r"\bregion aur uske top\b", q, re.I)
+        if ((ranked or named) and dependent) or hindi_followup:
+            direct(state, "clarify", "Specify a supported region or rank by all-time revenue. "
+                   "I can compare year to date, list 1–10 products by revenue and check a PDF target.")
+            state["tool_plan"] = turn.plan(state)
+            return True
+        return False
+    steps, area, lowest, limit, name, excluded = request
+    if pending:
+        name = state["pdf_reply"]
+        if pending["area"]:
+            if (pending["area"] not in REGIONS or
+                    turn.SALES not in _REGISTRY.enabled(state["document_owner"])):
+                direct(state, "clarify", "Sales access is required to continue this review.")
+                state.update(verification="unavailable", tool_plan=turn.plan(state))
+                return True
+            area = pending["area"]
+            steps = [_TARGET_STEP]
+    selected = None
+    if name:
+        docs = [d for d in owned(state["document_owner"]) if d["indexed"]
+                and d["filename"].lower().endswith(".pdf")]
+        if name.lower().endswith(".pdf"):
+            docs = [d for d in docs if d["filename"].casefold() == name.casefold()]
+        if len(docs) > 1 or (pending and not docs):
+            if not pending:
+                _pending(state)
+            prompt = ("Which PDF should I use for the target?" if docs
+                      else "I could not find that indexed PDF.")
+            direct(state, "clarify", prompt + " Reply with the exact filename, for example 'Use goals.pdf'.")
+            state["tool_plan"] = turn.plan(state)
+            return True
+        selected = docs[0] if docs else None
+    state["resume_pdf"] = state.pop("pending_pdf", None)
+    tools = [turn.DOCS if step == _TARGET_STEP else turn.SALES for step in steps
+             if step != _TARGET_STEP or selected]
+    state.update(route="regional_review", plan=steps, parallel=False,
+                 route_reason="Use the named or verified region for each requested read.",
+                 tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0),
+                 review_area=area, excluded_regions=excluded, lowest=lowest, product_limit=limit,
+                 target_pdf=(selected["id"], selected["filename"]) if selected else None)
+    return True
+
+
+def _read(engine, parent, question, tool):
+    child = new_state(question)
+    child.update(route="sql_only" if tool == turn.SALES else "rag_only",
+                 document_owner=parent["document_owner"], execution_trace=[],
+                 retry_limit=max(0, 2 - parent["retries"]),
+                 tool_plan={"tools": [tool]})
+    if needs_hitl(child) or turn.suspicious(question):
+        child.update(verification="blocked")
+        return child
+    child = engine.source(child, tool)
+    if child["route"] != "clarify":
+        child = engine._step(child, "verify", engine.check)
+    parent["execution_trace"].extend(child["execution_trace"])
+    parent["retries"] += child["retries"]
+    return child
+
+
+def _target(citations, doc_id, area):
+    # Require a region-labelled value on its own line. Never infer attainment
+    # from a value whose currency and accounting period may differ from sales.
+    pattern = re.compile(
+        rf"{area}(?: region)?(?: revenue| sales)? target(?: is| of)?\s*[:=-]?\s*"
+        r"(?:(?:INR|USD|EUR|Rs\.?|[₹$€])\s*)?\d[\d,]*(?:\.\d+)?"
+        r"(?: (?:million|billion|lakh|crore))?\.?", re.I)
+    matches = {}
+    for hit in citations:
+        if hit["doc_id"] != doc_id or hit.get("ocr"):
+            continue
+        for line in hit["chunk"].splitlines():
+            if pattern.fullmatch(line.strip()):
+                matches[line.strip()] = hit
+    return next(iter(matches.items())) if len(matches) == 1 else None
+
+
+def execute(engine, state):
+    state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
+    ranking = None
+    area = state["review_area"]
+    for step in state["plan"]:
+        if step == _RANK_STEP:
+            question = "Show total revenue by region"
+            if state["excluded_regions"]:
+                question += " without " + " and ".join(state["excluded_regions"])
+            ranking = _read(engine, state, question, turn.SALES)
+            area = _rank(state, ranking)
+            if not area:
+                return state
+        elif step == _TARGET_STEP:
+            return _lookup(engine, state, area)
+        else:
+            if step == _COMPARE_STEP:
+                question = f"Compare year-to-date revenue in {area} with last year"
+                label = "Year-to-date comparison"
+            elif step == _PRODUCT_STEP:
+                count = state["product_limit"]
+                question = f"Show top {count} products by revenue in {area}"
+                label = f"Top {count} products by revenue in {area}"
+            else:
+                raise ValueError("Unknown regional operation")
+            result = _read(engine, state, question, turn.SALES)
+            if result.get("verification") != "evidence_checked":
+                state["verification"] = "partial" if state["analysis"] else "unavailable"
+                if result.get("retryable"):
+                    if ranking and not state["results"]:
+                        _table(state, ranking)
+                    reason = "The database is temporarily unavailable. Please try again later."
+                elif result.get("route") == "clarify":
+                    reason = "Check your sales access or the requested filters."
+                else:
+                    reason = "The returned evidence failed validation."
+                state["analysis"] += f"\n\n{label} could not be verified. {reason} Remaining steps skipped."
+                return state
+            if result["results"] or not state["results"]:
+                _table(state, result)
+            state["analysis"] += f"\n\n**{label}**\n\n" + result["analysis"]
+            if not result["results"] or (step == _COMPARE_STEP and len(result["results"]) != 2):
+                state["verification"] = "partial"
+    return state
+
+
+def _table(state, result):
+    state.update(columns=result.get("columns", []), results=result["results"],
+                 sql=result["sql"], sql_valid=True)
+    state.setdefault("verification", "evidence_checked")
+
+
+def _rank(state, ranking):
+    if ranking.get("verification") != "evidence_checked" or ranking.get("sales_metric", {}).get("capped"):
+        state.update(verification="unavailable", analysis="I could not verify the complete regional ranking.")
+        return None
+    rows = ranking["results"]
+    if not rows:
+        state.update(verification="no_evidence", analysis="No recorded regional revenue was found.")
+        return None
+    excluded = state["excluded_regions"]
+    names = [row["region"] for row in rows]
+    if len(names) != len(set(names)) or not set(names).isdisjoint(excluded):
+        state.update(verification="unavailable", analysis="I could not verify the regional scope.")
+        return None
+    choose = min if state["lowest"] else max
+    best = choose(row["total_revenue"] for row in rows)
+    leaders = [row["region"] for row in rows if row["total_revenue"] == best]
+    if len(leaders) != 1 or leaders[0] not in REGIONS:
+        direct(state, "clarify", "No unique supported region. Which region should I use?")
+        return None
+    area = leaders[0]
+    direction = "Lowest" if state["lowest"] else "Highest"
+    scope = ", excluding " + " and ".join(excluded) if excluded else ""
+    state["analysis"] = f"**{direction} revenue across all recorded dates{scope}** — {area} ({best:,.2f})"
+    if not any(step in state["plan"] for step in (_COMPARE_STEP, _PRODUCT_STEP)):
+        _table(state, ranking)
+    return area
+
+
+def _lookup(engine, state, area):
+    lookup_only = state["plan"] == [_TARGET_STEP]
+    if lookup_only:
+        state.update(route="rag_only", answer_type="document_qa")
+    else:
+        state.update(route="both", answer_type="hybrid_analysis")
+    pdf = state["target_pdf"]
+    match = None
+    if pdf:
+        doc_id, name = pdf
+        doc = _read(engine, state, f"{area} target in {name}", turn.DOCS)
+        if doc.get("verification") == "evidence_checked":
+            match = _target(doc["citations"], doc_id, area)
+    if match:
+        line, hit = match
+        state.setdefault("verification", "evidence_checked")
+        state.update(grounded=True, citations=[hit],
+                     rag_answer=f"**Target passage** — {line} [{hit['source']}, p. {hit['page']}]")
+    else:
+        state["verification"] = "no_evidence" if lookup_only else "partial"
+        if pdf and doc.get("verification") in {"failed", "blocked", "unavailable"}:
+            state["rag_answer"] = "Document lookup could not be verified. Check access and try again."
+        else:
+            _pending(state, area)
+            reason = (f"No unambiguous target for {area} was verified in the retrieved passages."
+                      if pdf else "Upload or name an indexed PDF to check the target.")
+            state["rag_answer"] = reason + " Reply with its filename, for example 'Use goals.pdf'."
+    state["analysis"] = (state["analysis"] + "\n\n" + state["rag_answer"]).strip()
+    return state

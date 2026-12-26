@@ -5,6 +5,28 @@ import sys
 
 
 def main() -> int:
+    import argparse
+    import json
+    from pathlib import Path
+    from tests.isolated_data import isolated_data
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="Write machine-readable evaluation results")
+    args = parser.parse_args()
+    with isolated_data() as url:
+        from tests.integration.eval_reliability import run
+        legacy = smoke(url)
+        report = run()
+    report["smoke_passed"] = legacy == 0
+    report["passed"] = report["passed"] and report["smoke_passed"]
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(report, sort_keys=True))
+    return int(not report["passed"])
+
+
+def smoke(url) -> int:
     from database.connectors import make_connector
     from database.sql_safety import SQLSafetyValidator
     from database.semantic_layer import default_semantic_layer
@@ -15,8 +37,7 @@ def main() -> int:
     from sample_data.generate import generate
     from types import SimpleNamespace
 
-    url = "sqlite:///./sample_data/business.sqlite3"
-    generate(url=url, reset=True)
+    generate(url=url)
     conn = make_connector(url); conn.connect()
 
     class FakePipe:
@@ -27,7 +48,10 @@ def main() -> int:
     orch = Orchestrator(PlannerAgent(),
                         SQLAgent(conn, SQLSafetyValidator("sqlite"), default_semantic_layer()),
                         RAGAgent(FakePipe()), AnalyticsAgent(), VisualizationAgent(), ReportAgent())
-    res = Evaluator(orch).run(GoldenDataset.sample())
+    try:
+        res = Evaluator(orch).run(GoldenDataset.sample())
+    finally:
+        conn.close()
     print(f"Eval pass_rate={res['pass_rate']:.2f} ({res['passed']}/{res['total']})")
     return 0 if res["pass_rate"] >= 0.66 else 1
 

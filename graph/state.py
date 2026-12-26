@@ -15,8 +15,21 @@ class BusinessAnalystState(TypedDict, total=False):
     session_id: str
 
     # ---- planning ----
+    tool_plan: Dict[str, Any]
+    usage: Dict[str, Any]
     plan: List[str]
-    route: str  # "sql_only" | "rag_only" | "both" | "hitl"
+    route: str
+    answer_type: str
+    route_reason: str
+    semantic_similarity: float
+    context_time: float
+    context_used: bool
+    pending_group: str
+    document_owner: str
+    named_document: bool
+    has_documents: bool
+    sql_question: str
+    document_question: str
 
     # ---- SQL path ----
     sql: str
@@ -41,6 +54,12 @@ class BusinessAnalystState(TypedDict, total=False):
     retries: int
     hitl_flag: bool
     hitl_reason: Optional[str]
+    approval_id: Optional[str]
+    verification: str
+    execution_trace: List[Dict[str, Any]]
+    corrected: bool
+    retryable: bool
+    parallel: bool
 
     # ---- observability ----
     trace_id: Optional[str]

@@ -10,14 +10,11 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 
-# Force LangSmith environment setup EARLY for @traceable decorators
-langsmith_key = os.getenv("LANGSMITH_API_KEY") or os.getenv("LANGCHAIN_API_KEY")
-if langsmith_key:
-    os.environ["LANGCHAIN_TRACING_V2"] = "true"
-    os.environ["LANGCHAIN_API_KEY"] = langsmith_key
-    os.environ["LANGCHAIN_PROJECT"] = os.getenv("LANGSMITH_PROJECT", "lumina-analyst")
-    os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"
-    print(f"[startup] LangSmith env vars configured for project: {os.environ['LANGCHAIN_PROJECT']}")
+import logging
+from contextlib import asynccontextmanager
+from fastapi import Response
+from api.runtime import (LocalChecks, event, install_handlers, prepare_database,
+                         rag_available, snapshot)
 
 import json
 import time
@@ -37,11 +34,12 @@ from api.schemas.schemas import (AnalysisRequest, AnalysisResponse,
                                   HealthResponse, Token, UserCredentials,
                                   DecisionAction, DecisionRequest, DecisionResponse,
                                   EvalRequest, EvalResponse, MemorySaveRequest, SimulateRequest)
+from api import access
 from api.security import (authenticate, create_access_token, decode_token,
                           register_user)
 from config.settings import settings
 from monitoring import tracing
-from monitoring.metrics import (ACTIVE_SESSIONS, API_REQUEST_TOTAL,
+from monitoring.metrics import (ACTIVE_SESSIONS,
                                 metrics_payload)
 
 # ── Phase 1 route modules ──────────────────────────────────────────────────────
@@ -56,56 +54,29 @@ from api.routes import llm_routes
 from api.routes import mcp_routes
 from api.routes import monitoring_routes
 from api.routes import reports_enhanced
+from rag import scoped
+import re
 
 # ── System Database Persistence ────────────────────────────────────────────────
+from memory import turns
 from database.system_db import (
-    db_save_session, db_get_session, db_list_sessions,
-    db_save_document, db_list_documents, db_delete_document,
+    STORAGE_DIR,
+    db_get_session, db_list_sessions,
+    db_save_document, db_delete_document,
     db_save_report, db_list_reports
 )
 
 # ── Storage paths ──────────────────────────────────────────────────────────────
 ROOT        = Path(__file__).resolve().parent.parent
-STORAGE_DIR = ROOT / "storage"
 DOCS_DIR    = STORAGE_DIR / "documents"
 REPORTS_DIR = STORAGE_DIR / "reports"
 DOCS_DIR.mkdir(parents=True, exist_ok=True)
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Fallback in-memory registries & persistence ──────────────────────────────────
-_DOCUMENTS: List[Dict[str, Any]] = []
-_REPORTS:   List[Dict[str, Any]] = []
+
 _SESSIONS:  Dict[str, Dict[str, Any]] = {}
-_EVAL_HISTORY: List[Dict[str, Any]] = []
-_MEMORY_STORE: List[Dict[str, Any]] = []
 
-_DOCUMENTS_FILE = STORAGE_DIR / "documents_registry.json"
-
-def _load_documents_registry() -> None:
-    """Load documents list from persistent JSON file."""
-    global _DOCUMENTS
-    if _DOCUMENTS_FILE.exists():
-        try:
-            with open(_DOCUMENTS_FILE, 'r', encoding='utf-8') as f:
-                _DOCUMENTS = json.load(f)
-                print(f"[docs] Loaded {len(_DOCUMENTS)} documents from registry file")
-        except Exception as e:
-            print(f"[docs] Failed to load registry file: {e}")
-            _DOCUMENTS = []
-    else:
-        _DOCUMENTS = []
-
-def _save_documents_registry() -> None:
-    """Save documents list to persistent JSON file."""
-    try:
-        with open(_DOCUMENTS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(_DOCUMENTS, f, indent=2)
-        print(f"[docs] Saved {len(_DOCUMENTS)} documents to registry file")
-    except Exception as e:
-        print(f"[docs] Failed to save registry file: {e}")
-
-# Load persisted registry on module initialization
-_load_documents_registry()
 
 
 # ── Module-level RAG pipeline singleton ───────────────────────────────────────
@@ -126,6 +97,7 @@ def _build_rag_pipeline(llm_manager=None):
       - RAGAnswerGenerator & RAGGuardrails
     """
     global _RAG_PIPELINE
+    _RAG_PIPELINE = None
     try:
         from rag.pipeline.enterprise_pipeline import EnterpriseRAGPipeline
         from rag.vectorstores.chroma_store import ChromaVectorStore
@@ -136,14 +108,15 @@ def _build_rag_pipeline(llm_manager=None):
             if llm_manager is not None:
                 try:
                     from llm.base import LLMMessage
+                    prompt = access.mask(prompt)
                     resp = llm_manager.generate(
                         question=prompt,
                         messages=[LLMMessage("user", prompt)],
                     )
                     return resp.text
                 except Exception as e:
-                    print(f"[llm_fn] LLM manager call error: {e}")
-                    return f"[LLM response unavailable: {e}]"
+                    event("llm_failed", logging.WARNING, error=type(e).__name__)
+                    return "[LLM response unavailable]"
             return "LLM manager not passed to RAG pipeline."
 
         embedder = EmbeddingManager()
@@ -161,9 +134,7 @@ def _build_rag_pipeline(llm_manager=None):
         return pipeline
 
     except Exception as e:
-        import traceback
-        print(f"[rag] EnterpriseRAGPipeline build error: {e} — using stub")
-        traceback.print_exc()
+        event("rag_unavailable", logging.WARNING, error=type(e).__name__)
         return _StubRAGPipeline()
 
 
@@ -189,39 +160,60 @@ class _StubRAGPipeline:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Auth dependency
 # ═══════════════════════════════════════════════════════════════════════════════
-def get_current_user(authorization: Optional[str] = Header(default=None)) -> str:
+def get_current_user(request: Request, authorization: Optional[str] = Header(default=None)) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="missing bearer token")
     sub = decode_token(authorization.split(" ", 1)[1])
     if not sub:
         raise HTTPException(status_code=401, detail="invalid or expired token")
+    request.state.actor = sub
     return sub
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Rate limiter
 # ═══════════════════════════════════════════════════════════════════════════════
+def staff(request: Request, user: str = Depends(get_current_user)):
+    request.state.role = access.role(user)
+    if request.state.role == "member":
+        raise HTTPException(403, "Analyst access required")
+    return user
+
+
+def administrator(request: Request, user: str = Depends(staff)):
+    if request.state.role != "admin":
+        raise HTTPException(403, "Administrator access required")
+    return user
+
+
 class RateLimiterMiddleware:
-    def __init__(self, per_minute: int) -> None:
+    """A bounded sliding window per client, shared across both authentication aliases."""
+    def __init__(self, per_minute):
+        from threading import Lock
+        self.lock = Lock()
         self.per_minute = per_minute
-        self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self._hits = {}
 
-    def check(self, client: str) -> bool:
-        now = time.monotonic()
-        dq  = self._hits[client]
-        while dq and dq[0] < now - 60:
-            dq.popleft()
-        if len(dq) >= self.per_minute:
-            return False
-        dq.append(now)
-        return True
+    def check(self, client):
+        with self.lock:
+            now = time.monotonic()
+            if client not in self._hits and len(self._hits) >= 10000:
+                self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - 60}
+                if len(self._hits) >= 10000:
+                    return False
+            dq = self._hits.setdefault(client, deque())
+            while dq and dq[0] <= now - 60:
+                dq.popleft()
+            if len(dq) >= self.per_minute:
+                return False
+            dq.append(now)
+            return True
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Orchestrator builder
-# ═══════════════════════════════════════════════════════════════════════════════
 def _build_orchestrator():
+    connector = None
     try:
+        prepare_database(settings)
         from agents.agents import (AnalyticsAgent, PlannerAgent, RAGAgent,
                                    ReportAgent, SQLAgent, VisualizationAgent,
                                    DecisionIntelligenceAgent)
@@ -237,7 +229,7 @@ def _build_orchestrator():
             if clients:
                 llm_manager = LLMManager(clients=clients)
         except Exception as e:
-            print(f"[orchestrator] LLM manager unavailable: {e}")
+            print(f"[orchestrator] LLM manager unavailable: {type(e).__name__}")
 
         # ── Database connector ─────────────────────────────────────────────────
         db_url    = settings.SQLITE_URL
@@ -257,7 +249,7 @@ def _build_orchestrator():
             registry = SchemaRegistry(connector=connector)
             registry.discover()
         except Exception as e:
-            print(f"[orchestrator] schema registry unavailable: {e}")
+            print(f"[orchestrator] schema registry unavailable: {type(e).__name__}")
 
         # ── Semantic layer ─────────────────────────────────────────────────────
         semantic = None
@@ -265,13 +257,14 @@ def _build_orchestrator():
             from database.semantic_layer import SemanticLayer
             semantic = SemanticLayer()
         except Exception as e:
-            print(f"[orchestrator] semantic layer unavailable: {e}")
+            print(f"[orchestrator] semantic layer unavailable: {type(e).__name__}")
 
         # ── Real RAG pipeline ──────────────────────────────────────────────────
         rag_pipeline = _build_rag_pipeline(llm_manager=llm_manager)
 
         # ── Agents ────────────────────────────────────────────────────────────
         planner   = PlannerAgent(llm=llm_manager)
+        planner.embedder = getattr(rag_pipeline, "embedder", None)
         sql_agent = SQLAgent(
             connector=connector,
             safety=safety,
@@ -298,44 +291,33 @@ def _build_orchestrator():
         return orch, connector
 
     except Exception as e:
-        import traceback
-        print(f"[orchestrator] BUILD FAILED: {e}")
-        traceback.print_exc()
+        if connector is not None:
+            connector.close()
+        event("startup_failed", logging.ERROR, error=type(e).__name__)
         return None, None
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Health checker
 # ═══════════════════════════════════════════════════════════════════════════════
-class _HealthChecker:
-    def __init__(self, connector) -> None:
-        self.connector = connector
-
-    def run(self) -> Dict[str, bool]:
-        checks: Dict[str, bool] = {}
-        try:
-            self.connector.execute("SELECT 1")
-            checks["database"] = True
-        except Exception:
-            checks["database"] = False
-        checks["storage"] = STORAGE_DIR.exists()
-        checks["rag"]     = (
-            _RAG_PIPELINE is not None and
-            not isinstance(_RAG_PIPELINE, _StubRAGPipeline)
-        )
-        checks["api"] = True
-        return checks
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# App factory
-# ═══════════════════════════════════════════════════════════════════════════════
 def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAPI:
-    app = FastAPI(title="Lumina AI Business Analyst", version="1.0.0")
+    owns_connector = orchestrator is None and connector is None
+
+    @asynccontextmanager
+    async def lifespan(instance):
+        event("startup", state=snapshot(instance.state)[0])
+        try:
+            yield
+        finally:
+            if owns_connector and instance.state.connector is not None:
+                instance.state.connector.close()
+            event("shutdown")
+
+    app = FastAPI(title="Lumina AI Business Analyst", version="1.0.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -345,27 +327,27 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     tracing.setup_tracing()
 
     # ── Register Phase 1 route modules ────────────────────────────────────────
-    app.include_router(forecasting_routes.router,        prefix="/api/forecast")
+    app.include_router(forecasting_routes.router,        prefix="/api/forecast", dependencies=[Depends(staff)])
     print(f"[routes] Registered forecasting router — total app routes: {len(app.routes)}")
-    app.include_router(customer_routes.router,           prefix="/api/customer")
+    app.include_router(customer_routes.router,           prefix="/api/customer", dependencies=[Depends(staff)])
     print(f"[routes] Registered customer router — total app routes: {len(app.routes)}")
-    app.include_router(anomaly_routes.router,            prefix="/api/anomaly")
+    app.include_router(anomaly_routes.router,            prefix="/api/anomaly", dependencies=[Depends(staff)])
     print(f"[routes] Registered anomaly router — total app routes: {len(app.routes)}")
-    app.include_router(advanced_analytics_routes.router, prefix="/api/analytics")
+    app.include_router(advanced_analytics_routes.router, prefix="/api/analytics", dependencies=[Depends(staff)])
     print(f"[routes] Registered advanced_analytics router — total app routes: {len(app.routes)}")
-    app.include_router(graph_routes.router,              prefix="/api/graph")
+    app.include_router(graph_routes.router,              prefix="/api/graph", dependencies=[Depends(administrator)])
     print(f"[routes] Registered graph router — total app routes: {len(app.routes)}")
-    app.include_router(voice_routes.router,              prefix="/api/voice")
+    app.include_router(voice_routes.router,              prefix="/api/voice", dependencies=[Depends(staff)])
     print(f"[routes] Registered voice router — total app routes: {len(app.routes)}")
-    app.include_router(governance_routes.router,         prefix="/api/governance")
+    app.include_router(governance_routes.router,         prefix="/api/governance", dependencies=[Depends(administrator)])
     print(f"[routes] Registered governance router — total app routes: {len(app.routes)}")
-    app.include_router(llm_routes.router,                prefix="/api/llm")
+    app.include_router(llm_routes.router,                prefix="/api/llm", dependencies=[Depends(administrator)])
     print(f"[routes] Registered llm router — total app routes: {len(app.routes)}")
     app.include_router(mcp_routes.router,                prefix="/api/mcp")
     print(f"[routes] Registered mcp router — total app routes: {len(app.routes)}")
-    app.include_router(monitoring_routes.router,         prefix="/api/monitoring")
+    app.include_router(monitoring_routes.router,         prefix="/api/monitoring", dependencies=[Depends(administrator)])
     print(f"[routes] Registered monitoring router — total app routes: {len(app.routes)}")
-    app.include_router(reports_enhanced.router,          prefix="/api/reports/enhanced")
+    app.include_router(reports_enhanced.router,          prefix="/api/reports/enhanced", dependencies=[Depends(administrator)])
     print(f"[routes] Registered reports_enhanced router — total app routes: {len(app.routes)}")
 
     # ── Build orchestrator ────────────────────────────────────────────────────
@@ -375,58 +357,64 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             connector = built_conn
 
     if health_checker is None and connector is not None:
-        health_checker = _HealthChecker(connector)
+        health_checker = LocalChecks(connector, (STORAGE_DIR, DOCS_DIR, REPORTS_DIR),
+                                     getattr(getattr(orchestrator, "rag_agent", None), "pipeline", None))
 
     app.state.orchestrator   = orchestrator
     app.state.health_checker = health_checker
     app.state.connector      = connector
 
-    tracing.setup_tracing()
-    limiter = RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN)
+    install_handlers(app, RateLimiterMiddleware(settings.API_RATE_LIMIT_PER_MIN),
+                     RateLimiterMiddleware(settings.AUTH_RATE_LIMIT_PER_MIN))
 
-    @app.middleware("http")
-    async def _rate_and_count(request: Request, call_next):
-        API_REQUEST_TOTAL.labels(
-            endpoint=request.url.path, method=request.method
-        ).inc()
-        client = request.client.host if request.client else "unknown"
-        if request.url.path.startswith(("/api", "/auth")) and not limiter.check(client):
-            return PlainTextResponse("rate limit exceeded", status_code=429)
-        return await call_next(request)
+    @app.get("/live")
+    def live():
+        return {"status": "alive"}
 
-    # =========================================================================
-    # HEALTH / METRICS
-    # =========================================================================
+    @app.head("/health", include_in_schema=False)
+    @app.get("/ready", response_model=HealthResponse)
     @app.get("/health", response_model=HealthResponse)
-    def health():
-        comps = app.state.health_checker.run() if app.state.health_checker else {}
+    def health(response: Response):
+        status, comps = snapshot(app.state)
+        if status == "unavailable":
+            response.status_code = 503
         ts = tracing.status()
-        comps["langsmith"]     = bool(ts["langsmith_enabled"])
-        comps["opentelemetry"] = bool(ts["otel_enabled"])
-        comps["orchestrator"]  = app.state.orchestrator is not None
-        return HealthResponse(status="ok", components=comps)
+        comps["langsmith"] = bool(ts.get("langsmith_enabled"))
+        comps["opentelemetry"] = bool(ts.get("otel_enabled"))
+        return HealthResponse(status=status, components=comps)
 
     @app.get("/metrics")
-    def metrics():
+    def metrics(user: str = Depends(administrator)):
         return PlainTextResponse(metrics_payload(), media_type="text/plain")
 
     # =========================================================================
     # AUTH
     # =========================================================================
-    def _register(creds: UserCredentials) -> Token:
+    def _register(creds: UserCredentials, request: Request) -> Token:
+        if access.restricted():
+            raise HTTPException(403, "Account provisioning requires an operator")
+        if not access.valid_account(creds.username, creds.password):
+            raise HTTPException(422, "Use a named account and at least 12 password characters, up to 72 bytes")
         if not register_user(creds.username, creds.password):
-            raise HTTPException(status_code=400, detail="user exists")
+            raise HTTPException(409, "Account unavailable")
+        request.state.actor = creds.username
         return Token(access_token=create_access_token(creds.username))
 
-    def _login(creds: UserCredentials) -> Token:
-        if (creds.username == "guest" and creds.password == "guest") or (creds.username == "admin" and creds.password == "admin"):
-            register_user(creds.username, creds.password)
-            return Token(access_token=create_access_token(creds.username))
-        if not authenticate(creds.username, creds.password):
-            if register_user(creds.username, creds.password):
-                return Token(access_token=create_access_token(creds.username))
-            raise HTTPException(status_code=401, detail="bad credentials")
+    def _login(creds: UserCredentials, request: Request) -> Token:
+        if (creds.username.casefold() in {"admin", "guest"} or not creds.username.strip()
+                or len(creds.username) > 96 or not creds.password or len(creds.password.encode()) > 72
+                or not authenticate(creds.username, creds.password)):
+            raise HTTPException(401, "Invalid credentials")
+        request.state.actor = creds.username
         return Token(access_token=create_access_token(creds.username))
+
+    @app.get("/api/auth/options")
+    def auth_options():
+        return {"registration": not access.restricted()}
+
+    @app.get("/api/auth/me")
+    def current_account(user: str = Depends(get_current_user)):
+        return {"username": user, "role": access.role(user)}
 
     app.post("/api/auth/register", response_model=Token)(_register)
     app.post("/api/auth/login",    response_model=Token)(_login)
@@ -434,8 +422,34 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     app.post("/auth/login",        response_model=Token)(_login)
 
     # =========================================================================
-    # ANALYSIS  (unchanged from Session 9)
-    # =========================================================================
+    def session_key(user, session_id):
+        import hashlib
+        return hashlib.sha256(json.dumps([user, session_id]).encode()).hexdigest()
+
+    def run_turn(user, session_id, question, parallel=False, approval_id=None, approve=None):
+        if not question.strip() or len(question) > 2000:
+            raise HTTPException(400, "Question must contain 1 to 2000 characters")
+        key = session_key(user, session_id)
+        if len(session_id) > 128:
+            raise HTTPException(422, "Session ID too long")
+        revision = turns.begin(key)
+        scoped_session = bool(session_id.strip() and session_id != "default")
+        previous = turns.recent(db_get_session(key), user) if scoped_session else None
+        from graph.approval import InvalidApproval
+        try:
+            state = app.state.orchestrator.run(
+                question.strip(), thread_id=key + ":" + revision, parallel=parallel, document_owner=user,
+                previous=previous, approval_id=approval_id, approve=approve)
+        except InvalidApproval:
+            raise HTTPException(409, "Confirmation invalid or expired. Submit the question again.")
+        if state.get("route") == "approval":
+            return state
+        if scoped_session:
+            state["conversation"] = turns.summarize(state, previous)
+        if not turns.commit(key, revision, user, question, state):
+            raise HTTPException(409, "Conversation changed or was cleared. Please retry.")
+        return state
+
     @app.post("/api/analysis", response_model=AnalysisResponse)
     def analyze(req: AnalysisRequest, user: str = Depends(get_current_user)):
         if not app.state.orchestrator:
@@ -443,15 +457,9 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ACTIVE_SESSIONS.inc()
         t0 = time.time()
         try:
-            st = app.state.orchestrator.run(
-                req.question,
-                thread_id=req.session_id,
-                parallel=req.parallel,
-            )
-        except Exception as e:
+            st = run_turn(user, req.session_id, req.question, req.parallel, req.approval_id, req.approve)
+        finally:
             ACTIVE_SESSIONS.dec()
-            raise HTTPException(status_code=500, detail=f"analysis failed: {e}")
-        ACTIVE_SESSIONS.dec()
 
         total_time = round(time.time() - t0, 2)
         route = st.get("route", "sql_only")
@@ -461,17 +469,12 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         cols = list(results[0].keys()) if results and isinstance(results[0], dict) else []
         citations = st.get("citations", []) or []
 
-        db_save_session(req.session_id, user, req.question, dict(st))
-        _SESSIONS[req.session_id] = {
-            "question":   req.question,
-            "state":      dict(st),
-            "user":       user,
-            "created_at": datetime.utcnow().isoformat(),
-        }
-
         # Build response based on answer type
         resp_kwargs = {
             "question": req.question,
+            "context_used": bool(st.get("context_used")),
+            "context_summary": st.get("conversation", {}).get("summary", []),
+            "resolved_question": st.get("question"),
             "route": route,
             "answer_type": answer_type,
             "processing_time": total_time,
@@ -485,11 +488,17 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "results": results,
             "columns": cols,
             "hitl_flag": st.get("hitl_flag", False),
+            "approval_id": st.get("approval_id"),
+            "verification": st.get("verification", "not_applicable"),
+            "execution_trace": st.get("execution_trace", []),
+            "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
+            "retries": st.get("retries", 0),
+            "corrected": st.get("corrected", False),
             "summary": st.get("analysis", ""),
             "insights": st.get("insights", []),
             "statistics": st.get("memory", {}).get("stats", {}),
-            "confidence": st.get("confidence", 0.92 if route == "sql_only" else 0.88),
-            "sources": [f"database -> {st.get('sql', '').split('FROM')[1].split()[0]}"] if "FROM" in st.get("sql", "").upper() else ["database"],
+            "confidence": st.get("confidence"),
+            "sources": ["database"] if st.get("sql_valid") else [],
             "recommended_actions": st.get("recommended_actions", []),
         }
 
@@ -540,6 +549,13 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 "confidence": 1.0,
             })
 
+        if route in ("general", "clarify", "approval", "calculator"):
+            resp_kwargs["answer"] = st["analysis"]
+        if route in ("rag_only", "both", "off_topic", "general", "clarify"):
+            resp_kwargs["confidence"] = None
+            resp_kwargs["grounded"] = bool(st.get("grounded") and citations)
+            sources = sorted({c["source"] for c in citations if c.get("source")})
+            resp_kwargs["sources"] = (["database"] if route == "both" and results else []) + sources
         return AnalysisResponse(**resp_kwargs)
 
     @app.get("/api/analysis/stream")
@@ -554,15 +570,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         def gen():
             yield f"event: start\ndata: {json.dumps({'question': question})}\n\n"
             try:
-                st = app.state.orchestrator.run(question, thread_id=session_id)
-                db_save_session(session_id, user, question, dict(st))
-                _SESSIONS[session_id] = {
-                    "question":   question,
-                    "state":      dict(st),
-                    "user":       user,
-                    "created_at": datetime.utcnow().isoformat(),
-                }
-
+                st = run_turn(user, session_id, question)
                 analysis = st.get("analysis", "") or "No analysis produced."
                 for word in analysis.split():
                     yield f"event: token\ndata: {json.dumps({'token': word + ' '})}\n\n"
@@ -577,292 +585,151 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "results":   res_rows,
                     "columns":   res_cols,
                     "route":     st.get("route", ""),
+                    "context_used": bool(st.get("context_used")),
+                    "resolved_question": st.get("question"),
+                    "context_summary": st.get("conversation", {}).get("summary", []),
+                    "hitl_flag": st.get("hitl_flag", False),
+                    "approval_id": st.get("approval_id"),
+                    "verification": st.get("verification"),
+                    "execution_trace": st.get("execution_trace", []),
+                    "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
+                    "retries": st.get("retries", 0),
+                    "corrected": st.get("corrected", False),
+                    "answer_type": st.get("answer_type"),
                 }
                 yield f"event: done\ndata: {json.dumps(final)}\n\n"
             except Exception as e:
-                yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
+                event("stream_failed", logging.ERROR, error=type(e).__name__)
+                yield 'event: error\ndata: {"error":"Analysis failed"}\n\n'
 
         return StreamingResponse(gen(), media_type="text/event-stream")
 
 
     # =========================================================================
-    # DOCUMENTS  (unchanged from Session 9 — real RAG indexing)
-    # =========================================================================
-    @app.post("/api/documents")
-    async def upload_document(
-        file: UploadFile = File(...),
-        user: str = Depends(get_current_user),
-    ):
-        content = await file.read()
-        filename = file.filename or "uploaded_file"
-        
-        import hashlib
-        content_hash = hashlib.md5(content).hexdigest()
-        
-        # CHECK FOR DUPLICATES (same filename OR same content hash)
-        existing_docs = db_list_documents() or _DOCUMENTS
-        for existing in existing_docs:
-            if existing.get('filename') == filename:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Document '{filename}' already exists. Delete existing document first to re-upload."
-                )
-            if existing.get('content_hash') == content_hash:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Duplicate content detected. This content already exists as document '{existing.get('filename')}'."
-                )
+    # Document evidence is always scoped to the authenticated owner.
+    def get_owned(user, doc_id):
+        for doc in scoped.owned(user):
+            if doc["id"] == doc_id:
+                return doc
+        raise HTTPException(404, "Document not found")
 
-        doc_id    = str(uuid.uuid4())
-        safe_name = f"{doc_id}_{filename}"
-        path      = DOCS_DIR / safe_name
-        path.write_bytes(content)
+    def document_path(doc):
+        path = DOCS_DIR / (doc["id"] + "_" + doc["filename"])
+        if path.resolve().parent != DOCS_DIR.resolve() or path.is_symlink():
+            raise HTTPException(422, "Invalid storage path")
+        return path
 
-        chunks_indexed = 0
-        index_error: Optional[str] = None
+    def index_file(doc, content):
         try:
-            from rag.types import Document as RAGDocument
+            scanned = []
+            chunks = scoped.extract(content, doc["filename"], scanned)
+        except scoped.ScanError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except Exception:
+            raise HTTPException(422, "No readable text. Check the format or run OCR on scanned pages.")
+        doc.update(indexed=True, index_error=None, chunk_count=len(chunks))
+        pipeline = getattr(getattr(app.state.orchestrator, "rag_agent", None), "pipeline", None)
+        embedder = getattr(pipeline, "embedder", None)
+        vectors = scoped.evidence.vectors(embedder, [body for _, body in chunks])
+        db_save_document(doc, chunks, vectors=vectors, model=scoped.evidence.model_key(embedder),
+                         scanned=scanned)
+        doc.update(ocr_pages=scanned, search_mode="hybrid" if vectors else "full_text")
+        return {**doc, "doc_id": doc["id"], "chunks": len(chunks), "status": "indexed"}
 
-            fname    = (file.filename or "").lower()
-            src_type = (
-                "pdf" if fname.endswith(".pdf") else
-                "csv" if fname.endswith(".csv") else
-                "text"
-            )
-
-            text = ""
-            if fname.endswith(".pdf"):
-                try:
-                    import io
-                    import pypdf
-                    reader = pypdf.PdfReader(io.BytesIO(content))
-                    extracted = [p.extract_text() for p in reader.pages if p.extract_text()]
-                    text = "\n\n".join(extracted)
-                    print(f"[pdf] pypdf extracted {len(text)} chars from {len(reader.pages)} pages")
-                except Exception as pdf_err:
-                    print(f"[pdf] pypdf failed: {pdf_err}")
-
-                if not text.strip():
-                    try:
-                        import fitz
-                        doc_fitz = fitz.open(stream=content, filetype="pdf")
-                        pages_txt = [p.get_text() for p in doc_fitz if p.get_text().strip()]
-                        text = "\n\n".join(pages_txt)
-                        print(f"[pdf] fitz extracted {len(text)} chars from {len(doc_fitz)} pages")
-                    except Exception as pdf_err2:
-                        print(f"[pdf] fitz failed: {pdf_err2}")
-
-                if not text.strip():
-                    text = content.decode("utf-8", errors="ignore")
-            else:
-                text = content.decode("utf-8", errors="ignore")
-
-            rag_doc = RAGDocument(
-                content=text,
-                source=file.filename or safe_name,
-                source_type=src_type,
-                metadata={"doc_id": doc_id, "uploaded_by": user},
-            )
-
-            pipeline = _RAG_PIPELINE
-            if pipeline is None:
-                pipeline = _build_rag_pipeline()
-
-            if hasattr(pipeline, "index_bytes"):
-                chunks_indexed = pipeline.index_bytes(content, file.filename or safe_name)
-            else:
-                chunks_indexed = pipeline.index([rag_doc])
-            print(f"[rag] indexed {chunks_indexed} chunks from '{file.filename}'")
-
-        except Exception as e:
-            index_error = str(e)
-            print(f"[rag] indexing failed for '{file.filename}': {e}")
-            try:
-                text           = content.decode("utf-8", errors="ignore")
-                chunks_indexed = max(
-                    1, len([p for p in text.split("\n\n") if p.strip()])
-                )
-            except Exception:
-                chunks_indexed = 1
-
-        doc = {
-            "id":          doc_id,
-            "filename":    file.filename,
-            "content_hash": content_hash,
-            "source_type": file.content_type or "unknown",
-            "chunk_count": chunks_indexed,
-            "indexed":     index_error is None,
-            "index_error": index_error,
-            "size_bytes":  len(content),
-            "created_at":  datetime.utcnow().isoformat(),
-            "user":        user,
-        }
-        _DOCUMENTS.append(doc)
-        db_save_document(doc)
-        _save_documents_registry()
-        if _RAG_PIPELINE and hasattr(getattr(_RAG_PIPELINE, "store", None), "save_to_disk"):
-            try:
-                _RAG_PIPELINE.store.save_to_disk(str(STORAGE_DIR / "vector_index.json"))
-            except Exception as e:
-                print(f"[rag] disk save failed: {e}")
-
-        return {
-            "doc_id": doc_id,
-            "chunks": chunks_indexed,
-            "status": "indexed" if index_error is None else "partial",
-            **doc,
-        }
+    @app.post("/api/documents")
+    def upload_document(file: UploadFile = File(...), user: str = Depends(get_current_user)):
+        import hashlib
+        filename = file.filename or ""
+        if not re.fullmatch(r"[\w .()-]{1,180}", filename):
+            raise HTTPException(422, "Use a plain filename without path separators")
+        if Path(filename).suffix.lower() not in scoped.DocumentParser.SUPPORTED_FORMATS:
+            raise HTTPException(415, "Unsupported document type")
+        limit = 10 * 1024 * 1024
+        content = file.file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(413, "Maximum upload size is 10 MiB")
+        digest = hashlib.sha256(content).digest()
+        for existing in scoped.owned(user):
+            path = document_path(existing)
+            if existing["filename"].casefold() == filename.casefold() or (
+                existing["size_bytes"] == len(content) and path.is_file()
+                and hashlib.sha256(path.read_bytes()).digest() == digest
+            ):
+                raise HTTPException(409, "This filename or content already exists in your documents")
+        doc = dict(id=str(uuid.uuid4()), filename=filename, user=user,
+                   size_bytes=len(content), source_type=file.content_type or "unknown",
+                   created_at=datetime.utcnow().isoformat())
+        path = document_path(doc)
+        try:
+            path.write_bytes(content)
+            return index_file(doc, content)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
 
     @app.get("/api/documents")
     def list_documents(user: str = Depends(get_current_user)):
-        db_docs = db_list_documents()
-        return db_docs if db_docs else _DOCUMENTS
+        return scoped.owned(user)
+
+    def document_search(user, question, doc_id=None):
+        if not isinstance(question, str) or not question.strip():
+            raise HTTPException(400, "Question is required")
+        agent = getattr(app.state.orchestrator, "rag_agent", None)
+        pipeline = getattr(agent, "pipeline", None)
+        return scoped.search(user, question, doc_id, getattr(pipeline, "embedder", None),
+                             getattr(getattr(pipeline, "reranker", None), "cross_encoder", None))
+
+    @app.post("/api/documents/search")
+    def search_documents(payload: Dict[str, Any], user: str = Depends(get_current_user)):
+        return document_search(user, payload.get("question"))
+
+    @app.post("/api/documents/{doc_id}/reindex")
+    def reindex_document(doc_id: str, user: str = Depends(get_current_user)):
+        doc = get_owned(user, doc_id)
+        path = document_path(doc)
+        if not path.is_file():
+            raise HTTPException(404, "Original file missing")
+        return index_file(doc, path.read_bytes())
 
     @app.get("/api/documents/{doc_id}")
     def get_document_details(doc_id: str, user: str = Depends(get_current_user)):
-        docs = db_list_documents() or _DOCUMENTS
-        doc = next((d for d in docs if d.get("id") == doc_id), None)
-        if not doc:
-            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-        
-        text_preview = ""
-        full_text = ""
-        try:
-            for f in DOCS_DIR.glob(f"{doc_id}_*"):
-                content = f.read_bytes()
-                try:
-                    from rag.ingestion.parsers import DocumentParser
-                    parser = DocumentParser()
-                    parsed = parser.parse(content, doc['filename'])
-                    full_text = parsed.get('text', '')
-                except Exception:
-                    full_text = content.decode('utf-8', errors='ignore')
-                
-                text_preview = full_text[:2000]
-                if len(full_text) > 2000:
-                    text_preview += "\n\n... (truncated, showing first 2000 chars)"
-                break
-        except Exception as e:
-            print(f"[docs] Read error for {doc_id}: {e}")
-
-        chunks = []
-        try:
-            if _RAG_PIPELINE and hasattr(_RAG_PIPELINE, 'store'):
-                store = _RAG_PIPELINE.store
-                if hasattr(store, 'collection') and store.collection:
-                    results = store.collection.get(where={"source": doc['filename']})
-                    if results and results.get('documents'):
-                        for i, chunk_text in enumerate(results['documents']):
-                            metadata = results['metadatas'][i] if results.get('metadatas') else {}
-                            chunk_id = results['ids'][i] if results.get('ids') else f"chunk_{i}"
-                            chunks.append({
-                                'id': chunk_id,
-                                'index': metadata.get('chunk_index', i),
-                                'text': chunk_text,
-                                'char_count': len(chunk_text),
-                                'section': metadata.get('section', ''),
-                                'metadata': {k: v for k, v in metadata.items() if k not in ['source']}
-                            })
-                        chunks.sort(key=lambda x: x['index'])
-        except Exception as e:
-            print(f"[docs] Chunk retrieval error: {e}")
-
-        if not chunks and full_text:
-            paras = [p.strip() for p in full_text.split("\n\n") if p.strip()]
-            chunks = [{
-                'id': f"chunk_{i}",
-                'index': i,
-                'text': p,
-                'char_count': len(p),
-                'section': f"Paragraph {i+1}",
-                'metadata': {}
-            } for i, p in enumerate(paras)]
-
-        return {
-            "id": doc["id"],
-            "filename": doc["filename"],
-            "source_type": doc.get("source_type", "unknown"),
-            "size_bytes": doc.get("size_bytes", 0),
-            "chunk_count": doc.get("chunk_count", len(chunks)),
-            "indexed": doc.get("indexed", False),
-            "index_error": doc.get("index_error"),
-            "created_at": doc.get("created_at"),
-            "user": doc.get("user"),
-            "text_preview": text_preview or full_text[:2000],
-            "text_length": len(full_text),
-            "chunks": chunks,
-            "chunks_retrieved": len(chunks),
-            "embedding_model": "all-MiniLM-L6-v2",
-            "vector_store": "ChromaDB (persistent)",
-        }
+        doc = get_owned(user, doc_id)
+        with scoped.db._get_connection() as conn:
+            rows = conn.execute("""SELECT c.page, c.body, m.ocr, m.model FROM document_chunks c
+                LEFT JOIN passage_meta m ON m.chunk_id=c.rowid AND m.doc_id=c.doc_id AND m.owner=c.owner
+                WHERE c.doc_id=? AND c.owner=? ORDER BY c.rowid""", (doc_id, user)).fetchall()
+        chunks = [dict(id=f"{doc_id}_{i}", index=i, text=r["body"], page=r["page"],
+                       ocr=bool(r["ocr"]), char_count=len(r["body"])) for i, r in enumerate(rows)]
+        text = "\n".join(c["text"] for c in chunks)
+        return dict(**doc, text_preview=text[:2000], text_length=len(text), chunks=chunks,
+                    chunks_retrieved=len(chunks), embedding_model=rows[0]["model"] if rows else None,
+                    ocr_pages=sorted({r["page"] for r in rows if r["ocr"]}),
+                    vector_store="SQLite" if rows and rows[0]["model"] else None)
 
     @app.post("/api/documents/{doc_id}/ask")
-    def ask_about_document(
-        doc_id: str,
-        payload: Dict[str, Any],
-        user: str = Depends(get_current_user)
-    ):
-        question = payload.get("question", "").strip()
-        if not question:
-            raise HTTPException(status_code=400, detail="Question is required")
-        
-        docs = db_list_documents() or _DOCUMENTS
-        doc = next((d for d in docs if d["id"] == doc_id), None)
-        if not doc:
-            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
-        
-        orch = getattr(app.state, 'orchestrator', None)
-        contextual_question = f"From the document '{doc['filename']}': {question}"
-        
-        if orch:
-            try:
-                st = orch.run(contextual_question, thread_id=f"doc_{doc_id}")
-                return {
-                    "question": question,
-                    "document_id": doc_id,
-                    "document_name": doc['filename'],
-                    "answer": st.get("analysis", ""),
-                    "citations": st.get("citations", []),
-                    "grounded": st.get("grounded", False),
-                    "confidence": st.get("confidence", 0.8),
-                }
-            except Exception as e:
-                raise HTTPException(status_code=500, detail=f"Query failed: {e}")
-        
-        return {
-            "question": question,
-            "document_id": doc_id,
-            "document_name": doc['filename'],
-            "answer": f"Analysis for '{question}' from '{doc['filename']}': Document verified.",
-            "citations": [{"source": doc['filename'], "chunk": "Document context verified."}],
-            "grounded": True,
-            "confidence": 0.9,
-        }
+    def ask_about_document(doc_id: str, payload: Dict[str, Any], user: str = Depends(get_current_user)):
+        doc = get_owned(user, doc_id)
+        question = payload.get("question")
+        if not isinstance(question, str) or not question.strip():
+            raise HTTPException(400, "Question is required")
+        if not doc["indexed"]:
+            raise HTTPException(409, "Reindex this document before asking questions")
+        return dict(question=question, document_id=doc_id, document_name=doc["filename"],
+                    **document_search(user, question, doc_id))
 
     @app.delete("/api/documents/{doc_id}")
     def delete_document(doc_id: str, user: str = Depends(get_current_user)):
-        global _DOCUMENTS
+        doc = get_owned(user, doc_id)
+        path = document_path(doc)
         db_delete_document(doc_id)
-        try:
-            for f in DOCS_DIR.glob(f"{doc_id}_*"):
-                f.unlink(missing_ok=True)
-        except Exception:
-            pass
-        _DOCUMENTS = [d for d in _DOCUMENTS if d["id"] != doc_id]
-        _save_documents_registry()
-        if _RAG_PIPELINE and hasattr(getattr(_RAG_PIPELINE, "store", None), "save_to_disk"):
-            try:
-                _RAG_PIPELINE.store.save_to_disk(str(STORAGE_DIR / "vector_index.json"))
-            except Exception:
-                pass
+        path.unlink(missing_ok=True)
         return {"status": "deleted", "id": doc_id}
-
 
     # =========================================================================
     # DATABASES
     # =========================================================================
     @app.get("/api/databases/schema")
-    def db_schema(user: str = Depends(get_current_user)):
+    def db_schema(user: str = Depends(staff)):
         if not app.state.connector:
             raise HTTPException(status_code=503, detail="database not configured")
         conn   = app.state.connector
@@ -882,15 +749,18 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 })
             except Exception as e:
                 tables.append({
-                    "name": name, "columns": [], "row_count": 0, "error": str(e)
+                    "name": name, "columns": [], "row_count": 0, "error": "Schema unavailable"
                 })
         return {"tables": tables}
 
     @app.post("/api/databases/query")
-    def db_query(payload: Dict[str, Any], user: str = Depends(get_current_user)):
+    def db_query(payload: Dict[str, Any], user: str = Depends(administrator)):
         if not app.state.connector:
             raise HTTPException(status_code=503, detail="database not configured")
-        sql = payload.get("sql", "").strip()
+        sql = payload.get("sql")
+        if not isinstance(sql, str) or len(sql) > 16000:
+            raise HTTPException(400, "Invalid query")
+        sql = sql.strip()
         if not sql:
             raise HTTPException(status_code=400, detail="sql required")
         try:
@@ -903,29 +773,29 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             res = validator.validate(sql)
             if not res.ok:
                 raise HTTPException(
-                    status_code=400, detail=f"unsafe SQL: {res.reason}"
+                    status_code=400, detail="Query rejected by read policy"
                 )
             safe_sql = res.sanitized_sql
         except HTTPException:
             raise
         except Exception:
-            safe_sql = sql
+            raise HTTPException(503, "Query validation unavailable") from None
         try:
             rows = app.state.connector.execute(safe_sql)
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"query failed: {e}")
+            raise HTTPException(400, "Query execution failed") from None
         columns = list(rows[0].keys()) if rows else []
         return {
             "rows": rows, "columns": columns, "count": len(rows), "sql": safe_sql
         }
 
     @app.get("/api/databases")
-    def list_databases(user: str = Depends(get_current_user)):
+    def list_databases(user: str = Depends(staff)):
         return {"databases": [
             {
                 "name":    "business",
                 "dialect": "sqlite",
-                "url":     "sqlite:///./sample_data/business.sqlite3",
+                "url":     "sqlite:///" + settings.business_path.name,
             }
         ]}
 
@@ -940,8 +810,13 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         session_id = payload.get("session_id", "default")
         formats    = payload.get("formats", ["pdf", "html", "json", "markdown"])
 
-        sess = db_get_session(session_id) or _SESSIONS.get(session_id)
+        key = session_key(user, session_id)
+        turns.prepare()
+        sess = db_get_session(key)
         if not sess:
+            # Only allow pre-upgrade lookups with a matching owner.
+            sess = db_get_session(session_id)
+        if not sess or sess.get("user") != user:
             raise HTTPException(
                 status_code=404, detail=f"session not found: {session_id}"
             )
@@ -960,7 +835,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             from reports.generators import ALL_GENERATORS
         except Exception as e:
             raise HTTPException(
-                status_code=500, detail=f"report generators unavailable: {e}"
+                status_code=500, detail=f"report generators unavailable: {type(e).__name__}"
             )
 
         report_id = str(uuid.uuid4())
@@ -979,7 +854,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                 gen.generate(report_data, str(out_path))
                 paths[fmt] = f"/api/reports/download/{report_id}.{ext}"
             except Exception as e:
-                errors[fmt] = str(e)
+                errors[fmt] = "Report generation failed"
 
         record = {
             "id":         report_id,
@@ -990,55 +865,49 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "created_at": datetime.utcnow().isoformat(),
             "user":       user,
         }
-        _REPORTS.append(record)
         db_save_report(record)
         return {"report_id": report_id, "paths": paths, "errors": errors, **record}
 
     @app.get("/api/reports/history")
     def reports_history(user: str = Depends(get_current_user)):
-        db_reps = db_list_reports()
-        return db_reps if db_reps else _REPORTS
+        return db_list_reports(user)
 
     @app.get("/api/reports")
     def list_reports_alias(user: str = Depends(get_current_user)):
-        db_reps = db_list_reports()
-        return db_reps if db_reps else _REPORTS
+        return db_list_reports(user)
 
 
     @app.get("/api/reports/download/{filename}")
-    def download_report(filename: str):
+    def download_report(filename: str, user: str = Depends(get_current_user)):
+        link = "/api/reports/download/" + filename
         path = REPORTS_DIR / filename
-        if not path.exists():
+        if (path.is_symlink() or path.resolve().parent != REPORTS_DIR.resolve() or not path.is_file() or
+                not any(link in report["paths"].values() for report in db_list_reports(user))):
             raise HTTPException(status_code=404, detail="report not found")
-        return FileResponse(str(path), filename=filename)
+        return FileResponse(str(path), filename=filename, media_type="application/octet-stream")
 
     # =========================================================================
     # DIRECT CHAT & NARRATIVE GENERATION (BYPASSES SQL/RAG ROUTER)
     # =========================================================================
     @app.post("/api/chat/general")
     def general_chat(payload: Dict[str, Any], user: str = Depends(get_current_user)):
-        question = payload.get("question", "").strip()
-        if not question:
-            raise HTTPException(status_code=400, detail="question required")
+        question = payload.get("question")
+        if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+            raise HTTPException(400, "Question must contain 1 to 2000 characters")
+        question = question.strip()
         
-        try:
-            from llm.manager import build_default_chain, LLMManager
-            clients = build_default_chain()
-            if clients:
-                llm_mgr = LLMManager(clients=clients)
-                res = llm_mgr.generate(question)
-                ans_text = res.text if hasattr(res, "text") else str(res)
-                if ans_text and len(ans_text.strip()) > 30:
-                    return {"answer": ans_text.strip(), "analysis": ans_text.strip(), "status": "success"}
-        except Exception as e:
-            print(f"[general_chat] Direct LLM generation error: {e}")
-        
-        fallback_text = (
-            "During the specified reporting period, the enterprise demonstrated resilient performance across key commercial pillars.\n\n"
-            "Financial metrics reflect sustained demand, with regional distributions highlighting significant growth in primary markets.\n\n"
-            "Strategic focus should remain on mitigating concentration risk, maintaining client retention, and expanding high-margin product categories."
-        )
-        return {"answer": fallback_text, "analysis": fallback_text, "status": "fallback"}
+        from tools.turn import suspicious
+        from graph.conditions import needs_hitl
+        if suspicious(question) or needs_hitl({"question": question}):
+            raise HTTPException(403, "Use the analysis flow for sensitive questions")
+        from agents.intent import conversational
+        answer = conversational(question.lower().rstrip("?.! "))
+        if not answer:
+            planner = getattr(app.state.orchestrator, "planner", None)
+            answer = planner._ask(question) if planner else None
+        if not answer:
+            raise HTTPException(503, "Language model unavailable")
+        return {"answer": answer, "analysis": answer, "status": "success"}
 
     @app.post("/api/reports/narrative")
     def report_narrative(payload: Dict[str, Any], user: str = Depends(get_current_user)):
@@ -1049,19 +918,24 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     # =========================================================================
     @app.get("/api/monitoring")
     def monitoring_summary(user: str = Depends(get_current_user)):
-        rag_status = "real" if (
-            _RAG_PIPELINE is not None and
-            not isinstance(_RAG_PIPELINE, _StubRAGPipeline)
-        ) else "stub"
+        pipeline = getattr(getattr(app.state.orchestrator, "rag_agent", None), "pipeline", None)
+        ready = rag_available(pipeline)
+        docs = scoped.owned(user)
+        count = sum(d["chunk_count"] for d in docs)
+        model = scoped.evidence.model_key(getattr(pipeline, "embedder", None))
+        with scoped.db._get_connection() as conn:
+            indexed = conn.execute("SELECT COUNT(*) FROM passage_meta WHERE owner=? AND model=?",
+                                   (user, model)).fetchone()[0]
+        rag_status = "hybrid" if indexed else "full_text" if count else "empty"
         return {
             "health":     app.state.health_checker.run() if app.state.health_checker else {},
-            "sessions":   len(_SESSIONS),
-            "documents":  len(_DOCUMENTS),
-            "reports":    len(_REPORTS),
+            "sessions":   len(db_list_sessions(user)),
+            "documents":  len(docs),
+            "reports":    len(db_list_reports(user)),
             "rag_status": rag_status,
-            "rag_chunks": len(
-                getattr(getattr(_RAG_PIPELINE, "store", None), "_data", {})
-            ),
+            "rag_chunks": count,
+            "vector_available": ready,
+            "hybrid_chunks": indexed,
         }
 
     # =========================================================================
@@ -1094,61 +968,51 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         ]
         return DecisionResponse(actions=actions)
 
-    # 2. LLM EVALUATION & HISTORY
+    # Account-filtered scores. Never store submitted answers or supporting passages.
+    from threading import Lock
+    from agents.evidence_score import score
+    history = deque(maxlen=500)
+    history_lock = Lock()
+
     @app.post("/api/eval/score", response_model=EvalResponse)
     def score_eval(req: EvalRequest, user: str = Depends(get_current_user)):
-        q_len = len(req.question.split())
-        a_len = len(req.answer.split())
-        relevance = min(1.0, max(0.65, (a_len / max(q_len * 5, 1))))
-        faithfulness = 0.94 if req.context else 0.88
-        completeness = 0.92
-        hallucination = False
-        overall = round((faithfulness + relevance + completeness) / 3.0, 2)
-
-        record = {
-            "question": req.question,
-            "overall_score": overall * 10,
-            "faithfulness": faithfulness,
-            "relevance": relevance,
-            "completeness": completeness,
-            "timestamp": datetime.utcnow().isoformat(),
-            "user": user
-        }
-        _EVAL_HISTORY.append(record)
-        return EvalResponse(
-            faithfulness=faithfulness,
-            relevance=relevance,
-            completeness=completeness,
-            hallucination_detected=hallucination,
-            overall_score=overall
-        )
+        try:
+            result = EvalResponse(**score(**req.model_dump()))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        with history_lock:
+            history.appendleft((user, dict(question=access.mask(req.question)[:200], **result.model_dump(),
+                                           timestamp=datetime.utcnow().isoformat())))
+        return result
 
     @app.get("/api/eval/history")
     def eval_history(user: str = Depends(get_current_user)):
-        return {"evals": _EVAL_HISTORY}
+        with history_lock:
+            return {"evals": [entry for owner, entry in history if owner == user][:50]}
 
     # 3. AI MEMORY (save / recall)
     @app.post("/api/memory/save")
     def save_memory(req: MemorySaveRequest, user: str = Depends(get_current_user)):
-        entry = {
-            "id": str(uuid.uuid4()),
-            "question": req.question,
-            "answer": req.answer,
-            "session_id": req.session_id,
-            "user": user,
-            "created_at": datetime.utcnow().isoformat(),
-            "metadata": req.metadata or {}
-        }
-        _MEMORY_STORE.append(entry)
-        return {"status": "saved", "memory_id": entry["id"]}
+        try:
+            return {"status": "saved", "memory_id": turns.save(user, req)}
+        except ValueError:
+            raise HTTPException(422, "Provide a question, answer and compact metadata") from None
 
     @app.get("/api/memory/recall")
     def recall_memory(query: str = "", user: str = Depends(get_current_user)):
-        if not query:
-            return {"memories": _MEMORY_STORE[-10:]}
-        q_lower = query.lower()
-        matches = [m for m in _MEMORY_STORE if q_lower in m["question"].lower() or q_lower in m["answer"].lower()]
-        return {"memories": matches[:10]}
+        return {"memories": turns.recall(user, query)}
+
+    @app.delete("/api/memory/session")
+    def forget_session(session_id: str = Query(min_length=1, max_length=128),
+                       user: str = Depends(get_current_user)):
+        turns.forget(user, session_id, session_key(user, session_id))
+        return {"status": "deleted"}
+
+    @app.delete("/api/memory/saved/{item}")
+    def delete_memory(item: str, user: str = Depends(get_current_user)):
+        if not turns.remove(user, item):
+            raise HTTPException(404, "Saved answer not found")
+        return {"status": "deleted"}
 
     # 4. PROACTIVE ALERTS
     @app.get("/api/alerts/proactive")
@@ -1180,36 +1044,12 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
 
     # 5. LIVE DEMO SIMULATION
     @app.post("/api/demo/simulate")
-    def simulate_demo(req: SimulateRequest, user: str = Depends(get_current_user)):
-        stype = req.type.lower()
-        if not app.state.connector:
-            return {"success": False, "description": "Database connector unavailable", "affected_rows": 0}
-
-        try:
-            conn = app.state.connector
-            if stype == "sale":
-                conn.execute(
-                    "INSERT INTO sales (customer_id, product_id, region_id, company_id, quantity, unit_price, revenue, sale_date) "
-                    "VALUES (1, 1, 1, 1, 1, 9999.99, 9999.99, DATE('now'))"
-                )
-                desc = "Simulated high-value sale inserted ($9,999.99)."
-                rows = 1
-            elif stype == "anomaly":
-                conn.execute(
-                    "INSERT INTO sales (customer_id, product_id, region_id, company_id, quantity, unit_price, revenue, sale_date) "
-                    "VALUES (1, 1, 2, 1, 1, -5000.00, -5000.00, DATE('now'))"
-                )
-                desc = "Simulated negative sales anomaly inserted (-$5,000.00)."
-                rows = 1
-            elif stype == "reset":
-                desc = "Demo state reset to default."
-                rows = 0
-            else:
-                desc = f"Simulated event '{stype}' processed."
-                rows = 1
-            return {"success": True, "description": desc, "affected_rows": rows}
-        except Exception as e:
-            return {"success": False, "description": f"Simulation error: {e}", "affected_rows": 0}
+    def simulate_demo(req: SimulateRequest, user: str = Depends(staff)):
+        descriptions = {"sale": "Example high-value sale of $9,999.99",
+                        "anomaly": "Example negative adjustment of $5,000.00",
+                        "reset": "No persistent simulation state"}
+        return {"success": True, "preview": True, "affected_rows": 0,
+                "description": descriptions.get(req.type.lower(), "Example event") + ". Preview only. No rows changed."}
 
     print(f"[routes] Final route count: {len(app.routes)}")
     return app
@@ -1278,6 +1118,3 @@ def serve_root_page(page_name: str):
     return HTMLResponse("<h1>Page not found</h1>", status_code=404)
 
 print(f"[frontend] serving pages from {_FE}")
-
-
-

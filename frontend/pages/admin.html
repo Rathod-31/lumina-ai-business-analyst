@@ -9,6 +9,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../shared/design-system.css">
   <style>
+    #eval-form {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));margin:18px 0}
+    #eval-form label {display:grid;gap:6px;font-size:13px}
+    #eval-form textarea {box-sizing:border-box;width:100%;background:var(--bg-primary);color:inherit;border:1px solid #718096;border-radius:8px;padding:12px;resize:vertical;font:inherit}
+    #eval-form button {border:0;border-radius:8px;padding:12px 18px;background:#198776;color:white;font-weight:600;cursor:pointer;justify-self:start}
+    #eval-result {margin-bottom:20px;line-height:1.6}
     .tab-content { display: none; }
     .tab-content.active { display: block; }
     .telemetry-grid {
@@ -65,7 +70,7 @@
         <div class="tabs-header">
           <button type="button" class="tab-btn active" onclick="switchTab('models')">🧠 LLM Models</button>
           <button type="button" class="tab-btn" onclick="switchTab('traces')">🦜 Traces (LangSmith)</button>
-          <button type="button" class="tab-btn" onclick="switchTab('evals')">🎯 Evals (Ragas)</button>
+          <button type="button" class="tab-btn" onclick="switchTab('evals')">Evidence checks</button>
           <button type="button" class="tab-btn" onclick="switchTab('mcp')">🛠️ MCP Tools</button>
           <button type="button" class="tab-btn" onclick="switchTab('costs')">💰 Costs & Usage</button>
           <button type="button" class="tab-btn" onclick="switchTab('governance')">🛡️ Governance</button>
@@ -147,28 +152,24 @@
         <!-- TAB 3: EVALS -->
         <div id="tab-evals" class="tab-content">
           <div class="card">
-            <div class="card-title">Ragas Evaluation Benchmarks</div>
-            <div class="card-subtitle" style="margin-bottom: 16px;">Automated accuracy & hallucination evaluation metrics</div>
-            <table class="data-table" style="width: 100%;">
-              <thead>
-                <tr>
-                  <th>Question</th>
-                  <th>Faithfulness</th>
-                  <th>Relevance</th>
-                  <th>Completeness</th>
-                  <th>Overall Score</th>
-                </tr>
-              </thead>
-              <tbody id="evals-table-body">
-                <tr>
-                  <td>What are total sales by region?</td>
-                  <td>94%</td>
-                  <td>96%</td>
-                  <td>92%</td>
-                  <td><strong style="color: var(--green);">9.4 / 10</strong></td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="card-title">Check an answer against evidence</div>
+            <p>Compare words, numbers and claim coverage locally. These checks can miss meaning, paraphrases and contradictions. A flag means the claim needs review.</p>
+            <form id="eval-form">
+              <label>Question<textarea name="question" rows="3" maxlength="2000" required></textarea></label>
+              <label>Answer<textarea name="answer" rows="3" maxlength="10000" required></textarea></label>
+              <label>Evidence · optional<textarea name="context" rows="4" maxlength="50000" placeholder="Paste the original passage or data"></textarea></label>
+              <label>Expected answer · optional<textarea name="reference" rows="4" maxlength="10000" placeholder="Add a reference to check coverage"></textarea></label>
+              <button type="submit">Check answer</button>
+            </form>
+            <div id="eval-result" role="status" aria-live="polite"></div>
+            <div class="card-title">Recent checks</div>
+            <p>Only your account’s checks on this server appear here. A dash means there was insufficient information to score.</p>
+            <div style="overflow-x:auto">
+              <table class="data-table" style="width:100%">
+                <thead><tr><th>Question</th><th>Claim support</th><th>Question overlap</th><th>Reference coverage</th><th>Mean</th></tr></thead>
+                <tbody id="evals-table-body"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -221,11 +222,7 @@
 
   <script src="../shared/lumina.js"></script>
   <script>
-    // Non-blocking auth — do NOT redirect to auth.html
-    if (!Lumina.isAuthenticated()) {
-      // Silent auto-login attempt, no redirect on failure
-      (async () => { try { await Lumina.getToken() || await fetch(Lumina.API_BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'guest', password: 'guest' }) }).then(r => r.json()).then(d => { if (d.access_token) Lumina.setToken(d.access_token); }); } catch(e) { console.warn('[Admin] Auto-login failed, continuing anyway'); } })();
-    }
+    Lumina.requireAuth();
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
@@ -237,25 +234,47 @@
       if (tabId === 'evals') loadEvalHistory();
     }
 
+    const percent = value => Number.isFinite(value) ? Math.round(value * 100) + '%' : '—';
+
     async function loadEvalHistory() {
       const tbody = document.getElementById('evals-table-body');
+      tbody.replaceChildren();
       try {
-        const res = await Lumina.apiGet('/api/eval/history');
-        if (res && res.evals && res.evals.length > 0) {
-          let html = '';
-          res.evals.forEach(e => {
-            html += `<tr>
-                      <td>${Lumina.escapeHtml(e.question)}</td>
-                      <td>${Math.round(e.faithfulness * 100)}%</td>
-                      <td>${Math.round(e.relevance * 100)}%</td>
-                      <td>${Math.round(e.completeness * 100)}%</td>
-                      <td><strong style="color: var(--green);">${e.overall_score} / 10</strong></td>
-                    </tr>`;
-          });
-          tbody.innerHTML = html;
+        const {evals} = await Lumina.apiGet('/api/eval/history');
+        tbody.replaceChildren();
+        if (!evals.length) tbody.insertRow().insertCell().textContent = 'No checks yet.';
+        for (const e of evals) {
+          const row = tbody.insertRow();
+          row.insertCell().textContent = e.question;
+          for (const metric of [e.faithfulness, e.relevance, e.completeness, e.overall_score])
+            row.insertCell().textContent = percent(metric);
         }
-      } catch(e) {}
+      } catch {
+        tbody.insertRow().insertCell().textContent = 'History unavailable.';
+      }
     }
+
+    document.getElementById('eval-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button');
+      const status = document.getElementById('eval-result');
+      button.disabled = true;
+      status.textContent = 'Checking…';
+      try {
+        const result = await Lumina.apiPost('/api/eval/score', Object.fromEntries(new FormData(form)));
+        status.textContent = result.hallucination_detected === null
+          ? 'Add evidence to check claim support.'
+          : result.hallucination_detected
+            ? 'Review unsupported clauses ' + result.unsupported_clauses.join(', ') + '.'
+            : 'No unsupported clauses found by the lexical check.';
+        await loadEvalHistory();
+      } catch {
+        status.textContent = 'Check failed. Verify the inputs and try again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>

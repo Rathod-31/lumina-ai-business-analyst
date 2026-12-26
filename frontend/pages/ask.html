@@ -619,6 +619,12 @@ a{color:inherit;text-decoration:none;}
   .main-console{margin-left:60px;}
   .dev-panel{position:fixed; right:0; top:56px; bottom:0; z-index:30;}
 }
+#savedPanel {width:min(560px,92vw); max-height:80vh; background:#101b30; color:#e5edf9; border:1px solid #344765; border-radius:16px; padding:22px;}
+#savedPanel::backdrop {background:rgba(2,8,23,.72)}
+#savedPanel article {border-top:1px solid #344765; padding:14px 0; overflow-wrap:anywhere}
+#savedPanel p {white-space:pre-wrap; font-size:14px; line-height:1.55}
+#savedPanel button {color:#bfdbfe; background:#203250; border:0; border-radius:7px; padding:8px 12px; margin:4px; cursor:pointer}
+#savedPanel input {width:100%; padding:10px; background:#172641; border:1px solid #344765; color:white; margin:12px 0}
 </style>
 </head>
 <body>
@@ -666,6 +672,7 @@ a{color:inherit;text-decoration:none;}
     <header class="topbar">
       <div class="topbar-title" id="activeSessionTitle">Multi-Agent AI Analyst Console</div>
       <div class="topbar-actions">
+        <button type="button" class="btn-dev-toggle" id="savedOpen" onclick="openSaved()">Saved answers</button>
         <button type="button" id="devToggleBtn" onclick="toggleDevPanel()" class="btn-dev-toggle">🔬 Dev View: OFF</button>
         <button type="button" onclick="createNewSession()" class="btn-new-analysis">+ New Analysis</button>
       </div>
@@ -754,14 +761,7 @@ a{color:inherit;text-decoration:none;}
         <!-- D5: EVAL SCORES -->
         <div class="dev-sec">
           <div class="dev-sec-title">D5 · Ragas Evaluation</div>
-          <div class="tele-row"><span class="lbl">Faithfulness</span><span class="val" style="color:var(--success);">9.2 / 10</span></div>
-          <div class="score-bar-bg"><div class="score-bar-fill" style="width:92%;"></div></div>
-
-          <div class="tele-row" style="margin-top:6px;"><span class="lbl">Relevance</span><span class="val" style="color:var(--success);">8.8 / 10</span></div>
-          <div class="score-bar-bg"><div class="score-bar-fill" style="width:88%;"></div></div>
-
-          <div class="tele-row" style="margin-top:6px;"><span class="lbl">Overall Score</span><span class="val" style="color:var(--warning);">9.0 / 10 ⭐</span></div>
-          <div class="score-bar-bg"><div class="score-bar-fill" style="width:90%; background:var(--warning);"></div></div>
+          <div class="tele-row">No evaluation recorded for this answer.</div>
         </div>
 
         <!-- D6: MCP TOOLS -->
@@ -808,6 +808,13 @@ a{color:inherit;text-decoration:none;}
   </div>
 </div>
 
+<dialog id="savedPanel" aria-label="Saved answers">
+  <button style="float:right" onclick="this.closest('dialog').close()">Close</button>
+  <h2>Saved answers</h2>
+  <p>Private to your account. Up to 50 answers for 30 days. Reuse a question to check current data.</p>
+  <input id="savedFilter" placeholder="Search saved questions and answers" aria-label="Search saved answers">
+  <div id="savedList"></div>
+</dialog>
 <script src="../shared/lumina.js"></script>
 <script>
 let devPanelActive = false;
@@ -824,7 +831,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeSqlModal(); }
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!Lumina.requireAuth()) return;
+  try {
+    await Lumina.apiGet('/api/auth/me');
+  } catch {
+    document.getElementById('promptInput').disabled = true;
+    return;
+  }
   loadSessionsFromStorage();
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -834,7 +848,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (q) {
     document.getElementById('promptInput').value = q;
-    submitAnalysis();
   }
 });
 
@@ -876,9 +889,21 @@ function scrollToBottom() {
 }
 
 /* SESSION MANAGEMENT - ROBUST DOM SAFE RENDERING */
+function sessionStorageKey() {
+  const token = Lumina.getToken() || '';
+  try {
+    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const user = JSON.parse(atob(part)).sub;
+    if (user) return 'lumina_chat_sessions:' + encodeURIComponent(user);
+  } catch (_) {}
+  return 'lumina_chat_sessions:anonymous';
+}
+
 function loadSessionsFromStorage() {
   try {
-    activeSessions = JSON.parse(localStorage.getItem('lumina_chat_sessions') || '[]');
+    activeSessions = JSON.parse(localStorage.getItem(sessionStorageKey()) || '[]')
+      .filter(s => Date.now() - (s.updatedAt || s.createdAt) < 30 * 86400000);
+    localStorage.setItem(sessionStorageKey(), JSON.stringify(activeSessions));
   } catch(e) { activeSessions = []; }
 
   if (!Array.isArray(activeSessions) || activeSessions.length === 0) {
@@ -891,7 +916,7 @@ function loadSessionsFromStorage() {
 }
 
 function saveSessionsToStorage() {
-  localStorage.setItem('lumina_chat_sessions', JSON.stringify(activeSessions.slice(0, 20)));
+  localStorage.setItem(sessionStorageKey(), JSON.stringify(activeSessions.slice(0, 20)));
   renderSessionsSidebar();
 }
 
@@ -948,7 +973,60 @@ function renameSession(id) {
   }
 }
 
-function deleteSession(id) {
+async function openSaved() {
+  const panel = document.getElementById('savedPanel');
+  const list = document.getElementById('savedList');
+  const filter = document.getElementById('savedFilter');
+  list.textContent = 'Loading…';
+  filter.value = '';
+  panel.showModal();
+  try {
+    const data = await Lumina.apiGet('/api/memory/recall');
+    const draw = () => {
+      list.replaceChildren();
+      for (const item of data.memories) {
+        if (!(item.question + ' ' + item.answer).toLowerCase().includes(filter.value.toLowerCase())) continue;
+        const row = document.createElement('article');
+        const title = document.createElement('strong');
+        title.textContent = item.question;
+        const text = document.createElement('p');
+        text.textContent = item.answer;
+        const reuse = document.createElement('button');
+        reuse.textContent = 'Reuse question';
+        reuse.onclick = () => {
+          panel.close();
+          const input = document.getElementById('promptInput');
+          input.value = item.question;
+          input.focus();
+        };
+        const remove = document.createElement('button');
+        remove.textContent = 'Delete saved answer';
+        remove.onclick = async () => {
+          try {
+            await Lumina.apiDelete('/api/memory/saved/' + encodeURIComponent(item.id));
+            data.memories = data.memories.filter(m => m.id !== item.id);
+            draw();
+          } catch { alert('Could not delete this saved answer. Please retry.'); }
+        };
+        row.append(title, text, reuse, remove);
+        list.append(row);
+      }
+      if (!list.childElementCount) list.textContent = 'No matching saved answers.';
+    };
+    filter.oninput = draw;
+    panel.onclose = () => { list.replaceChildren(); filter.oninput = null; };
+    draw();
+  } catch { list.textContent = 'Unable to load saved answers.'; }
+}
+
+async function deleteSession(id) {
+  if (isStreaming || !confirm('Delete this conversation and its saved answers? This also clears its server context.')) return;
+  try {
+    await Lumina.apiDelete('/api/memory/session?session_id=' + encodeURIComponent(id));
+  } catch {
+    alert('Could not clear server context. Your conversation was kept.');
+    return;
+  }
   activeSessions = activeSessions.filter(s => s.id !== id);
   if (activeSessions.length === 0) {
     createNewSession(false);
@@ -1100,7 +1178,12 @@ async function submitAnalysis() {
   const startTime = performance.now();
 
   try {
-    const res = await Lumina.apiPost('/api/analysis', { question: q, session_id: currentSessionId });
+    const request = {question: q, session_id: sess.id, parallel: true};
+    let res = await Lumina.apiPost('/api/analysis', request);
+    if (res.hitl_flag && res.approval_id) {
+      const approve = window.confirm('This request may include sensitive information. Continue processing this exact question?\n\n' + q);
+      res = await Lumina.apiPost('/api/analysis', {...request, approval_id: res.approval_id, approve});
+    }
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     thinkBox.remove();
 
@@ -1120,12 +1203,22 @@ async function submitAnalysis() {
       charts: safeCharts,
       results: (res.results || []).slice(0, 50),  // limit stored rows
       citations: res.citations || [],
+      answer_type: res.answer_type,
+      execution_trace: res.execution_trace || [],
+      tool_plan: res.tool_plan, usage: res.usage, context_summary: res.context_summary,
+      verification: res.verification,
+      corrected: res.corrected,
+      resolved_question: res.context_used ? res.resolved_question : null,
+      grounded: res.grounded,
+      document_result: res.document_result,
+      recommendations: res.recommendations || [],
       row_count: res.row_count || 0,
       recommended_actions: res.recommended_actions || [],
       latency: elapsed + 's',
       ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
+    sess.updatedAt = Date.now();
     sess.messages.push(aiMsgObj);
     saveSessionsToStorage();
     renderAiBubbleCard(aiMsgObj);
@@ -1133,13 +1226,13 @@ async function submitAnalysis() {
   } catch(err) {
     const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
     thinkBox.remove();
-    completeAgentTrackProgress();
+    updateAgentTrackWithRoute("error", elapsed);
     const fallbackObj = {
       role: 'ai',
       question: q,
       analysis: 'An error occurred while processing your question: ' + (err.message || 'Unknown error') + '. Please try again.',
       sql: '',
-      route: classifyRouteFrontend(q),
+      route: "error",
       charts: [],
       results: [],
       citations: [],
@@ -1173,78 +1266,21 @@ function classifyRouteFrontend(q) {
   return 'sql_only';
 }
 
-function animateAgentTrackProgress(q) {
-  const route = classifyRouteFrontend(q);
-
-  const nodes = ['planner', 'sql', 'rag', 'analytics', 'viz', 'report'];
-  nodes.forEach(n => {
-    const el = document.getElementById(`node-${n}`);
-    if (el) {
-      el.className = 'track-node';
-      const timeEl = document.getElementById(`time-${n}`);
-      if (timeEl) timeEl.textContent = '';
-    }
-  });
-
-  // Planner starts running immediately
-  document.getElementById('node-planner').classList.add('running');
-  setTimeout(() => {
-    document.getElementById('node-planner').className = 'track-node done';
-    document.getElementById('time-planner').textContent = '0.1s';
-
-    if (route === 'sql_only') {
-      document.getElementById('node-sql').classList.add('running');
-      document.getElementById('node-rag').classList.add('skipped');
-    } else if (route === 'rag_only') {
-      document.getElementById('node-sql').classList.add('skipped');
-      document.getElementById('node-rag').classList.add('running');
-    } else {
-      document.getElementById('node-sql').classList.add('running');
-      document.getElementById('node-rag').classList.add('running');
-    }
-  }, 200);
-
-  setTimeout(() => {
-    if (route !== 'rag_only') { document.getElementById('node-sql').className = 'track-node done'; document.getElementById('time-sql').textContent = '0.4s'; }
-    if (route !== 'sql_only') { document.getElementById('node-rag').className = 'track-node done'; document.getElementById('time-rag').textContent = '0.3s'; }
-    document.getElementById('node-analytics').classList.add('running');
-  }, 600);
-
-  setTimeout(() => {
-    document.getElementById('node-analytics').className = 'track-node done';
-    document.getElementById('time-analytics').textContent = '0.3s';
-    document.getElementById('node-viz').classList.add('running');
-  }, 900);
-
-  setTimeout(() => {
-    document.getElementById('node-viz').className = 'track-node done';
-    document.getElementById('time-viz').textContent = '0.1s';
-    document.getElementById('node-report').classList.add('running');
-  }, 1100);
+function animateAgentTrackProgress() {
+  for (const node of ['planner', 'sql', 'rag', 'analytics', 'viz', 'report']) {
+    document.getElementById('node-' + node).className = 'track-node' + (node === 'planner' ? ' running' : '');
+    document.getElementById('time-' + node).textContent = '';
+  }
 }
 
-/* Update agent track with actual route from backend after response */
 function updateAgentTrackWithRoute(route, elapsed) {
-  const nodes = ['planner', 'sql', 'rag', 'analytics', 'viz', 'report'];
-  nodes.forEach(n => {
-    const el = document.getElementById(`node-${n}`);
-    if (el) el.className = 'track-node done';
-  });
-
-  // Mark skipped nodes based on actual route
-  if (route === 'sql_only') {
-    document.getElementById('node-rag').className = 'track-node skipped';
-  } else if (route === 'rag_only') {
-    document.getElementById('node-sql').className = 'track-node skipped';
+  const database = ['sql_only', 'both', 'analytics_focus'].includes(route);
+  const documents = ['rag_only', 'both'].includes(route);
+  const active = {planner: true, sql: database, rag: documents, analytics: database || documents,
+                  viz: database, report: database || documents};
+  for (const [node, used] of Object.entries(active)) {
+    document.getElementById('node-' + node).className = 'track-node ' + (used ? 'done' : 'skipped');
   }
-
-  // Set times
-  document.getElementById('time-planner').textContent = '0.1s';
-  if (route !== 'rag_only') document.getElementById('time-sql').textContent = '0.4s';
-  if (route !== 'sql_only') document.getElementById('time-rag').textContent = '0.3s';
-  document.getElementById('time-analytics').textContent = '0.2s';
-  document.getElementById('time-viz').textContent = '0.1s';
-  document.getElementById('time-report').textContent = elapsed + 's';
 
   // Update dev panel route
   const devRouteEl = document.getElementById('devRouteVal');
@@ -1254,11 +1290,6 @@ function updateAgentTrackWithRoute(route, elapsed) {
   }
   const devLatencyEl = document.getElementById('devLatencyVal');
   if (devLatencyEl) devLatencyEl.textContent = elapsed + 's';
-}
-
-function completeAgentTrackProgress() {
-  document.getElementById('node-report').className = 'track-node done';
-  document.getElementById('time-report').textContent = '0.3s';
 }
 
 function renderUserBubble(text, ts) {
@@ -1281,10 +1312,7 @@ function renderThinkingBox(q) {
   const box = document.createElement('div');
   box.className = 'thinking-box';
 
-  const route = classifyRouteFrontend(q);
-  let msg = '🗄️ Querying business database...';
-  if (route === 'rag_only') msg = '📄 Searching uploaded documents...';
-  if (route === 'both') msg = '🔀 Executing hybrid database & document search...';
+  const msg = 'Processing your question…';
 
   box.innerHTML = `
     <div class="bouncing-dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
@@ -1313,13 +1341,20 @@ function renderAiBubbleCard(msg) {
 
   let routeClass = 'badge-database';
   let routeLabel = '🔵 DATABASE';
-  if (answerType === 'document_qa' || routeName === 'rag_only') { routeClass = 'badge-documents'; routeLabel = '🟢 DOCUMENTS'; }
+  if (routeName === 'calculator') { routeClass = 'badge-general'; routeLabel = 'CALCULATOR'; }
+  else if (routeName === 'approval') { routeClass = 'badge-general'; routeLabel = 'CANCELLED'; }
+  else if (routeName === 'error') { routeClass = 'badge-general'; routeLabel = 'REQUEST FAILED'; }
+  else if (routeName === 'general' || routeName === 'clarify') {
+    routeClass = 'badge-general';
+    routeLabel = routeName === 'clarify' ? 'CLARIFICATION' : 'CONVERSATION';
+  }
+  else if (answerType === 'document_qa' || routeName === 'rag_only') { routeClass = 'badge-documents'; routeLabel = '🟢 DOCUMENTS'; }
   else if (answerType === 'hybrid_analysis' || routeName === 'both') { routeClass = 'badge-hybrid'; routeLabel = '🟡 HYBRID'; }
   else if (answerType === 'advanced_analytics' || routeName === 'analytics_focus') { routeClass = 'badge-analytics'; routeLabel = '🟣 ANALYTICS'; }
   else if (answerType === 'off_topic_redirect' || routeName === 'off_topic') { routeClass = 'badge-off-topic'; routeLabel = '🎯 BUSINESS FOCUS'; }
 
-  let analysisText = msg.analysis || msg.answer || msg.summary || getFallbackAnalysisText(qL);
-  let sqlText = msg.sql || (routeName !== 'rag_only' && routeName !== 'off_topic' ? getFallbackSql(qL) : '');
+  let analysisText = msg.analysis || msg.answer || msg.summary || 'No answer was returned.';
+  let sqlText = msg.sql || '';
   const chartId = 'c_' + Math.random().toString(36).substring(2, 7);
   const safeSql = (sqlText || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
   const citations = msg.citations || [];
@@ -1357,7 +1392,7 @@ function renderAiBubbleCard(msg) {
       <details class="citation-card" style="background:rgba(9,22,40,0.8); border:1px solid var(--border-dark); border-radius:4px; padding:8px 12px; margin:6px 0;">
         <summary style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; font-size:12px;">
           <span style="color:var(--success); font-weight:600; font-family:var(--mono);">📄 #${i+1} ${Lumina.escapeHtml(c.source || c.filename || 'Document')}</span>
-          <span style="color:var(--blue-line); font-family:var(--mono); font-size:11px;">Relevance: ${c.score ? (c.score * 100).toFixed(0) : 85}%</span>
+          <span style="color:var(--blue-line); font-family:var(--mono); font-size:11px;">Page ${Number(c.page) || 1}</span>
         </summary>
         <div style="margin-top:8px; padding:8px 12px; background:rgba(138,180,214,0.04); border-left:3px solid var(--success); font-style:italic; color:var(--text-light-dim); font-size:12px;">
           "${Lumina.escapeHtml(c.chunk || c.text || '')}"
@@ -1369,7 +1404,7 @@ function renderAiBubbleCard(msg) {
       <div style="margin-top:14px;">
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
           <span class="${isGrounded ? 'badge-grounded' : 'badge-ungrounded'}" style="font-family:var(--mono); font-size:10px; padding:3px 8px; border-radius:2px;">
-            ${isGrounded ? '✓ GROUNDED FACTUAL ANSWER' : '⚠ UNGROUNDED RESPONSE'}
+            ${isGrounded ? '✓ SOURCE EXCERPTS' : 'NO MATCHING EVIDENCE'}
           </span>
         </div>
         ${citations.length > 0 ? `
@@ -1404,34 +1439,13 @@ function renderAiBubbleCard(msg) {
 
   // 4. ADVANCED ANALYTICS TYPE
   else if (answerType === 'advanced_analytics') {
-    const models = msg.models_used || msg.models || [
-      { name: 'LSTM Model', accuracy: 0.92, value: 46000000 },
-      { name: 'ARIMA Model', accuracy: 0.89, value: 44000000 },
-      { name: 'Ensemble Model', accuracy: 0.95, value: 45500000 },
-    ];
-    const recs = msg.recommendations || [
-      'Reallocate quarterly marketing spend to top-performing regions.',
-      'Set automated anomaly alerts for transaction spikes exceeding 2-sigma variance.'
-    ];
-
-    typeSpecificHtml = `
-      <div style="margin-top:14px;">
-        <div style="font-family:var(--mono); font-size:11px; color:#A78BFA; font-weight:600; text-transform:uppercase; margin-bottom:8px;">🤖 Multi-Model Ensemble Benchmarks</div>
-        <div class="model-cards">
-          ${models.map(m => `
-            <div class="model-card">
-              <div class="model-name">${Lumina.escapeHtml(m.name)}</div>
-              <div class="model-value">$${m.value ? (m.value > 1000 ? (m.value/1000000).toFixed(1) + 'M' : m.value) : '45.5M'}</div>
-              <div class="model-accuracy">${(m.accuracy * 100).toFixed(0)}% accuracy</div>
-            </div>
-          `).join('')}
-        </div>
-        <div class="recommendations-panel" style="margin-top:14px;">
-          <h4>🎯 AI Recommendations</h4>
-          <ul>${recs.map(r => `<li>${Lumina.escapeHtml(r)}</li>`).join('')}</ul>
-        </div>
-      </div>
-    `;
+    const recs = msg.recommendations || [];
+    if (recs.length) {
+      typeSpecificHtml = `<div class="recommendations-panel">
+        <h4>Recommendations</h4>
+        <ul>${recs.map(r => `<li>${Lumina.escapeHtml(r)}</li>`).join('')}</ul>
+      </div>`;
+    }
   }
 
   // 5. OFF-TOPIC REDIRECT TYPE
@@ -1479,30 +1493,43 @@ function renderAiBubbleCard(msg) {
     `;
   }
 
-  let auditSteps = `<div>Step 1: ✅ Planner classified question intent → <strong>${routeName.toUpperCase()}</strong></div>`;
-  if (routeName === 'sql_only' || routeName === 'both' || routeName === 'analytics_focus') {
-    auditSteps += `<div>Step 2: ✅ SQL Agent executed query against SQLite database</div>`;
+  const plan = msg.tool_plan || {};
+  const usage = msg.usage || {};
+  const auditInfo = [];
+  if (Array.isArray(msg.context_summary) && msg.context_summary.length)
+    auditInfo.push('Recent topics · ' + msg.context_summary.join(' → '));
+  if (Array.isArray(plan.tools) && plan.tools.length) {
+    auditInfo.push('Tools · ' + plan.tools.join(' + ') + ' · ' + plan.mode);
+    if (Number.isFinite(plan.selection_score))
+      auditInfo.push('Routing score · ' + plan.selection_score.toFixed(2) + ' / 1 (heuristic)');
   }
-  if (routeName === 'rag_only' || routeName === 'both') {
-    auditSteps += `<div>Step ${routeName === 'both' ? '3' : '2'}: ✅ RAG Agent retrieved ${citations.length} document chunks</div>`;
+  if (Number.isFinite(usage.model_calls)) {
+    const price = Number.isFinite(usage.estimated_usd) ? '$' + usage.estimated_usd.toFixed(6) : 'unavailable';
+    const tokens = usage.tokens_complete ? usage.input_tokens + ' in, ' + usage.output_tokens + ' out' : 'incomplete';
+    auditInfo.push('Model calls · ' + usage.model_calls + ' · Tokens · ' + tokens + ' · Estimated model cost · ' + price);
   }
-  auditSteps += `<div>Step 3: ✅ Analytics Agent produced specialized ${answerType} output</div>`;
-
+  const auditSteps = (msg.execution_trace || []).map(t => {
+    const duration = Number.isFinite(t.duration_ms) ? ' · ' + t.duration_ms + ' ms' : '';
+    return `<div>${Lumina.escapeHtml(t.step)} · ${Lumina.escapeHtml(t.status)}${duration}</div>`;
+  }).join('') || 'No execution trace recorded.';
   card.innerHTML = `
     <div class="msg-actions">
       <button type="button" class="act-btn" onclick="copyCardText(this)">📋 Copy</button>
       <button type="button" class="act-btn" onclick="retryQuestion(this)">🔄 Retry</button>
-      <button type="button" class="act-btn" onclick="deleteMessageCard(this)">🗑️ Delete</button>
+      <button type="button" class="act-btn save-answer">Save</button>
+      <button type="button" class="act-btn" onclick="deleteMessageCard(this)">Hide</button>
     </div>
 
     <div class="ai-card-meta">
       <span class="badge-route ${routeClass}">${routeLabel}</span>
+      ${msg.verification && msg.verification !== 'not_applicable' ? `<span class="badge-pill">${Lumina.escapeHtml(msg.verification.replaceAll('_', ' '))}${msg.corrected ? ' · corrected' : ''}</span>` : ''}
       <span class="badge-pill">⚡ ${msg.latency || '0.8s'}</span>
       ${citations.length > 0 ? `<span class="badge-pill" style="color:var(--success); border-color:var(--success);">📎 ${citations.length} sources</span>` : ''}
       ${results.length > 0 ? `<span class="badge-pill">${results.length} rows</span>` : ''}
       <span style="font-family:var(--mono); font-size:10px; color:var(--text-light-soft); margin-left:auto;">${msg.ts || ''}</span>
     </div>
 
+    ${msg.resolved_question ? `<div class="ai-card-meta">Using context · ${Lumina.escapeHtml(msg.resolved_question)}</div>` : ''}
     <div class="ai-body">${Lumina.renderMarkdown(analysisText)}</div>
 
     <!-- TYPE SPECIFIC COMPONENT PANEL -->
@@ -1531,6 +1558,7 @@ function renderAiBubbleCard(msg) {
         <span>[▼ Show Steps]</span>
       </div>
       <div class="collapsible-body" style="font-size:11px; line-height:1.8;">
+        ${auditInfo.map(line => '<div>' + Lumina.escapeHtml(line) + '</div>').join('')}
         ${auditSteps}
         ${sqlText ? `<div style="margin-top:10px;"><button type="button" class="btn-action-trigger" onclick="runSqlModal('${safeSql}')">[▶ Run Raw SQL Modal]</button></div>` : ''}
       </div>
@@ -1552,6 +1580,21 @@ function renderAiBubbleCard(msg) {
   `;
 
   card.dataset.question = msg.question || '';
+  const saveButton = card.querySelector('.save-answer');
+  const sourceSession = currentSessionId;
+  saveButton.hidden = ['error','approval','clarify'].includes(routeName);
+  saveButton.onclick = async () => {
+    saveButton.disabled = true;
+    try {
+      await Lumina.apiPost('/api/memory/save', {
+        session_id: sourceSession, question: msg.resolved_question || msg.question, answer: analysisText
+      });
+      saveButton.textContent = 'Saved';
+    } catch {
+      saveButton.disabled = false;
+      alert('Answer could not be saved.');
+    }
+  };
   area.appendChild(card);
   scrollToBottom();
 
@@ -1805,20 +1848,6 @@ function getDecisionCardsHtml(qL) {
       </div>
     `;
   }
-}
-
-function getFallbackSql(qL) {
-  if (qL.includes('customer')) return "SELECT c.id, c.name, SUM(s.revenue) as total_spent FROM customers c JOIN sales s ON s.customer_id = c.id GROUP BY c.id ORDER BY total_spent DESC LIMIT 5;";
-  if (qL.includes('product')) return "SELECT p.id, p.name, SUM(s.revenue) as product_revenue FROM sales s JOIN products p ON s.product_id = p.id GROUP BY p.id ORDER BY product_revenue DESC LIMIT 5;";
-  if (qL.includes('churn') || qL.includes('rfm')) return "SELECT rfm_segment, COUNT(customer_id) as count FROM customer_rfm GROUP BY rfm_segment;";
-  return "SELECT r.name, SUM(s.revenue) AS total_revenue FROM sales s JOIN regions r ON s.region_id = r.id GROUP BY r.id ORDER BY total_revenue DESC;";
-}
-
-function getFallbackAnalysisText(qL) {
-  if (qL.includes('customer')) return "Our database contains <strong>50 active enterprise customers</strong>. The Top 5 revenue-generating accounts are led by <strong>Richard Aguirre</strong> ($836.2K) and <strong>Sherri Baker</strong> ($801.1K), followed by <strong>Kimberly Dudley</strong> ($708.0K), <strong>Tricia Valencia</strong> ($630.5K), and <strong>Anthony Humphrey</strong> ($629.0K).";
-  if (qL.includes('product')) return "The Top 5 products generated <strong>$9.35M</strong> in total sales. <strong>Electronics Save 14</strong> leads catalog performance with <strong>$2.14M</strong> (22.9% market share), followed by <strong>Electronics Source 20</strong> ($1.93M) and <strong>Software Fall 7</strong> ($1.81M).";
-  if (qL.includes('churn') || qL.includes('rfm')) return "RFM Churn Analysis identifies <strong>7 high-value customer accounts</strong> in the 'At Risk' segment (>75% churn probability). 19 Champions/Loyal accounts contribute 68% of total enterprise revenue.";
-  return "Total sales revenue reached <strong>$21.34M</strong> across 5 global regions. The <strong>East region</strong> leads performance with <strong>$7.01M</strong> (32.8% share), followed by <strong>South</strong> ($5.12M), <strong>West</strong> ($3.72M), <strong>Central</strong> ($2.97M), and <strong>North</strong> ($2.53M).";
 }
 
 function copyCardText(btn) {

@@ -1,0 +1,6 @@
+-r core.txt
+sentence-transformers==3.2.0
+transformers==4.48.3
+chromadb==0.5.13
+posthog==3.25.0
+torch==2.8.0

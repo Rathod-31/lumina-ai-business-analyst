@@ -3,18 +3,23 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool, Field
 
 
 class AnalysisRequest(BaseModel):
     question: str
     session_id: str = "default"
     parallel: bool = False
+    approval_id: Optional[str] = None
+    approve: Optional[StrictBool] = None
 
 
 class AnalysisResponse(BaseModel):
     question: str
     route: str
+    context_used: bool = False
+    context_summary: List[str] = []
+    resolved_question: Optional[str] = None
     answer_type: Optional[str] = "data_analysis"
     processing_time: Optional[float] = 0.0
     agents_used: Optional[List[str]] = []
@@ -35,6 +40,13 @@ class AnalysisResponse(BaseModel):
     confidence: Optional[float] = 0.9
     sources: Optional[List[str]] = []
     hitl_flag: bool = False
+    approval_id: Optional[str] = None
+    verification: str = "not_applicable"
+    corrected: bool = False
+    retries: int = 0
+    tool_plan: Dict[str, Any] = {}
+    usage: Dict[str, Any] = {}
+    execution_trace: List[Dict[str, Any]] = []
 
     # Document QA
     answer: Optional[str] = ""
@@ -102,27 +114,33 @@ class DecisionResponse(BaseModel):
 
 
 class EvalRequest(BaseModel):
-    question: str
-    answer: str
-    context: Optional[str] = None
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=10000)
+    context: Optional[str] = Field(default=None, max_length=50000)
     source_data: Optional[Any] = None
+    reference: Optional[str] = Field(default=None, max_length=10000)
+    retrieved_ids: Optional[List[str]] = Field(default=None, max_length=500)
+    relevant_ids: Optional[List[str]] = Field(default=None, max_length=500)
 
 
 class EvalResponse(BaseModel):
-    faithfulness: float
-    relevance: float
-    completeness: float
-    hallucination_detected: bool
-    overall_score: float
+    method: str
+    faithfulness: Optional[float]
+    relevance: Optional[float]
+    completeness: Optional[float]
+    hallucination_detected: Optional[bool]
+    unsupported_clauses: List[int]
+    context_precision: Optional[float]
+    context_recall: Optional[float]
+    overall_score: Optional[float]
 
 
 class MemorySaveRequest(BaseModel):
-    question: str
-    answer: str
-    session_id: str = "default"
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=20000)
+    session_id: str = Field(default="default", min_length=1, max_length=128)
     metadata: Optional[Dict[str, Any]] = None
 
 
 class SimulateRequest(BaseModel):
     type: str  # "sale" | "anomaly" | "churn" | "bulk" | "reset"
-
