@@ -17,6 +17,7 @@ from graph.conditions import needs_hitl
 from graph.state import new_state
 from graph.verification import verify
 from graph.usage import monitored
+from graph import regional_review
 from tools import turn
 from rag.scoped import mentions, owned
 
@@ -110,6 +111,8 @@ class Orchestrator:
         if turn.suspicious(state["question"]):
             direct(state, "clarify", "Please ask a business question without tool or system instructions.")
             state.update(verification="blocked", tool_plan=turn.plan(state))
+            return state
+        if not state.get("route") and regional_review.prepare(state):
             return state
         expression = turn.arithmetic(state["question"])
         if expression and state.get("document_owner") and not state.get("named_document"):
@@ -296,6 +299,8 @@ class Orchestrator:
             graph.add_node(name, lambda s: self._step(s, name, action))
 
         add("supervisor", self.supervise)
+        add("regional_review", lambda s: regional_review.execute(self, s))
+        graph.add_edge("regional_review", "finish")
         graph.add_node("database", lambda s: self.source(s, turn.SALES))
         graph.add_node("rag", lambda s: self.source(s, turn.DOCS))
         graph.add_node("calculator", turn.calculator)
@@ -308,6 +313,7 @@ class Orchestrator:
         graph.add_node("finish", self.finish)
         graph.set_entry_point("supervisor")
         graph.add_conditional_edges("supervisor", lambda s: s["route"], {
+            "regional_review": "regional_review",
             "calculator": "calculator", "general": "finish", "clarify": "finish", "off_topic": "finish",
             "sql_only": "database", "analytics_focus": "database", "both": "hybrid", "rag_only": "rag"})
         graph.add_conditional_edges("database", lambda s: "finish" if s["route"] == "clarify"

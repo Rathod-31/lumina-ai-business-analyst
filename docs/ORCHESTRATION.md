@@ -59,3 +59,13 @@ Run the standard tests for deterministic routing checks. With local all-MiniLM-L
 An indexed file alone does not trigger retrieval. A named document, explicit source, semantic match or recognized field such as annual leave, refund terms or a contact number can select document search. Vague requests such as “Show the target” ask for a metric or source. With indexed files, otherwise unmatched questions stay local and receive an off-topic response. Without files, the existing optional model fallback remains available.
 
 In authenticated chat, the supervisor clears any proposed tool plan scoring below 0.5 and asks for clarification before execution. Explicit document endpoints are separate. To retrieve a less common field that the planner misses, include the filename in the question.
+
+## Regional revenue review
+
+Ask “Find the highest revenue region, compare it with last year and check its target from the uploaded PDF.” You can name a PDF instead, for example “from goals.pdf”, or omit the target request. This is a bounded workflow for authenticated chat.
+
+1. Rank regional revenue over all recorded dates. An incomplete or unverified ranking stops the workflow. A tie asks the user to choose a region.
+2. Use the verified leader for a year-to-date comparison through today's date and the corresponding date last year. The result table and SQL describe this comparison. The answer separately identifies the all-time leader and total. If a period is missing, the change is unavailable.
+3. For a target request, select the named indexed PDF or the only indexed PDF owned by this account. Multiple candidates require clarification before execution. Look for a standalone line such as “East revenue target INR 985400” in verified passages. The answer quotes that line and its page. It does not calculate target attainment. Multiple conflicting retrieved lines, OCR-only evidence or missing evidence leave the answer partial.
+
+The workflow runs sequentially even when parallel mode is requested. Each read uses the existing MCP permission checks. A failed comparison stops the PDF lookup. No document text is used to construct a database query. Run `python -m pytest tests/integration/test_regional_review.py` for the workflow checks.
