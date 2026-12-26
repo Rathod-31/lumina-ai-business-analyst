@@ -24,6 +24,10 @@ _PRODUCTS = re.compile(r"(?:show|find|list|get) (?:its|the) top ([1-9]|10) produ
 _TARGET = re.compile(r"(?:check|find|look up) (?:its|the) (?:revenue )?target "
                      r"(?:from|in) (?:the |my )?((?:uploaded )?pdf|[\w .-]+\.pdf)", re.I)
 _LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |show |find |list |get |check |look up )", re.I)
+_OMIT = re.compile(r" (?:without|excluding|leaving out) (\w+)(?: and (\w+))?$", re.I)
+_HINDI = re.compile(
+    r"(\w+)(?: aur (\w+))? ko hata ?kar sabse (zyada|kam) revenue wala region "
+    r"aur uske top ([1-9]|10) products dikhao", re.I)
 _RANK_STEP = "rank_regions"
 _COMPARE_STEP = "compare_year_to_date"
 _PRODUCT_STEP = "rank_products"
@@ -33,10 +37,24 @@ _TARGET_STEP = "lookup_region_target"
 def _parse(question):
     """Return an ordered list of approved operations, never user-provided tool names."""
     text = re.sub(r"^please ", "", " ".join(question.split()), flags=re.I)
-    parts = _LINK.split(text.rstrip("?.!"))
+    text = text.rstrip("?.!")
+    if match := _HINDI.fullmatch(text):
+        direction = "highest" if match[3].lower() == "zyada" else "lowest"
+        names = " and ".join(name for name in match.group(1, 2) if name)
+        text = (f"Find the {direction} revenue region without {names} "
+                f"and show its top {match[4]} products")
+    parts = _LINK.split(text)
     if not 2 <= len(parts) <= 4:
         return None
     region = file = limit = None
+    excluded = []
+    if omit := _OMIT.search(parts[0]):
+        excluded = [name.title() for name in omit.groups() if name]
+        if len(set(excluded)) != len(excluded) or not set(excluded).issubset(REGIONS):
+            return None
+        parts[0] = parts[0][:omit.start()]
+        if not _RANK.fullmatch(parts[0]):
+            return None
     named = _NAMED.fullmatch(parts[0])
     if named:
         region = (named[1] or named[2]).title()
@@ -63,7 +81,7 @@ def _parse(question):
     if file:
         steps.remove(_TARGET_STEP)
         steps.append(_TARGET_STEP)
-    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file
+    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file, excluded
 
 
 def continue_pdf(state, previous):
@@ -100,13 +118,14 @@ def prepare(state):
         followups = _LINK.split(re.sub(r"^please ", "", q, flags=re.I))[1:]
         dependent = re.search(r"\b(?:compare (?:it|its revenue|that region)|(?:its|the) (?:revenue )?target|"
                               r"(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
-        if (ranked or named) and dependent:
+        hindi_followup = re.search(r"\bregion aur uske top\b", q, re.I)
+        if ((ranked or named) and dependent) or hindi_followup:
             direct(state, "clarify", "Specify a supported region or rank by all-time revenue. "
                    "I can compare year to date, list 1–10 products by revenue and check a PDF target.")
             state["tool_plan"] = turn.plan(state)
             return True
         return False
-    steps, area, lowest, limit, name = request
+    steps, area, lowest, limit, name, excluded = request
     if pending:
         name = state["pdf_reply"]
         if pending["area"]:
@@ -138,7 +157,7 @@ def prepare(state):
     state.update(route="regional_review", plan=steps, parallel=False,
                  route_reason="Use the named or verified region for each requested read.",
                  tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0),
-                 review_area=area, lowest=lowest, product_limit=limit,
+                 review_area=area, excluded_regions=excluded, lowest=lowest, product_limit=limit,
                  target_pdf=(selected["id"], selected["filename"]) if selected else None)
     return True
 
@@ -183,7 +202,10 @@ def execute(engine, state):
     area = state["review_area"]
     for step in state["plan"]:
         if step == _RANK_STEP:
-            ranking = _read(engine, state, "Show total revenue by region", turn.SALES)
+            question = "Show total revenue by region"
+            if state["excluded_regions"]:
+                question += " without " + " and ".join(state["excluded_regions"])
+            ranking = _read(engine, state, question, turn.SALES)
             area = _rank(state, ranking)
             if not area:
                 return state
@@ -234,6 +256,11 @@ def _rank(state, ranking):
     if not rows:
         state.update(verification="no_evidence", analysis="No recorded regional revenue was found.")
         return None
+    excluded = state["excluded_regions"]
+    names = [row["region"] for row in rows]
+    if len(names) != len(set(names)) or not set(names).isdisjoint(excluded):
+        state.update(verification="unavailable", analysis="I could not verify the regional scope.")
+        return None
     choose = min if state["lowest"] else max
     best = choose(row["total_revenue"] for row in rows)
     leaders = [row["region"] for row in rows if row["total_revenue"] == best]
@@ -242,7 +269,8 @@ def _rank(state, ranking):
         return None
     area = leaders[0]
     direction = "Lowest" if state["lowest"] else "Highest"
-    state["analysis"] = f"**{direction} revenue across all recorded dates** — {area} ({best:,.2f})"
+    scope = ", excluding " + " and ".join(excluded) if excluded else ""
+    state["analysis"] = f"**{direction} revenue across all recorded dates{scope}** — {area} ({best:,.2f})"
     if not any(step in state["plan"] for step in (_COMPARE_STEP, _PRODUCT_STEP)):
         _table(state, ranking)
     return area

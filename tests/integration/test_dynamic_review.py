@@ -108,3 +108,79 @@ def test_polite_prefix_is_not_an_extra_step(client):
     r = ask(client, "Please show the top region by revenue and compare it with last year.")
     assert r["tool_plan"]["steps"] == ["rank_regions", "compare_year_to_date"]
     assert r["verification"] == "evidence_checked"
+
+
+@pytest.mark.parametrize("direction,size,hindi", [
+    ("highest", 1, False), ("lowest", 2, False),
+    ("highest", 2, True), ("lowest", 1, True),
+])
+def test_exclude_leaders_before_product_ranking(client, facts, direction, size, hindi):
+    totals = sums(facts, "region")
+    ordered = sorted(totals, key=totals.get, reverse=direction == "highest")
+    omitted, area = ordered[:size], ordered[size]
+    if hindi:
+        word = "zyada" if direction == "highest" else "kam"
+        q = (" aur ".join(omitted) + f" ko hata kar sabse {word} revenue wala region "
+             "aur uske top 2 products dikhao")
+    else:
+        q = (f"Find the {direction} revenue region without " + " and ".join(omitted)
+             + " and show its top 2 products")
+    reply = ask(client, q, parallel=True)
+    assert reads(reply) == [turn.SALES] * 2
+    assert reply["verification"] == "evidence_checked"
+    assert "excluding " + " and ".join(omitted) in reply["analysis"]
+    assert f"{area} ({totals[area]:,.2f})" in reply["analysis"]
+    amounts = sums([r for r in facts if r["region"] == area], "product")
+    assert reply["results"] == [{"product": p, "total_revenue": float(amounts[p])}
+                                for p in sorted(amounts, key=lambda p: (-amounts[p], p))[:2]]
+
+
+@pytest.mark.parametrize("scope", ["East or West", "West and West", "West and Pune",
+                                   "East and West and South", "East in 2024"])
+def test_invalid_exclusion_plan(client, scope):
+    reply = ask(client, f"Find the top region by revenue without {scope} and show its top 2 products")
+    assert reply["route"] == "clarify" and not reads(reply)
+
+
+def test_filtered_region_to_pdf(client, facts):
+    first = winner(facts)
+    second = winner([r for r in facts if r["region"] != first])
+    upload(client, "goals.pdf", pdf(f"{second} revenue target INR 458990"))
+    r = ask(client, f"Find the top region by revenue excluding {first} and check its target in goals.pdf")
+    assert reads(r) == [turn.SALES, turn.DOCS]
+    assert r["verification"] == "evidence_checked" and "458990" in r["analysis"]
+    assert r["results"][0]["region"] == second
+    assert all(row["region"] != first for row in r["results"])
+
+
+def test_failed_filtered_rank_stops_chain(client, monkeypatch):
+    engine = client.app.state.orchestrator
+    original = engine.source
+
+    def changed(state, tool):
+        result = original(state, tool)
+        result["results"][0]["region"] = "West"
+        return result
+
+    monkeypatch.setattr(engine, "source", changed)
+    r = ask(client, "Find the top region by revenue without West and show its top 2 products")
+    assert reads(r) == [turn.SALES]
+    assert r["verification"] == "unavailable" and not r["results"]
+
+
+@pytest.mark.parametrize("names", ["West aur West", "Pune", "East aur South aur Central"])
+def test_invalid_hinglish_plan(client, names):
+    r = ask(client, f"{names} ko hata kar sabse kam revenue wala region aur uske top 2 products dikhao")
+    assert r["route"] == "clarify" and not reads(r)
+
+
+def test_filtered_review_all_steps(client, facts):
+    totals = sums(facts, "region")
+    first, second, third = sorted(totals, key=totals.get, reverse=True)[:3]
+    upload(client, "targets.pdf", pdf(f"{third} target INR 554433"))
+    r = ask(client, f"Find the highest revenue region leaving out {first} and {second}, "
+            "compare it with last year, show its top 2 products and check its target in targets.pdf")
+    assert reads(r) == [turn.SALES] * 3 + [turn.DOCS]
+    assert r["verification"] == "evidence_checked" and len(r["results"]) == 2
+    assert f"Top 2 products by revenue in {third}" in r["analysis"]
+    assert "Year-over-year change" in r["analysis"] and "554433" in r["analysis"]

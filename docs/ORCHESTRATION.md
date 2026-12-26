@@ -94,3 +94,12 @@ In a named chat session, reply to a pending PDF request with the exact filename,
 - In a stateless or default session, include the filename in the original question. For fresh sales values, repeat the full request.
 
 The continuation stores the request, start time and selected region in the existing account-scoped context. It does not use a saved result table as instructions.
+
+## Exclusions before regional ranking
+
+- “Find the highest revenue region without East and West, compare it with last year, show its top 2 products and check its target in targets.pdf”
+- “South ko hata kar sabse kam revenue wala region aur uske top 3 products dikhao”
+
+The first read ranks regions across all recorded dates after removing one or two distinct named regions. The response names the exclusions. Only a unique verified winner can supply the region for later steps. A failed ranking stops the review before product or document reads.
+
+English ranking requests accept “without”, “excluding” or “leaving out” followed by names joined with “and”. The Hinglish pattern supports “sabse kam” and “sabse zyada” with a top product count from 1 to 10. Use “aur” between two region names. These patterns cover revenue rankings. They do not support arbitrary time filters on the ranking.
