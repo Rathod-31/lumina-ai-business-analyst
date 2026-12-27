@@ -1,6 +1,9 @@
 """Plan verified regional reads from a bounded set of operations."""
 import re
 import time
+from datetime import date
+
+from database.sales_query import CALENDAR_PERIOD, period
 
 from agents.intent import direct
 from database.region_scope import REGIONS
@@ -24,6 +27,7 @@ _PRODUCTS = re.compile(r"(?:show|find|list|get) (?:its|the) top ([1-9]|10) produ
 _TARGET = re.compile(r"(?:check|find|look up) (?:its|the) (?:revenue )?target "
                      r"(?:from|in) (?:the |my )?((?:uploaded )?pdf|[\w .-]+\.pdf)", re.I)
 _LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |show |find |list |get |check |look up )", re.I)
+_DATES = re.compile(rf" (?:in|for) ({CALENDAR_PERIOD})$", re.I)
 _OMIT = re.compile(r" (?:without|excluding|leaving out) (\w+)(?: and (\w+))?$", re.I)
 _HINDI = re.compile(
     r"(\w+)(?: aur (\w+))? ko hata ?kar sabse (zyada|kam) revenue wala region "
@@ -47,16 +51,23 @@ def _parse(question):
     if not 2 <= len(parts) <= 4:
         return None
     region = file = limit = None
+    window = None
+    if dates := _DATES.search(parts[0]):
+        window = dates[1]
+        parts[0] = parts[0][:dates.start()]
     excluded = []
     if omit := _OMIT.search(parts[0]):
         excluded = [name.title() for name in omit.groups() if name]
         if len(set(excluded)) != len(excluded) or not set(excluded).issubset(REGIONS):
             return None
         parts[0] = parts[0][:omit.start()]
+        if not window and (dates := _DATES.search(parts[0])):
+            window = dates[1]
+            parts[0] = parts[0][:dates.start()]
         if not _RANK.fullmatch(parts[0]):
             return None
     named = _NAMED.fullmatch(parts[0])
-    if named:
+    if named and not window:
         region = (named[1] or named[2]).title()
         if region not in REGIONS:
             return None
@@ -81,7 +92,7 @@ def _parse(question):
     if file:
         steps.remove(_TARGET_STEP)
         steps.append(_TARGET_STEP)
-    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file, excluded
+    return steps, region, bool(re.search(r"\b(lowest|bottom)\b", parts[0], re.I)), limit, file, excluded, window
 
 
 def continue_pdf(state, previous):
@@ -120,12 +131,17 @@ def prepare(state):
                               r"(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
         hindi_followup = re.search(r"\bregion aur uske top\b", q, re.I)
         if ((ranked or named) and dependent) or hindi_followup:
-            direct(state, "clarify", "Specify a supported region or rank by all-time revenue. "
-                   "I can compare year to date, list 1–10 products by revenue and check a PDF target.")
+            direct(state, "clarify", "Choose one region or rank by revenue for one year, quarter or month. "
+                   "Try “Find the top region by revenue in Q2 2025 and show its top 3 products”.")
             state["tool_plan"] = turn.plan(state)
             return True
         return False
-    steps, area, lowest, limit, name, excluded = request
+    steps, area, lowest, limit, name, excluded, window = request
+    today = date.today()
+    if window and _COMPARE_STEP in steps and period(window.lower(), today)[1] > today:
+        direct(state, "clarify", "Choose a completed year, quarter or month for comparison with last year.")
+        state["tool_plan"] = turn.plan(state)
+        return True
     if pending:
         name = state["pdf_reply"]
         if pending["area"]:
@@ -157,7 +173,7 @@ def prepare(state):
     state.update(route="regional_review", plan=steps, parallel=False,
                  route_reason="Use the named or verified region for each requested read.",
                  tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0),
-                 review_area=area, excluded_regions=excluded, lowest=lowest, product_limit=limit,
+                 review_area=area, review_period=window, excluded_regions=excluded, lowest=lowest, product_limit=limit,
                  target_pdf=(selected["id"], selected["filename"]) if selected else None)
     return True
 
@@ -200,9 +216,11 @@ def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
     ranking = None
     area = state["review_area"]
+    window = state["review_period"]
+    suffix = f" in {window}" if window else ""
     for step in state["plan"]:
         if step == _RANK_STEP:
-            question = "Show total revenue by region"
+            question = "Show total revenue by region" + suffix
             if state["excluded_regions"]:
                 question += " without " + " and ".join(state["excluded_regions"])
             ranking = _read(engine, state, question, turn.SALES)
@@ -212,16 +230,25 @@ def execute(engine, state):
         elif step == _TARGET_STEP:
             return _lookup(engine, state, area)
         else:
-            if step == _COMPARE_STEP:
+            if step == _COMPARE_STEP and window:
+                question = f"Compare revenue in {area} for {window} with last year"
+                label = f"{window} compared with the same period last year"
+            elif step == _COMPARE_STEP:
                 question = f"Compare year-to-date revenue in {area} with last year"
                 label = "Year-to-date comparison"
             elif step == _PRODUCT_STEP:
                 count = state["product_limit"]
-                question = f"Show top {count} products by revenue in {area}"
-                label = f"Top {count} products by revenue in {area}"
+                question = f"Show top {count} products by revenue in {area}{suffix}"
+                label = f"Top {count} products by revenue in {area}{suffix}"
             else:
                 raise ValueError("Unknown regional operation")
             result = _read(engine, state, question, turn.SALES)
+            if window and step == _COMPARE_STEP and result.get("verification") == "evidence_checked":
+                # A second read of the same period must agree with the original ranking.
+                ranked = next(r["total_revenue"] for r in ranking["results"] if r["region"] == area)
+                current = [r["total_revenue"] for r in result["results"] if r["year"] == window[-4:]]
+                if current != [ranked]:
+                    result["verification"] = "failed"
             if result.get("verification") != "evidence_checked":
                 state["verification"] = "partial" if state["analysis"] else "unavailable"
                 if result.get("retryable"):
@@ -269,8 +296,9 @@ def _rank(state, ranking):
         return None
     area = leaders[0]
     direction = "Lowest" if state["lowest"] else "Highest"
+    when = "in " + state["review_period"] if state["review_period"] else "across all recorded dates"
     scope = ", excluding " + " and ".join(excluded) if excluded else ""
-    state["analysis"] = f"**{direction} revenue across all recorded dates{scope}** — {area} ({best:,.2f})"
+    state["analysis"] = f"**{direction} revenue {when}{scope}** — {area} ({best:,.2f})"
     if not any(step in state["plan"] for step in (_COMPARE_STEP, _PRODUCT_STEP)):
         _table(state, ranking)
     return area

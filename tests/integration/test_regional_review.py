@@ -122,5 +122,24 @@ def test_conflicting_targets(client, facts):
 
 
 def test_unsupported_scope(client):
-    r = ask(client, QUESTION.replace("region,", "region in 2024,"))
+    r = ask(client, QUESTION.replace("region,", "region in fiscal 2024,"))
     assert r["route"] == "clarify" and not reads(r)
+
+
+def test_calendar_year_scopes_original_review(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    queries = []
+
+    def record(sql):
+        queries.append(sql)
+        if len(queries) == 1:
+            return [{"region": "North", "total_revenue": 30.0}]
+        return [{"year": "2023", "total_revenue": 20.0}, {"year": "2024", "total_revenue": 30.0}]
+
+    monkeypatch.setattr(db, "execute", record)
+    upload(client, "goals.pdf", pdf("North target INR 85000"))
+    r = ask(client, QUESTION.replace("region,", "region in 2024,"))
+    assert r["verification"] == "evidence_checked" and "85000" in r["analysis"]
+    assert reads(r) == [turn.SALES, turn.SALES, turn.DOCS]
+    assert all("2024-01-01" in sql and "2025-01-01" in sql for sql in queries)
+    assert "2023-01-01" in queries[1] and "2023-01-01" not in queries[0]

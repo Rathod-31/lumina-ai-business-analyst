@@ -150,7 +150,20 @@ def excluded_regions(text):
     return {name.title() for name in regions}
 
 
+_CALENDAR_COMPARE = re.compile(
+    r"compare revenue in (north|south|east|west|central) for ((?:(?:q[1-4]|[a-z]+) )?(?:19|20)\d\d) with last year")
+
+
 def filters(text, today, excluded):
+    if match := _CALENDAR_COMPARE.fullmatch(text):
+        start, end = date_window(match[2], today)
+        require(end < today)
+        prior = start - relativedelta(years=1)
+        # Shift the exclusive boundary so February includes leap day when applicable.
+        prior_end = (end + timedelta(days=1)) - relativedelta(years=1, days=1)
+        name = match[1].title()
+        dates = f"({interval(prior, prior_end)}) OR ({interval(start, end)})"
+        return f"r.name = '{name}' AND ({dates})", [name, f"matched periods {prior} to {prior_end} and {start} to {end}"]
     if "year-to-date" in text:
         region = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", text)
         require(region)
@@ -193,7 +206,7 @@ FIELDS = {
 
 
 def groups(text, ranked):
-    if "year-to-date" in text:
+    if "year-to-date" in text or _CALENDAR_COMPARE.fullmatch(text):
         return {"year"}
     expected = {key for key, word in zip(("month", "year", "quarter", "day"),
                                         ("monthly", "yearly", "quarterly", "daily"))
@@ -250,6 +263,10 @@ def check_sales(state, rows, today):
     dims = info["dimensions"]
     require(metric == info["metric"] and set(dims) == groups(text, rank) and len(dims) == len(set(dims)))
     excluded = excluded_regions(text)
+    if match := _CALENDAR_COMPARE.fullmatch(text):
+        year = int(match[2][-4:])
+        years = [row["year"] for row in rows]
+        require(years == sorted(set(years)) and set(years) <= {str(year-1), str(year)})
     if "region" in dims:
         allowed = {"North", "East", "West", "South", "Central"}
         named = {r for r in allowed if re.search(rf"\b{r.lower()}(?:ern)?\b", text)}
@@ -308,7 +325,7 @@ def check_sales(state, rows, today):
     elif keys:
         chronological = any(d in dims for d in ("year", "month", "quarter", "day"))
         ordering = keys if chronological else [metric + " DESC", *keys]
-        if "year-to-date" in text:
+        if "year-to-date" in text or _CALENDAR_COMPARE.fullmatch(text):
             ordering = ["year"]
         require(sql(base.args.get("order")) == "ORDER BY " + ", ".join(ordering))
     else:

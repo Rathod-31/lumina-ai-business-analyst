@@ -62,7 +62,7 @@ def test_all_steps(client, facts):
 
 
 @pytest.mark.parametrize("question", [
-    "Find the lowest revenue region in 2024 and show its top 2 products",
+    "Find the lowest revenue region in fiscal 2024 and show its top 2 products",
     "Find the highest revenue region and show its top 0 products",
     "Show the highest revenue region and show its top 15 products",
     "Find the top region by revenue and show its top 3 products by units",
@@ -136,7 +136,7 @@ def test_exclude_leaders_before_product_ranking(client, facts, direction, size, 
 
 
 @pytest.mark.parametrize("scope", ["East or West", "West and West", "West and Pune",
-                                   "East and West and South", "East in 2024"])
+                                   "East and West and South", "East in Q9 2024"])
 def test_invalid_exclusion_plan(client, scope):
     reply = ask(client, f"Find the top region by revenue without {scope} and show its top 2 products")
     assert reply["route"] == "clarify" and not reads(reply)
@@ -184,3 +184,89 @@ def test_filtered_review_all_steps(client, facts):
     assert r["verification"] == "evidence_checked" and len(r["results"]) == 2
     assert f"Top 2 products by revenue in {third}" in r["analysis"]
     assert "Year-over-year change" in r["analysis"] and "554433" in r["analysis"]
+
+
+@pytest.mark.parametrize("prefix,months", [("", range(1, 13)), ("Q2 ", (4, 5, 6)), ("March ", (3,))])
+def test_period_scope(client, facts, prefix, months):
+    from datetime import date
+    year = date.today().year - 1
+    period = f"{prefix}{year}"
+    selected = [r for r in facts if r["day"].year == year and r["day"].month in months
+                and r["region"] not in {"East", "West"}]
+    totals = sums(selected, "region")
+    area = max(totals, key=totals.get)
+    amounts = sums([r for r in selected if r["region"] == area], "product")
+    reply = ask(client, f"Find the highest revenue region in {period} without East and West "
+                "and show its top 3 products")
+    assert reply["verification"] == "evidence_checked"
+    assert f"{area} ({totals[area]:,.2f})" in reply["analysis"]
+    assert reply["results"] == [{"product": p, "total_revenue": float(amounts[p])}
+                                for p in sorted(amounts, key=lambda p: (-amounts[p], p))[:3]]
+
+
+@pytest.mark.parametrize("prefix,months", [("", range(1, 13)), ("Q1 ", (1, 2, 3)), ("February ", (2,))])
+def test_prior_period(client, facts, prefix, months):
+    from datetime import date
+    year = date.today().year - 1
+    selected = [dict(r, year=str(r["day"].year)) for r in facts if r["day"].month in months and r["region"] != "East"]
+    totals = sums([r for r in selected if r["day"].year == year], "region")
+    area = min(totals, key=totals.get)
+    expected = sums([r for r in selected if r["region"] == area], "year")
+    reply = ask(client, f"Find the lowest revenue region excluding East in {prefix}{year} "
+                "and compare it with last year")
+    assert reply["results"] == [{"year": str(y), "total_revenue": float(expected[str(y)])}
+                                for y in (year-1, year) if str(y) in expected]
+    assert reply["verification"] == ("evidence_checked" if len(reply["results"]) == 2 else "partial")
+
+
+@pytest.mark.parametrize("period", ["Q5 2025", "March", "Q1 2025 and Q2 2025", "March 2025 in 2024"])
+def test_ambiguous_dates(client, period):
+    r = ask(client, f"Find the top region by revenue in {period} and show its top 3 products")
+    assert r["route"] == "clarify" and not reads(r)
+
+
+def test_current_period_requires_clarification(client):
+    from datetime import date
+    r = ask(client, f"Show the highest revenue region in {date.today().year} and compare it with last year")
+    assert r["route"] == "clarify" and not reads(r)
+
+
+def test_leap_day_and_missing_period(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+
+    def fixed(sql):
+        if "2025-02-01" in sql:
+            if "2024-02-01" in sql:
+                assert "2024-03-01" in sql and "2025-03-01" in sql
+                return [{"year": "2025", "total_revenue": 40.0}]
+            return [{"region": "North", "total_revenue": 40.0}]
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", fixed)
+    r = ask(client, "Find the top region by revenue in February 2025 and compare it with last year")
+    assert r["verification"] == "partial"
+    assert "2024-02-29" in r["analysis"] and "Change is unavailable" in r["analysis"]
+
+
+def test_substituted_period_stops_chain(client, monkeypatch):
+    from database import sales_query
+    original = sales_query.compile_sales
+    monkeypatch.setattr(sales_query, "compile_sales", lambda q: original(q.replace("Q2", "Q1")))
+    r = ask(client, "Find the highest revenue region in Q2 2025 and show its top 2 products")
+    assert reads(r) == [turn.SALES]
+    assert r["verification"] == "unavailable" and not r["results"]
+
+
+def test_inconsistent_total_stops_products(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+
+    def inconsistent(sql):
+        if "2024-01-01" in sql:
+            return [{"year": "2024", "total_revenue": 10.0}, {"year": "2025", "total_revenue": 999.0}]
+        return [{"region": "West", "total_revenue": 30.0}]
+
+    monkeypatch.setattr(db, "execute", inconsistent)
+    r = ask(client, "Find the top region by revenue in 2025, compare it with last year and show its top 3 products")
+    assert reads(r) == [turn.SALES] * 2 and r["verification"] == "partial"
+    assert "999" not in r["analysis"] and not r["results"]

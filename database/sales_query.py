@@ -7,6 +7,9 @@ from datetime import date, timedelta
 
 from database.region_scope import EXCLUSION, REGION, REGIONS, SEPARATE, unresolved_location
 
+_MONTHS = "|".join(calendar.month_name[1:] + calendar.month_abbr[1:]).lower()
+CALENDAR_PERIOD = rf"(?:(?:q[1-4]|{_MONTHS}) )?(?:19|20)\d{{2}}"
+
 METRICS = {
     "total_revenue": "ROUND(SUM(s.revenue), 2)",
     "avg_revenue": "ROUND(AVG(s.revenue), 2)",
@@ -82,7 +85,7 @@ def region_request(q):
     # describe a third region, another metric or a different grouping.
     if len(names) == 2:
         pair = rf"{REGION} and {REGION}"
-        english = (rf"(?:show )?(?:total )?(?:sales|revenue)(?: by region)? "
+        english = (rf"(?:show )?(?:total )?(?:sales|revenue)(?: by region)? (?:in {CALENDAR_PERIOD} )?"
                    rf"(?:without|leaving out|leave out|(?:for )?all (?:regions? )?but) {pair}")
         hindi = (rf"{pair} (?:ke (?:ala[wv]a|bina)|ko hataa? ?kar) "
                  rf"(?:(?:baaki|baki|sabhi|saare) regions ki |total )?"
@@ -247,16 +250,30 @@ def compile_sales(question, today=None):
     exclude, split_regions = region_request(q)
     q = re.sub(r"\bside by side\b", "separately", q)
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
-    if comparison:
+    calendar_match = re.fullmatch(
+        rf"compare revenue in ({REGION}) for ({CALENDAR_PERIOD}) with last year", q, re.I)
+    if comparison or calendar_match:
         now = today or date.today()
-        last = date(now.year - 1, now.month, min(now.day, calendar.monthrange(now.year - 1, now.month)[1]))
-        region = comparison[1].title()
+        if calendar_match:
+            region = calendar_match[1].title()
+            start, stop = period(calendar_match[2], now)
+            if stop > now:
+                raise Unsupported
+            prior_start = start.replace(year=start.year-1)
+            prior_stop = stop.replace(year=stop.year-1)
+            scope = (f"{region}, matched periods {prior_start} to {prior_stop-timedelta(days=1)} "
+                     f"and {start} to {stop-timedelta(days=1)}")
+        else:
+            region = comparison[1].title()
+            last = date(now.year - 1, now.month, min(now.day, calendar.monthrange(now.year - 1, now.month)[1]))
+            start, stop = now.replace(month=1, day=1), now + timedelta(days=1)
+            prior_start, prior_stop = last.replace(month=1, day=1), last + timedelta(days=1)
+            scope = f"{region}, year to date through {last} and {now}"
         sql = (f"SELECT {DIMENSIONS['year']} AS year, {METRICS['total_revenue']} AS total_revenue "
                f"FROM sales s JOIN {JOINS['r']} WHERE r.name = '{region}' AND ("
-               f"(s.sale_date >= '{last.year}-01-01' AND s.sale_date < '{last + timedelta(days=1)}') OR "
-               f"(s.sale_date >= '{now.year}-01-01' AND s.sale_date < '{now + timedelta(days=1)}')) "
+               f"(s.sale_date >= '{prior_start}' AND s.sale_date < '{prior_stop}') OR "
+               f"(s.sale_date >= '{start}' AND s.sale_date < '{stop}')) "
                f"GROUP BY {DIMENSIONS['year']} ORDER BY year")
-        scope = f"{region}, year to date through {last} and {now}"
         return SalesQuery(sql, "total_revenue", ("year",), scope, None)
     if re.search(r"\b(profits?|margin|costs?|discounts?|median|growth|percentage|refunds?|yoy|mom|since|before|after|excluding|except|above|below|over|under|more than|less than|per capita)\b|[<>%]", q):
         raise Unsupported
@@ -432,7 +449,7 @@ def describe(rows, info):
         change = rows[1][metric] - rows[0][metric]
         amount = f"{change:+,.2f}" if metric == "total_revenue" else f"{change:+,}"
         lines.append(f"Difference between the two displayed totals: {amount}")
-    if ", year to date through " in info["scope"]:
+    if ", year to date through " in info["scope"] or ", matched periods " in info["scope"]:
         if len(rows) == 2:
             prior, current = (row[metric] for row in rows)
             delta = current - prior

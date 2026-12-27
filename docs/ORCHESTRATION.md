@@ -79,7 +79,7 @@ Authenticated chat accepts these combinations of dependent tasks.
 - “Find the highest revenue region and check its target from the uploaded PDF” skips the comparison.
 - “Find the highest revenue region, compare it with last year, show its top 2 products and check its target in targets.pdf” runs all four steps.
 
-The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. Product rankings cover all recorded dates. The comparison uses matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
+The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. By default, product rankings cover all recorded dates and comparisons use matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
 
 The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
 
@@ -102,4 +102,14 @@ The continuation stores the request, start time and selected region in the exist
 
 The first read ranks regions across all recorded dates after removing one or two distinct named regions. The response names the exclusions. Only a unique verified winner can supply the region for later steps. A failed ranking stops the review before product or document reads.
 
-English ranking requests accept “without”, “excluding” or “leaving out” followed by names joined with “and”. The Hinglish pattern supports “sabse kam” and “sabse zyada” with a top product count from 1 to 10. Use “aur” between two region names. These patterns cover revenue rankings. They do not support arbitrary time filters on the ranking.
+English ranking requests accept “without”, “excluding” or “leaving out” followed by names joined with “and”. The Hinglish pattern supports “sabse kam” and “sabse zyada” with a top product count from 1 to 10. Use “aur” between two region names. These patterns cover revenue rankings. English requests can include a calendar period as described below.
+
+## Regional reviews for one calendar period
+
+- “Find the highest revenue region in Q2 2025 without East and West, compare it with last year and show its top 3 products”
+- “Show the lowest revenue region excluding North in February 2025 and compare it with last year”
+- “Find the top region by revenue for 2025 and list its top 5 products”
+
+Use a four-digit year, a quarter and year, or an English month and year. The ranking and product list use the requested period. The comparison keeps the selected region and compares that period with the same calendar period one year earlier. February includes leap day when present. Only completed periods support this comparison. For an ongoing year, omit the period to use the existing all-time ranking with a year-to-date comparison.
+
+The verifier checks both SQL date ranges and year labels. The selected period total must also agree with the ranking before later reads can proceed. Missing prior records leave the change unavailable. An uploaded PDF target remains a quoted passage without a verified date match. Fiscal periods, arbitrary ranges and multiple ranking periods are unsupported.
