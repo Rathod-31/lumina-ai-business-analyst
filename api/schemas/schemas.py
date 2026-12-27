@@ -45,6 +45,7 @@ class AnalysisResponse(BaseModel):
     corrected: bool = False
     retries: int = 0
     tool_plan: Dict[str, Any] = {}
+    task_results: List[Dict[str, Any]] = []
     usage: Dict[str, Any] = {}
     execution_trace: List[Dict[str, Any]] = []
 

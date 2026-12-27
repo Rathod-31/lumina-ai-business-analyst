@@ -40,9 +40,9 @@ The planner recognizes a limited set of English and Hinglish task boundaries bef
 
 - “Show revenue for North and West separately and find budget in South.txt” sends the regional request to sales and only the budget question to retrieval. The filename does not select a sales region.
 - “Read the report and quote its revenue” stays with the document.
-- “Sales dikhao aur orders count karo” asks which data task to run first. Three recognized tasks also need clarification.
+- “Sales dikhao aur orders count karo” runs two independent reads in signed-in chat. The standalone intent classifier still requests clarification outside the authenticated supervisor.
 
-This rule handles one independent sales read and one document lookup, in either order. It does not pass a result from one tool as an input to another. The existing permission, evidence and confirmation checks still apply. Run the compound routing tests with `python -m pytest tests/integration/test_compound_intent.py`.
+The hybrid rule handles one independent sales read and one document lookup, in either order. It does not pass a result from one tool as an input to another. The existing permission, evidence and confirmation checks still apply. Run the compound routing tests with `python -m pytest tests/integration/test_compound_intent.py`.
 
 ## Local semantic fallback
 
@@ -113,3 +113,20 @@ English ranking requests accept “without”, “excluding” or “leaving out
 Use a four-digit year, a quarter and year, or an English month and year. The ranking and product list use the requested period. The comparison keeps the selected region and compares that period with the same calendar period one year earlier. February includes leap day when present. Only completed periods support this comparison. For an ongoing year, omit the period to use the existing all-time ranking with a year-to-date comparison.
 
 The verifier checks both SQL date ranges and year labels. The selected period total must also agree with the ranking before later reads can proceed. Missing prior records leave the change unavailable. An uploaded PDF target remains a quoted passage without a verified date match. Fiscal periods, arbitrary ranges and multiple ranking periods are unsupported.
+
+
+## Independent sales tasks in signed-in chat
+
+The supervisor accepts two or three distinct, self-contained sales questions.
+
+- “Show revenue by region and count orders by month”
+- “Show top 3 products by revenue in East in 2025 and count orders in West and show units in North”
+- “West ki sales dikhao aur East ke orders count karo”
+
+Each clause uses only its own filters. Repeat a region or period when it applies to more than one task. Supported measures include revenue, order count and units. English questions can group by region, month, category or year. Product rankings accept 1–10 products by revenue. Hinglish requests support simple totals and order counts with an optional named region.
+
+Both analysis endpoints accept `parallel=true`. The Ask page already sends this flag. Explicit “then” and “phir” preserve sequential execution. The separate regional workflow handles supported questions that depend on an earlier result. Ambiguous references such as “show its orders” require clarification.
+
+The planner checks the whole supported batch before reading. Each task uses its own authorized sales call, one transient retry at most, and a separate verification step. Results stay in question order. A failed task contributes no SQL or rows. The combined status is `partial` if some tasks pass and `unavailable` if all fail. Separate reads can see different snapshots if the underlying data changes during the request.
+
+The combined answer appears in `analysis`. Read `task_results` in the JSON response or final stream event for individual questions, verification, SQL, summaries and result sets. Top-level SQL and rows stay empty because the columns can differ. Trace entries use one-based task numbers. Check behavior with `python -m pytest tests/integration/test_sales_tasks.py`.

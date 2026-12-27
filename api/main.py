@@ -491,7 +491,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
             "approval_id": st.get("approval_id"),
             "verification": st.get("verification", "not_applicable"),
             "execution_trace": st.get("execution_trace", []),
-            "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
+            "task_results": st.get("task_results", []), "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
             "retries": st.get("retries", 0),
             "corrected": st.get("corrected", False),
             "summary": st.get("analysis", ""),
@@ -562,6 +562,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     def analyze_stream(
         question:   str,
         session_id: str = "default",
+        parallel:   bool = False,
         user:       str = Depends(get_current_user),
     ):
         if not app.state.orchestrator:
@@ -570,7 +571,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
         def gen():
             yield f"event: start\ndata: {json.dumps({'question': question})}\n\n"
             try:
-                st = run_turn(user, session_id, question)
+                st = run_turn(user, session_id, question, parallel)
                 analysis = st.get("analysis", "") or "No analysis produced."
                 for word in analysis.split():
                     yield f"event: token\ndata: {json.dumps({'token': word + ' '})}\n\n"
@@ -592,7 +593,7 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
                     "approval_id": st.get("approval_id"),
                     "verification": st.get("verification"),
                     "execution_trace": st.get("execution_trace", []),
-                    "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
+                    "task_results": st.get("task_results", []), "tool_plan": st.get("tool_plan", {}), "usage": st.get("usage", {}),
                     "retries": st.get("retries", 0),
                     "corrected": st.get("corrected", False),
                     "answer_type": st.get("answer_type"),

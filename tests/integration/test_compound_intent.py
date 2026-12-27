@@ -56,6 +56,6 @@ def test_real_reads(client, parallel):
 
 
 def test_no_partial_execution(client):
-    r = ask(client, "Sales dikhao aur orders count karo")
+    r = ask(client, "Sales dikhao aur uske orders count karo")
     assert r["route"] == "clarify" and not r["tool_plan"]["tools"]
     assert not r["results"] and not r["citations"]
