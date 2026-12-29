@@ -80,6 +80,18 @@ python -m tools.mcp_client sales_summary '{"question":"West ki sales aur East ke
 
 Single questions keep the existing response format. A batch returns an ordered `task_results` array with each task's normalized question, analysis, verified rows and verification status. The combined `analysis` summarizes all tasks. Top-level `results` remains empty for batches. Internal SQL is omitted. External calls run sequentially and recheck sales access for each task.
 
-Inspect `verification` before consuming results. A partial response keeps successful tasks and withholds failed rows. HTTP success and history success indicate delivery, including partial delivery. If all reads fail, the HTTP endpoint returns 503. Unsupported batches return 422. Use chat for dependent regional workflows and mixed document requests. The MCP adapter reports HTTP failures as tool errors.
+Inspect `verification` before consuming results. A partial response keeps verified tasks and withholds failed rows. The batch reads run separately and may see different database snapshots.
+
+External MCP sales calls share a 15-second budget across tasks and retries. SQLite checks the deadline during execution and limits lock waits. This is cooperative and cannot force every operation to stop immediately. Late results are discarded. Tasks that miss the deadline or cannot start in time show `timeout`. Access is checked before each SQL attempt and again before returning the result. If access is revoked, the entire response is withheld, including earlier verified rows.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 200 | Inspect the result for complete or partial verification |
+| 403 | Permission denied or question blocked |
+| 422 | Invalid arguments or unsupported question |
+| 503 | Reads failed without a verified result |
+| 504 | Deadline reached without a verified result |
+
+History records delivery in `success` and the verification or failure state in `outcome`. For batches with task statuses, `tasks_total`, `tasks_checked` and `tasks_timed_out` count all tasks, verified tasks and timed-out tasks respectively. Use chat for dependent regional workflows and mixed document requests. The MCP adapter reports HTTP failures as tool errors.
 
 Run `python -m pytest tests/integration/test_mcp.py` to check signed requests and the local stdio client.

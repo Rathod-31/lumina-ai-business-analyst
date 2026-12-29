@@ -55,7 +55,7 @@ def build_mcp_server(api: httpx.AsyncClient):
             return response.raise_for_status().json()["result"]
         except httpx.HTTPStatusError as exc:
             raise ValueError({401: "Login required", 403: "Not permitted",
-                              422: "Invalid tool arguments"}.get(exc.response.status_code,
+                              422: "Invalid tool arguments", 504: "Sales deadline reached"}.get(exc.response.status_code,
                                                                  "Tool unavailable")) from None
         except (httpx.HTTPError, ValueError, KeyError):
             raise RuntimeError("Tool unavailable") from None

@@ -3,6 +3,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 from agents.intent import FILE, METRIC, direct, task_clauses
+from database import read_budget
 from database.region_scope import REGION
 from database.sales_query import CALENDAR_PERIOD, compile_sales
 from graph.conditions import needs_hitl
@@ -110,18 +111,23 @@ def _run(engine, owner, question):
     child = new_state(question)
     child.update(route="sql_only", document_owner=owner, execution_trace=[],
                  retry_limit=1, tool_plan={"tools": [turn.SALES]})
-    if needs_hitl(child) or turn.suspicious(question):
+    if read_budget.expired():
+        child["execution_trace"].append(dict(step="deadline", status="skipped", duration_ms=0))
+    elif needs_hitl(child) or turn.suspicious(question):
         child["verification"] = "blocked"
     else:
         child = engine.source(child, turn.SALES)
         if child["route"] != "clarify":
             child = engine._step(child, "verify", engine.check)
     status = child.get("verification", "unavailable")
-    if status == "evidence_checked" and not child.get("sales_metric"):
+    if read_budget.expired():
+        status = "timeout"
+    elif status == "evidence_checked" and not child.get("sales_metric"):
         status = "failed"
     checked = status == "evidence_checked"
+    failure = "Sales deadline reached." if status == "timeout" else "Unable to verify this task."
     result = dict(question=question, verification=status,
-                  analysis=child["analysis"] if checked else "Unable to verify this task.",
+                  analysis=child["analysis"] if checked else failure,
                   results=child["results"] if checked else [], sql=child["sql"] if checked else "")
     return result, child["execution_trace"], child["retries"]
 

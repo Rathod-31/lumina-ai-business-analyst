@@ -51,7 +51,7 @@ def test_history_is_private(client):
     execute(client, "calculator_tool", "audit_user", expression="999+25")
     history = client.get("/api/mcp/history", headers=auth("audit_user"))
     assert history.json()["entries"][-1]["success"]
-    assert set(history.json()["entries"][-1]) == {"tool_name", "timestamp", "success", "retries", "duration_ms"}
+    assert set(history.json()["entries"][-1]) == {"tool_name", "timestamp", "success", "retries", "duration_ms", "outcome"}
     assert "999+25" not in history.text
     assert client.get("/api/mcp/history", headers=auth("observer")).json()["entries"] == []
 
@@ -246,3 +246,151 @@ def test_mcp_single_region_list(client, facts):
     result = r.json()["result"]
     assert "task_results" not in result
     assert result["results"] == [{"total_revenue": float(totals["East"] + totals["South"])}]
+
+
+def last_event(client):
+    return client.get("/api/mcp/history?limit=1", headers=auth()).json()["entries"][-1]
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("transient", [False, True])
+def test_revoked_during_read(client, monkeypatch, batch, transient):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = []
+
+    def revoke(sql):
+        calls.append(sql)
+        rows = original(sql)
+        monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "")
+        if transient:
+            raise TimeoutError("private detail")
+        return rows
+
+    monkeypatch.setattr(db, "execute", revoke)
+    q = "Show revenue in North" + (" and count orders in South" if batch else "")
+    response = execute(client, "sales_summary", question=q)
+    assert response.status_code == 403 and len(calls) == 1
+    event = last_event(client)
+    assert event["outcome"] == "denied" and not event["success"]
+    assert "private detail" not in response.text and "result" not in response.json()
+
+
+def test_partial_history_and_retry_isolation(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = []
+
+    def fail_second(sql):
+        calls.append(sql)
+        if "order_count" in sql:
+            raise TimeoutError("sensitive failure")
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", fail_second)
+    q = "Show revenue in North and count orders in East and show units in South"
+    r = execute(client, "sales_summary", question=q).json()
+    assert len(calls) == 4 and calls[1] == calls[2]
+    first, failed, last = r["result"]["task_results"]
+    assert first["results"] and last["results"] and not failed["results"]
+    event = last_event(client)
+    assert event["outcome"] == "partial" and event["retries"] == 1
+    assert event["tasks_checked"] == 2 and event["tasks_total"] == 3
+    assert "sensitive failure" not in str(event) and "North" not in str(event)
+
+
+@pytest.mark.parametrize("transient", [False, True])
+def test_single_deadline_and_recovery(client, monkeypatch, transient):
+    from database import read_budget
+    clock = [0]
+    monkeypatch.setattr(read_budget, "monotonic", lambda: clock[0])
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = []
+
+    def late(sql):
+        calls.append(sql)
+        rows = original(sql)
+        if len(calls) == 1:
+            clock[0] += 16
+            if transient:
+                raise TimeoutError("private timeout")
+        return rows
+
+    monkeypatch.setattr(db, "execute", late)
+    r = execute(client, "sales_summary", question="Show sales in North")
+    assert r.status_code == 504 and len(calls) == 1
+    assert "result" not in r.json() and "private" not in r.text
+    event = last_event(client)
+    assert event["outcome"] == "timeout" and not event["success"] and not event["retries"]
+    assert execute(client, "sales_summary", question="Show sales in North").status_code == 200
+    assert last_event(client)["outcome"] == "evidence_checked"
+
+
+def test_batch_deadline_preserves_only_early_results(client, monkeypatch):
+    from database import read_budget
+    clock = [0]
+    monkeypatch.setattr(read_budget, "monotonic", lambda: clock[0])
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = []
+
+    def slow(sql):
+        calls.append(read_budget.remaining())
+        rows = original(sql)
+        clock[0] += 8
+        return rows
+
+    monkeypatch.setattr(db, "execute", slow)
+    q = "Show revenue in East and count orders in West and show units in Central"
+    response = execute(client, "sales_summary", question=q)
+    assert calls == [15, 7]
+    result = response.json()["result"]
+    assert result["verification"] == "partial"
+    a, b, c = result["task_results"]
+    assert a["results"] and not b["results"] and not c["results"]
+    assert b["verification"] == c["verification"] == "timeout"
+    assert any(t["step"] == "deadline" and t["task"] == 3 for t in result["execution_trace"])
+    event = last_event(client)
+    assert event["tasks_checked"] == 1 and event["tasks_timed_out"] == 2
+
+
+def test_sqlite_wait_restored(orchestrator):
+    from database import read_budget
+    db = orchestrator.sql_agent.connector
+    before = db.execute("PRAGMA busy_timeout")
+    with read_budget.limit(.2):
+        assert db.execute("PRAGMA busy_timeout")[0]["timeout"] <= 200
+    assert db.execute("PRAGMA busy_timeout") == before
+
+
+def test_first_task_overruns_entire_batch(client, monkeypatch):
+    from database import read_budget
+    clock = [0]
+    monkeypatch.setattr(read_budget, "monotonic", lambda: clock[0])
+    calls = []
+
+    def slow(sql):
+        calls.append(sql)
+        clock[0] = 17
+        raise TimeoutError
+
+    monkeypatch.setattr(client.app.state.orchestrator.sql_agent.connector, "execute", slow)
+    r = execute(client, "sales_summary", question="Show sales in South and orders in North")
+    assert len(calls) == 1 and r.status_code == 504
+    event = last_event(client)
+    assert event["outcome"] == "timeout" and event["tasks_timed_out"] == 2
+    assert event["tasks_checked"] == 0 and event["retries"] == 0
+
+
+def test_real_sqlite_interrupt_and_cleanup(orchestrator):
+    from database import read_budget
+    from sqlalchemy.exc import OperationalError
+    db = orchestrator.sql_agent.connector
+    before = db.execute("PRAGMA busy_timeout")
+    with read_budget.limit(.05), pytest.raises((OperationalError, TimeoutError)) as failure:
+        db.execute("WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<100000000) "
+                   "SELECT sum(i) FROM seq")
+    assert isinstance(failure.value, TimeoutError) or "interrupted" in str(failure.value)
+    assert db.execute("PRAGMA busy_timeout") == before
+    assert db.execute("SELECT 42 AS value") == [{"value": 42}]

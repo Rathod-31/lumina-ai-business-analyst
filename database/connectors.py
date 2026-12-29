@@ -57,17 +57,30 @@ class SQLiteConnector(_SQLAlchemyConnector):
         """The analyst connector never needs to modify its business database."""
         import time
         from config.settings import settings
+        from database import read_budget
 
         with self._ensure().connect() as conn:
             raw = conn.connection.driver_connection
             raw.execute("PRAGMA query_only=ON")
-            deadline = time.monotonic() + settings.SQL_QUERY_TIMEOUT_SECONDS
-            raw.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
+            remaining = read_budget.remaining()
+            timeout = settings.SQL_QUERY_TIMEOUT_SECONDS
+            previous_wait = None
+            if remaining is not None:
+                if not remaining:
+                    raise TimeoutError
+                timeout = min(timeout, remaining)
+                previous_wait = raw.execute("PRAGMA busy_timeout").fetchone()[0]
+                wait_ms = min(previous_wait, int(timeout * 1000))
+                raw.execute(f"PRAGMA busy_timeout={wait_ms}")
             try:
+                deadline = time.monotonic() + timeout
+                raw.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
                 result = conn.execute(text(sql), params or {})
                 return [dict(row._mapping) for row in result]
             finally:
                 raw.set_progress_handler(None, 0)
+                if previous_wait is not None:
+                    raw.execute(f"PRAGMA busy_timeout={previous_wait}")
 
 
 class PostgresConnector(_SQLAlchemyConnector):

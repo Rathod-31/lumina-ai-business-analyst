@@ -11,6 +11,7 @@ from typing import Any, Annotated
 from langgraph.graph import StateGraph, END
 
 from agents.intent import context, direct
+from database import read_budget
 from database.sales_query import sales_clarification
 from graph.approval import InvalidApproval, challenge
 from graph.conditions import needs_hitl
@@ -19,6 +20,7 @@ from graph.verification import verify
 from graph.usage import monitored
 from graph import regional_review, sales_tasks
 from tools import turn
+from tools.catalog import _REGISTRY
 from rag.scoped import mentions, owned
 
 
@@ -31,6 +33,7 @@ class ReadUnavailable(RuntimeError):
     def __init__(self, state):
         super().__init__("Read unavailable")
         self.tool_retries = state["retries"]
+        self.task_statuses = [item["verification"] for item in state.get("task_results", [])]
 
 
 @dataclass
@@ -178,6 +181,13 @@ class Orchestrator:
         return state
 
     def sql(self, state):
+        if read_budget.expired():
+            state.update(sql_valid=False, sql_error="Deadline reached", retryable=False)
+            return state
+        owner = state.get("document_owner")
+        if owner and turn.SALES not in _REGISTRY.enabled(owner):
+            state.update(sql_valid=False, sql_error="Access unavailable", retryable=False)
+            return state
         state = self.sql_agent.run(state)
         if state.get("sql_error") == "No supported query" and state["route"] == "sql_only":
             direct(state, "clarify", sales_clarification(state["question"]))
@@ -204,7 +214,7 @@ class Orchestrator:
                 return dict(self._tool_result(state), task_results=tasks)
             compile_sales(question)
             state = self._sql_graph.invoke(state)
-            if not state.get("sales_metric"):
+            if not state.get("sales_metric") or read_budget.expired():
                 raise ReadUnavailable(state)
         elif route == "rag_only":
             state = self._step(state, "rag", self.rag)
@@ -301,7 +311,7 @@ class Orchestrator:
         graph.add_node("recover", lambda s: self._step(s, "retry", self.retry))
         graph.set_entry_point("execute")
         graph.add_conditional_edges("execute", lambda s: "recover" if (
-            s.get("retryable") and not s.get("sql_valid") and s["retries"] < s.get("retry_limit", 2)
+            s.get("retryable") and not read_budget.expired() and not s.get("sql_valid") and s["retries"] < s.get("retry_limit", 2)
         ) else END, ["recover", END])
         graph.add_edge("recover", "execute")
         return graph.compile()
