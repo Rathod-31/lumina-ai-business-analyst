@@ -96,6 +96,14 @@ For API clients, the response and final stream event include `tool_plan.read_met
 
 A missing PDF, an unmet dependency or a stopped workflow can leave `duration_ms` null. Reasons use fixed labels and exclude questions, SQL, filenames, rows and exception text. These measurements describe one answer. No persistent monitoring service is required.
 
+## Cross-checks before returning a regional answer
+
+For this sales schema, each order count measures sales rows and each row references one product. A region selected by a grouped revenue read has at least one sales row. For the same region and period, a count of zero or fewer sales rows than returned product groups signals conflicting reads. Lumina marks the conflicting steps with `inconsistent_reads`, removes their summaries and the result table, skips later steps and returns a partial answer. These checks catch specific contradictions across separate reads. They do not guarantee a single database snapshot.
+
+A regional PDF lookup depends on sales access because its search uses the selected region. Lumina rechecks that access before the lookup and before releasing completed or partial sales answers. If access is lost or cannot be confirmed, the response is `unavailable`. Previously verified operations show `withheld`. The response excludes derived results, SQL and citations, and does not offer a pending PDF continuation.
+
+Run `python -m pytest tests/integration/test_dynamic_review.py tests/integration/test_review_recovery.py` to check totals against raw records, conflicts in both step orders, access changes and simulated role-store outages.
+
 ## Regional workflow recovery
 
 The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. The last verified table stays available when retries run out. A later verified SQL read can replace it. A failed evidence check does not trigger a retry.

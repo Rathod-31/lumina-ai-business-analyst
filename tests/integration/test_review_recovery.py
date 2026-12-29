@@ -266,3 +266,55 @@ def test_missing_pdf_has_no_fabricated_duration(client):
     metric = r["tool_plan"]["read_metrics"]["lookup_region_target"]
     assert metric == dict(duration_ms=None, retries=0, reason="missing_pdf")
     assert reads(r) == [turn.SALES, turn.SALES]
+
+
+def test_access_lost_after_verified_rank_stops_target(client, facts, monkeypatch):
+    upload(client, "goals.pdf", pdf(f"{winner(facts)} target INR 334456"))
+    engine = client.app.state.orchestrator
+    check = engine.check
+
+    def revoke(state):
+        result = check(state)
+        if result.get("sales_metric"):
+            monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "")
+        return result
+
+    monkeypatch.setattr(engine, "check", revoke)
+    r = ask(client, "Find the highest revenue region and check its target in goals.pdf", parallel=True)
+    assert reads(r) == [turn.SALES] and not r["citations"] and "334456" not in str(r)
+    assert r["verification"] == "unavailable" and not r["results"] and not r["sql"]
+    assert r["tool_plan"]["outcomes"]["lookup_region_target"] == "skipped"
+    assert r["tool_plan"]["read_metrics"]["lookup_region_target"]["reason"] == "access_denied"
+
+
+@pytest.mark.parametrize("outage", [False, True])
+def test_final_check_withholds_completed_review(client, facts, monkeypatch, outage):
+    import sqlite3
+    from api import access
+
+    upload(client, "goals.pdf", pdf(f"{winner(facts)} target INR 445566"))
+    engine = client.app.state.orchestrator
+    check = engine.check
+
+    def unavailable(user):
+        raise sqlite3.OperationalError("private role diagnostic")
+
+    def change_after_document(state):
+        result = check(state)
+        if result["route"] == "rag_only":
+            if outage:
+                monkeypatch.setattr(access, "role", unavailable)
+            else:
+                monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "")
+        return result
+
+    monkeypatch.setattr(engine, "check", change_after_document)
+    r = ask(client, "Find the highest revenue region and check its target in goals.pdf")
+    assert reads(r) == [turn.SALES, turn.DOCS]
+    assert r["verification"] == "unavailable" and not r["results"] and not r["sql"]
+    assert not r["grounded"] and not r["citations"] and "445566" not in str(r)
+    assert "private role diagnostic" not in str(r)
+    plan = r["tool_plan"]
+    assert set(plan["outcomes"].values()) == {"withheld"}
+    reason = "access_unavailable" if outage else "access_denied"
+    assert all(m["reason"] == reason for m in plan["read_metrics"].values())

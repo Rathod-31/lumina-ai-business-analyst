@@ -369,3 +369,48 @@ def test_missing_units_do_not_replace_orders(client, monkeypatch):
     r = ask(client, "Find the highest revenue region and show its order count and show its units sold")
     assert r["verification"] == "partial" and "order_count" in r["results"][0]
     assert r["tool_plan"]["outcomes"]["sum_units"] == "no_evidence"
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize("direction", ["highest", "lowest"])
+def test_quarter_review_matches_raw_rows(client, facts, parallel, direction):
+    rows = [r for r in facts if r["quarter"] == "2025-Q2" and r["region"] != "East"]
+    totals = sums(rows, "region")
+    area = (max if direction == "highest" else min)(totals, key=totals.get)
+    selected = [r for r in rows if r["region"] == area]
+    products = sums(selected, "product")
+    r = ask(client, f"Find the {direction} revenue region without East in Q2 2025, "
+            "count its orders, show its units sold and show its top 3 products", parallel=parallel)
+    assert r["verification"] == "evidence_checked" and reads(r) == [turn.SALES] * 4
+    assert f"{area} ({totals[area]:,.2f})" in r["analysis"]
+    lines = r["analysis"].splitlines()
+    assert f"{len(selected):,}" in lines
+    assert f"{sum(row['quantity'] for row in selected):,}" in lines
+    assert r["results"] == [{"product": p, "total_revenue": float(products[p])}
+                            for p in sorted(products, key=lambda p: (-products[p], p))[:3]]
+    assert all(status == "verified" for status in r["tool_plan"]["outcomes"].values())
+
+
+@pytest.mark.parametrize("count,products_first", [(0, False), (1, False), (1, True)])
+def test_conflicting_sales_counts_stop_review(client, monkeypatch, count, products_first):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+
+    def changed(sql):
+        if "order_count" in sql:
+            return [{"order_count": count}]
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", changed)
+    actions = ["count its orders", "show its top 3 products"]
+    if products_first:
+        actions.reverse()
+    r = ask(client, "Find the highest revenue region, " + ", ".join(actions) + " and show its units sold",
+            parallel=True)
+    plan = r["tool_plan"]
+    failed = "count_orders" if products_first or not count else "rank_products"
+    assert r["verification"] == "partial" and not r["retries"]
+    assert plan["outcomes"][failed] == "failed" and plan["outcomes"]["sum_units"] == "skipped"
+    assert plan["read_metrics"][failed]["reason"] == "inconsistent_reads"
+    assert not r["results"] and not r["sql"] and "Order count" not in r["analysis"]
+    assert len(reads(r)) == (3 if count else 2)

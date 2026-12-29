@@ -250,13 +250,27 @@ def _can_resume(state, result, next_step):
     plan = state["tool_plan"]
     if any(plan["outcomes"][step] != "verified" for step in plan["depends_on"][next_step]):
         return False
-    # The next operation may be a document lookup using the sales-derived region.
+    return _sales_allowed(state, next_step)
+
+
+def _sales_allowed(state, step):
     try:
         if turn.SALES in _REGISTRY.enabled(state["document_owner"]):
             return True
-        plan["read_metrics"][next_step]["reason"] = "access_denied"
+        reason = "access_denied"
     except sqlite3.Error:
-        plan["read_metrics"][next_step]["reason"] = "access_unavailable"
+        reason = "access_unavailable"
+    plan = state["tool_plan"]
+    if step:
+        plan["read_metrics"][step]["reason"] = reason
+    for operation, status in plan["outcomes"].items():
+        if status == "verified":
+            plan["outcomes"][operation] = "withheld"
+            plan["read_metrics"][operation]["reason"] = reason
+    # Revoke the whole derived answer, including any pending PDF continuation.
+    state.update(verification="unavailable", analysis="Sales access could not be confirmed.",
+                 results=[], columns=[], sql="", sql_valid=False, grounded=False,
+                 citations=[], rag_answer="", pending_pdf=None)
     return False
 
 
@@ -266,6 +280,8 @@ def execute(engine, state):
     metrics = {step: dict(duration_ms=None, retries=0, reason=None) for step in outcomes}
     state["tool_plan"] = dict(state["tool_plan"], outcomes=outcomes, read_metrics=metrics)
     _execute(engine, state, outcomes)
+    if state.get("verification") in {"partial", "evidence_checked"}:
+        _sales_allowed(state, None)
     # Finalize after cross-read validation, including early returns and skipped steps.
     for step, status in outcomes.items():
         metric = metrics[step]
@@ -307,6 +323,8 @@ def _summary(step, status, metric):
 
 def _execute(engine, state, outcomes):
     ranking = None
+    counts = {}
+    sections = {}
     area = state["review_area"]
     window = state["review_period"]
     suffix = f" in {window}" if window else ""
@@ -322,6 +340,8 @@ def _execute(engine, state, outcomes):
                 return state
             outcomes[step] = "verified"
         elif step == _TARGET_STEP:
+            if not _sales_allowed(state, step):
+                return state
             _lookup(engine, state, area)
             outcomes[step] = ("verified" if state["grounded"] else
                               "no_evidence" if state.get("pending_pdf") else "unavailable")
@@ -370,6 +390,20 @@ def _execute(engine, state, outcomes):
                     continue
                 state["analysis"] += " Remaining steps skipped."
                 return state
+            # Orders count sales rows. A ranked region has at least one row,
+            # and each row references only one product.
+            if ranking and step in {_ORDER_STEP, _PRODUCT_STEP}:
+                rows = result["results"]
+                counts[step] = rows[0]["order_count"] if step == _ORDER_STEP else len(rows)
+                if _ORDER_STEP in counts and counts[_ORDER_STEP] < max(1, counts.get(_PRODUCT_STEP, 0)):
+                    for operation in counts:
+                        outcomes[operation] = "failed"
+                        state["tool_plan"]["read_metrics"][operation]["reason"] = "inconsistent_reads"
+                        if operation in sections:
+                            state["analysis"] = state["analysis"].replace(sections[operation], "", 1)
+                    state.update(verification="partial", results=[], columns=[], sql="", sql_valid=False)
+                    state["analysis"] += "\n\nThe sales counts conflict across reads. Repeat the review for fresh totals."
+                    return state
             if step == _UNIT_STEP and result["results"] and result["results"][0]["total_units"] is None:
                 outcomes[step] = "no_evidence"
                 state["verification"] = "partial"
@@ -377,7 +411,8 @@ def _execute(engine, state, outcomes):
                 continue
             if result["results"] or not state["results"]:
                 _table(state, result)
-            state["analysis"] += f"\n\n**{label}**\n\n" + result["analysis"]
+            sections[step] = f"\n\n**{label}**\n\n" + result["analysis"]
+            state["analysis"] += sections[step]
             outcomes[step] = "verified"
             if not result["results"] or (step == _COMPARE_STEP and len(result["results"]) != 2):
                 outcomes[step] = "partial" if result["results"] else "no_evidence"
