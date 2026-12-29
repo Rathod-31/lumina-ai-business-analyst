@@ -7,6 +7,7 @@ from database.region_scope import REGION
 from database.sales_query import CALENDAR_PERIOD, compile_sales
 from graph.conditions import needs_hitl
 from graph.state import new_state
+from graph.sales_evidence import check_task_scope
 from tools import turn
 from tools.catalog import _REGISTRY
 
@@ -20,10 +21,43 @@ _HINDI = re.compile(
 _SIGNAL = re.compile(METRIC + r"|\b(?:units|quantity|volume)\b", re.I)
 
 
+# Split inside the sales planner only. Document names, regional lists and
+# date ranges belong to their existing parsers.
+_BOUNDARY = re.compile(
+    r"\s*[,;.!?&]+\s*(?:(?:and|then|aur|phir) )?|"
+    r" (?:and then|and also|and|also|then|plus|aur|phir|as well as) ", re.I)
+_AREA = re.compile(rf"\b{REGION}\b", re.I)
+_PREFIX = re.compile(
+    rf"(?:(?:please )?(?:show|find|give me|count|how many) )?({REGION}) "
+    rf"(?:(?:ki|ke|ka) )?(?:total )?({_MEASURE})"
+    rf"(?: (?:alag alag|bhi))?(?: (?:dikhao|batao|count karo))?", re.I)
+_SUFFIX = re.compile(
+    rf"(?:(?:how many|count) orders|{_MEASURE}) (?:in|for) {REGION}"
+    rf"(?: (?:in|for) {CALENDAR_PERIOD})?", re.I)
+
+
+def _parts(text):
+    chunks = _BOUNDARY.split(text)
+    if (len(chunks) > 1 and all(_SIGNAL.search(c) for c in chunks)
+            and (any(_AREA.search(c) for c in chunks)
+                 or all(re.match(r"(?:show|count|find|give me) ", c, re.I) for c in chunks))):
+        # Preserve a single explicit two-measure request sharing one filter.
+        if re.search(r"\b(?:both|dono)\b", text, re.I) and len(_AREA.findall(text)) <= 1:
+            return [text]
+        return chunks
+    return [p.rstrip(",") for p in task_clauses(text)]
+
+
 def _canonical(part):
     if match := _HINDI.fullmatch(part):
         scope = " in " + match[1].title() if match[1] else ""
         return ("Show " + match[2] if match[2] else "Count orders") + scope
+    if match := _PREFIX.fullmatch(part):
+        if re.search(r"\b(?:count|how many)\b", part, re.I) and match[2].lower() not in ("orders", "order count"):
+            raise ValueError
+        return f"Show {match[2]} in {match[1].title()}"
+    if _SUFFIX.fullmatch(part):
+        return "Show " + re.sub(r"^(?:how many|count) ", "", part, flags=re.I)
     if _ENGLISH.fullmatch(part):
         return part
     raise ValueError
@@ -33,7 +67,7 @@ def prepare(state):
     if not state.get("document_owner") or state.get("named_document") or state.get("pending_pdf"):
         return False
     text = " ".join(state["question"].split()).rstrip("?.!")
-    parts = [p.rstrip(",") for p in task_clauses(text)]
+    parts = _parts(text)
     if len(parts) < 2 or re.search(FILE, text, re.I) or not _SIGNAL.search(parts[0]):
         return False
     # Avoid treating dependent requests as a second unrestricted database read.
@@ -44,8 +78,15 @@ def prepare(state):
     try:
         if len(parts) > 3:
             raise ValueError
+        # An omitted verb can make a trailing filter apply to both metrics.
+        # Only expand shorthand when every clause identifies its own region.
+        if not all(_AREA.search(p) for p in parts) and any(
+                not (_ENGLISH.fullmatch(p) or _HINDI.fullmatch(p)) for p in parts):
+            raise ValueError
         tasks = [_canonical(p) for p in parts]
         plans = [compile_sales(q) for q in tasks]
+        for part, plan in zip(parts, plans):
+            check_task_scope(part, plan)
         if len({p.sql for p in plans}) != len(tasks):
             raise ValueError
     except ValueError:

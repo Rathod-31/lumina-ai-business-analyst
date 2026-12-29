@@ -130,3 +130,11 @@ Both analysis endpoints accept `parallel=true`. The Ask page already sends this 
 The planner checks the whole supported batch before reading. Each task uses its own authorized sales call, one transient retry at most, and a separate verification step. Results stay in question order. A failed task contributes no SQL or rows. The combined status is `partial` if some tasks pass and `unavailable` if all fail. Separate reads can see different snapshots if the underlying data changes during the request.
 
 The combined answer appears in `analysis`. Read `task_results` in the JSON response or final stream event for individual questions, verification, SQL, summaries and result sets. Top-level SQL and rows stay empty because the columns can differ. Trace entries use one-based task numbers. Check behavior with `python -m pytest tests/integration/test_sales_tasks.py`.
+
+### Separate regional requests
+
+“Show West sales, show East sales” returns two totals. “West ki sales aur East ke orders batao” returns West revenue and an East order count. Explicit questions can also use an ampersand or separate sentences. A shorthand request needs a named region for each clause. For a single total, use “Show total revenue for West and East combined”.
+
+Before dispatch, the planner checks each original clause against the proposed metric, region and calendar interval. After each read, the verifier checks the executed SQL and evidence. A lone aggregate cannot satisfy two region-specific requests for different measurements. If scope is ambiguous, repeat each action, metric, region and period explicitly.
+
+Run the regression cases with `python -m pytest tests/integration/test_sales_tasks.py`. They cover the audit prompts, unexpected substitutions before dispatch, a direct read without chat planning, and separate failures after dispatch.

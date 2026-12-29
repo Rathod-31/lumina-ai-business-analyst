@@ -137,3 +137,74 @@ def test_unfiltered_hinglish(client, facts):
     a, b = r["task_results"]
     assert a["results"] == [{"total_revenue": float(sum(sums(facts, "region").values()))}]
     assert b["results"] == [{"order_count": len(facts)}]
+
+
+@pytest.mark.parametrize("question", [
+    "Show West sales, show East sales",
+    "Show West sales & show East sales",
+    "Show revenue in West. Show revenue in East.",
+    "Show sales in West and also show sales in East",
+    "Show revenue in West as well as revenue in East",
+    "Show sales in West plus show sales in East",
+    "West ki sales batao, East ki sales batao",
+    "West ki sales aur East ki sales alag alag batao",
+    "West ki sales batao phir East ki sales dikhao",
+    "West ki sales dikhao aur East ki sales bhi dikhao",
+])
+def test_two_revenue_scopes(client, facts, question):
+    r = ask(client, question, parallel=True)
+    totals = sums(facts, "region")
+    assert r["verification"] == "evidence_checked"
+    assert [t["results"] for t in r["task_results"]] == [
+        [{"total_revenue": float(totals[a])}] for a in ("West", "East")]
+
+
+@pytest.mark.parametrize("question", [
+    "Show sales in {a}, count orders in {b}",
+    "Show sales in {a} & count orders in {b}",
+    "Show sales in {a} and orders in {b}",
+    "{a} ki sales aur {b} ke orders batao",
+    "Show {a} revenue then count {b} orders",
+    "Show sales in {a}. How many orders in {b}?",
+])
+@pytest.mark.parametrize("a,b", [("West", "East"), ("North", "Central"), ("South", "West"), ("East", "North")])
+def test_region_metric_pairs(client, facts, question, a, b):
+    r = ask(client, question.format(a=a, b=b), parallel=True)
+    assert r["verification"] == "evidence_checked"
+    assert [t["results"] for t in r["task_results"]] == [
+        [{"total_revenue": float(sums(facts, "region")[a])}],
+        [{"order_count": sum(row["region"] == b for row in facts)}]]
+
+
+@pytest.mark.parametrize("q", [
+    "Show revenue in West and orders there",
+    "Show sales in South and orders in Pune",
+    "West ki sales aur uske orders batao",
+    "Show sales in East, orders in West, units in North, orders in Central",
+    "Show sales in West and orders in East combined",
+])
+def test_unsafe_to_collapse(client, q):
+    r = ask(client, q)
+    assert r["route"] == "clarify" and not reads(r)
+
+
+def test_bypassed_split_is_not_verified(orchestrator):
+    r = orchestrator.run("Show sales in West and orders in East")
+    assert r["verification"] != "evidence_checked" and not r["results"]
+
+
+@pytest.mark.parametrize("substitution", ["Show sales in North in Q1 2025",
+                                          "Show orders in West in Q1 2025",
+                                          "Show sales in West in Q2 2025"])
+def test_original_scope_verified_before_dispatch(client, monkeypatch, substitution):
+    from graph import sales_tasks
+    original = sales_tasks._canonical
+    monkeypatch.setattr(sales_tasks, "_canonical", lambda p: substitution if "West" in p else original(p))
+    r = ask(client, "Show sales in West in Q1 2025 and count orders in East", parallel=True)
+    assert r["route"] == "clarify" and not reads(r)
+
+
+@pytest.mark.parametrize("q", ["Show sales and orders in East", "Count West sales and show East orders"])
+def test_ambiguous_shortcuts(client, q):
+    r = ask(client, q)
+    assert r["route"] == "clarify" and not reads(r)

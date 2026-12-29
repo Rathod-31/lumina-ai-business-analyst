@@ -228,6 +228,22 @@ def sql(node):
     return node.sql(dialect="sqlite") if node is not None else ""
 
 
+def check_task_scope(part, plan):
+    """Validate the original clause before its normalized wording replaces it."""
+    text = part.lower()
+    areas = re.findall(r"\b(?:north|south|east|west|central)\b", text)
+    require(len(areas) <= 1)
+    require(measure(text)[0] == plan.metric)
+    actual = re.findall(r"'(North|South|East|West|Central)'", plan.sql)
+    require(actual == [a.title() for a in areas])
+    require(("r.name IN (" in plan.sql) == bool(areas))
+    window = date_window(text, date.today())
+    if window:
+        require(interval(*window) in plan.sql)
+    else:
+        require("s.sale_date >=" not in plan.sql)
+
+
 def check_sales(state, rows, today):
     question = state.get("sql_question", state["question"])
     info = state["sales_metric"]
@@ -253,6 +269,14 @@ def check_sales(state, rows, today):
         require(" and " in text and not re.search(r"\b(order|orders|count|avg|average|mean|transactions?)\b", text))
         text = re.sub(r"\b(quantity|units?)( sold)?\b", "", text)
     require(not re.search(r"\b(revenue|sales|turnover) (and|plus|or) (total )?(orders?|units?|quantity|transactions?)\b", text))
+    # A single query cannot verify two separately scoped measurements.
+    # This check also covers direct sales reads that bypass chat planning.
+    measures = re.findall(r"\b(?:sales|revenue|turnover|orders?|units?|quantity)\b", text)
+    areas = re.findall(r"\b(?:north|south|east|west|central)\b", text)
+    if not dual:
+        require(not (len(areas) >= 2 and len(measures) >= 2))
+        require(not ({"sales", "revenue", "turnover"}.intersection(measures)
+                     and {"orders", "order", "units", "quantity"}.intersection(measures)))
     metric, aggregate = measure(text)
     rank = re.search(r"\b(top|bottom|highest|lowest|most|least|fewest|rank|best selling)\b(?: (\d+))?", text)
     split = rank and re.search(r"\b(?:per|within|each|every) (?:each )?(region|category)s?\b", text)
