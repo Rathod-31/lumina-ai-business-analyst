@@ -1,4 +1,5 @@
 """Authenticated read tools shared by the HTTP API and local MCP adapter."""
+import sqlite3
 import time
 from collections import deque
 from contextlib import nullcontext
@@ -24,7 +25,10 @@ def current_user(request: Request):
 
 @router.get("/tools")
 def discover(user: str = Depends(current_user)):
-    tools = _REGISTRY.list_tools(user)
+    try:
+        tools = _REGISTRY.list_tools(user)
+    except sqlite3.Error:
+        raise HTTPException(503, "Tool discovery unavailable") from None
     return dict(total_tools=len(tools), tools=tools)
 
 
@@ -46,7 +50,7 @@ def execute(body: Execute, request: Request, user: str = Depends(current_user)):
     record = dict(tool_name=name if name in _REGISTRY.specs else "unknown",
                   timestamp=datetime.now(timezone.utc).isoformat(), success=False, retries=0, outcome="unavailable")
     try:
-        if name not in _REGISTRY.enabled(user):
+        if name not in _REGISTRY.enabled(user, only=name):
             raise PermissionError
         _, schema, route = _REGISTRY.specs[name]
         args = schema.model_validate(body.arguments)
@@ -59,14 +63,14 @@ def execute(body: Execute, request: Request, user: str = Depends(current_user)):
                     raise
                 except Exception as error:
                     record["retries"] = getattr(error, "tool_retries", 0)
-                    if name not in _REGISTRY.enabled(user):
+                    if name not in _REGISTRY.enabled(user, only=name):
                         raise PermissionError from None
                     _counts(record, getattr(error, "task_statuses", []))
                     if read_budget.expired():
                         record["outcome"] = "timeout"
                     raise
                 record["retries"] = result["retries"]
-                if name not in _REGISTRY.enabled(user):
+                if name not in _REGISTRY.enabled(user, only=name):
                     raise PermissionError
                 if read_budget.expired() and not result.get("task_results"):
                     record["outcome"] = "timeout"
@@ -74,6 +78,8 @@ def execute(body: Execute, request: Request, user: str = Depends(current_user)):
             _counts(record, [t["verification"] for t in result.get("task_results", [])])
         else:
             result = calculate(args.expression)
+            if name not in _REGISTRY.enabled(user, only=name):
+                raise PermissionError
         record.update(success=True, outcome=result.get("verification", "completed"))
     except PermissionError:
         record["outcome"] = "denied"

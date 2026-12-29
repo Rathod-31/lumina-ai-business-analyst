@@ -129,3 +129,16 @@ def test_altered_tool_response_is_rejected(client, monkeypatch):
     result = ask(client, "Total revenue")
     assert result["verification"] == "unavailable"
     assert not result["results"] and "999999999" not in result["analysis"]
+
+
+@pytest.mark.parametrize("name", [turn.SALES, turn.DOCS, turn.MATH])
+def test_chat_discards_revoked_tool_output(monkeypatch, name):
+    state = dict(document_owner="alice", tool_plan={"tools": [name]}, execution_trace=[])
+    args = {"expression": "2+3"} if name == turn.MATH else {"question": "Show revenue"}
+
+    def revoke():
+        monkeypatch.setenv("LUMINA_MCP_TOOLS", "")
+        return {"result": 5}
+
+    assert turn.invoke(state, name, args, revoke) is None
+    assert state["execution_trace"][-1]["status"] == "denied"

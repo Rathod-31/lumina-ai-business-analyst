@@ -394,3 +394,67 @@ def test_real_sqlite_interrupt_and_cleanup(orchestrator):
     assert isinstance(failure.value, TimeoutError) or "interrupted" in str(failure.value)
     assert db.execute("PRAGMA busy_timeout") == before
     assert db.execute("SELECT 42 AS value") == [{"value": 42}]
+
+
+def test_role_outage_isolated_and_recoverable(client, monkeypatch):
+    import sqlite3
+    from api import access
+
+    def unavailable(user):
+        raise sqlite3.OperationalError("private role detail")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(access, "role", unavailable)
+        sales = execute(client, "sales_summary", question="Show revenue in West")
+        assert sales.status_code == 503 and "private" not in sales.text
+        assert last_event(client)["outcome"] == "unavailable"
+        assert execute(client, "calculator_tool", expression="2+3").status_code == 200
+        docs = execute(client, "document_search", question="What is our budget?")
+        assert docs.status_code == 200
+        discovery = client.get("/api/mcp/tools", headers=auth())
+        assert discovery.status_code == 503 and "private" not in discovery.text
+    assert execute(client, "sales_summary", question="Show revenue in West").status_code == 200
+
+
+def test_calculator_rechecks_access(client, monkeypatch):
+    from api.routes import mcp_routes
+    original = mcp_routes.calculate
+
+    def revoke(expression):
+        monkeypatch.setenv("LUMINA_MCP_TOOLS", "")
+        return original(expression)
+
+    monkeypatch.setattr(mcp_routes, "calculate", revoke)
+    r = execute(client, "calculator_tool", expression="2+3")
+    assert r.status_code == 403 and "result" not in r.json()
+    assert last_event(client)["outcome"] == "denied"
+
+
+def test_concurrent_sales_revocation_is_per_user(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    started, resume = threading.Event(), threading.Event()
+
+    def pause_first(sql):
+        rows = original(sql)
+        if not started.is_set():
+            started.set()
+            assert resume.wait(10)
+        return rows
+
+    monkeypatch.setattr(db, "execute", pause_first)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(execute, client, "sales_summary", "paused_user", question="Show revenue in West")
+        try:
+            assert started.wait(10)
+            monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "active_user")
+            other = execute(client, "sales_summary", "active_user", question="Count orders in East")
+            assert other.status_code == 200 and other.json()["result"]["results"]
+        finally:
+            resume.set()
+        denied = pending.result(timeout=10)
+    assert denied.status_code == 403 and "result" not in denied.json()
+    for user, outcome in [("paused_user", "denied"), ("active_user", "evidence_checked")]:
+        history = client.get("/api/mcp/history?limit=1", headers=auth(user)).json()
+        assert history["entries"][-1]["outcome"] == outcome

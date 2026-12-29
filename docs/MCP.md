@@ -57,6 +57,12 @@ The chat sales tool accepts supported natural-language SQLite queries. Raw SQL i
 
 Common attempts to override instructions are filtered before planning. Pattern matching can miss paraphrases. Documents are evidence only and cannot add a tool call. Document responses skip the language-model recommendation step. The chat confirmation flow still applies to flagged questions. Standalone MCP reads reject flagged questions. Trusted offline runs without an account continue to use their injected agents.
 
+## Permission changes during a call
+
+External execution and chat check the selected tool again before accepting its output. If that check detects revoked access, the tool output is discarded. External callers receive HTTP 403. Chat records a denied tool step and can still use other authorized sources. Data already returned to a client cannot be recalled.
+
+When the sales role lookup fails with a SQLite error, full discovery and affected external sales calls return HTTP 503. The calculator and document search skip the sales role lookup when invoked directly. They still require authentication and their own tool permissions. A client that requires full discovery may have to retry after the role store recovers.
+
 ## Usage and timing
 
 The analysis response and final streaming event include `tool_plan`, `usage` and `execution_trace`. Expand the chat audit panel to inspect them. Each tool duration includes its inner steps. Parallel timings overlap.

@@ -33,9 +33,11 @@ class Catalog:
         "document_search": ("Find cited passages in your own uploaded documents.", Question, "rag_only"),
     }
 
-    def enabled(self, user=None):
+    def enabled(self, user=None, *, only=None):
         names = os.getenv("LUMINA_MCP_TOOLS")
         allowed = set(self.specs)
+        if only is not None:
+            allowed.intersection_update({only})
         if names is not None:
             allowed.intersection_update(n.strip() for n in names.split(","))
         sales_users = os.getenv("LUMINA_MCP_SALES_USERS")
@@ -49,8 +51,8 @@ class Catalog:
                 allowed.discard("sales_summary")
         return allowed
 
-    def list_tools(self, user=None):
-        enabled = self.enabled(user)
+    def list_tools(self, user=None, *, only=None):
+        enabled = self.enabled(user, only=only)
         return [dict(name=name, description=desc, parameters=model.model_json_schema())
                 for name, (desc, model, _) in self.specs.items() if name in enabled]
 

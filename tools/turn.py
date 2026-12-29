@@ -73,12 +73,12 @@ async def _exchange(owner, name, args, action):
     @server.list_tools()
     async def discover():
         return [Tool(name=t["name"], description=t["description"], inputSchema=t["parameters"])
-                for t in _REGISTRY.list_tools(owner) if t["name"] == name]
+                for t in _REGISTRY.list_tools(owner, only=name)]
 
     @server.call_tool(validate_input=False)
     async def dispatch(requested, arguments):
         nonlocal used, original
-        if used or requested != name or name not in _REGISTRY.enabled(owner) or arguments != args:
+        if used or requested != name or name not in _REGISTRY.enabled(owner, only=name) or arguments != args:
             raise PermissionError
         used = True
         _REGISTRY.specs[name][1].model_validate(arguments)
@@ -115,8 +115,9 @@ def invoke(state, name, args, action):
             with ThreadPoolExecutor(max_workers=1) as pool:
                 result = pool.submit(copy_context().run, asyncio.run,
                                      _exchange(owner, name, args, action)).result()
-        if result is None:
+        if result is None or name not in _REGISTRY.enabled(owner, only=name):
             status = "denied"
+            return None
         elif result.get("sql_error") or result.get("retrieval_failed"):
             status = "failed"
         else:
