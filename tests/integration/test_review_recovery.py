@@ -61,6 +61,10 @@ def test_retry_once_only_on_failed_step(client, monkeypatch):
     r = ask(client, "Find the highest revenue region and compare it with last year")
     assert r["verification"] == "evidence_checked" and r["retries"] == 1
     assert list(calls.values()) == [1, 2]
+    metrics = r["tool_plan"]["read_metrics"]
+    assert metrics["rank_regions"]["retries"] == 0
+    assert metrics["compare_year_to_date"]["retries"] == 1
+    assert metrics["compare_year_to_date"]["reason"] is None
 
 
 def test_workflow_shares_retry_budget(client, monkeypatch):
@@ -136,7 +140,17 @@ def test_volume_recovery_respects_dependencies(client, facts, monkeypatch, paral
     assert "private diagnostic" not in str(r)
     plan = r["tool_plan"]
     assert plan["outcomes"]["count_orders"] == "unavailable"
+    summaries = [t for t in r["execution_trace"] if t.get("kind") == "regional_summary"]
+    assert [t["operation"] for t in summaries] == plan["steps"]
+    assert summaries[1]["status"] == "unavailable · transient failure · 2 retries"
+    assert summaries[1]["duration_ms"] == plan["read_metrics"]["count_orders"]["duration_ms"]
+    metrics = plan["read_metrics"]
+    assert metrics["count_orders"]["reason"] == "transient_failure"
+    assert metrics["count_orders"]["duration_ms"] > 0
+    assert metrics["count_orders"]["retries"] == 2
+    assert sum(m["retries"] for m in metrics.values()) == r["retries"]
     if continue_read:
+        assert metrics["sum_units"]["reason"] is None
         assert list(calls.values()) == [1, 3, 1]
         area = winner(facts)
         assert r["results"] == [{"total_units": sum(row["quantity"] for row in facts if row["region"] == area)}]
@@ -146,6 +160,7 @@ def test_volume_recovery_respects_dependencies(client, facts, monkeypatch, paral
     else:
         assert list(calls.values()) == [1, 3]
         assert plan["outcomes"]["sum_units"] == "skipped"
+        assert metrics["sum_units"] == dict(duration_ms=None, retries=0, reason="dependency_failed")
         assert plan["depends_on"]["sum_units"] == ["count_orders"]
 
 
@@ -196,6 +211,9 @@ def test_hard_stops_even_with_independent_reads(client, facts, monkeypatch, fail
             "and check its target in goals.pdf", parallel=True)
     assert calls == [turn.SALES] * (1 if failure == "rank" else 2)
     assert "123456789" not in str(r) and not r["citations"]
+    metrics = r["tool_plan"]["read_metrics"]
+    failed = "rank_regions" if failure == "rank" else "count_orders"
+    assert metrics[failed]["reason"] == ("access_denied" if failure == "denied" else "verification_failed")
     assert r["tool_plan"]["outcomes"]["lookup_region_target"] == "skipped"
 
 
@@ -221,4 +239,30 @@ def test_access_loss_before_recovery_stops_pdf(client, facts, monkeypatch):
     r = ask(client, "Find the highest revenue region, count its orders and check its target in goals.pdf",
             parallel=True)
     assert reads(r) == [turn.SALES] * 2 and "778899" not in str(r)
+    assert r["tool_plan"]["read_metrics"]["lookup_region_target"]["reason"] == "access_denied"
     assert r["tool_plan"]["outcomes"]["lookup_region_target"] == "skipped"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_regional_read_metrics(client, stream):
+    import json
+    question = "Find the highest revenue region and count its orders"
+    if stream:
+        response = client.get("/api/analysis/stream", params={"question": question})
+        r = json.loads(response.text.split("event: done\ndata: ")[1].splitlines()[0])
+    else:
+        r = ask(client, question)
+    metrics = r["tool_plan"]["read_metrics"]
+    assert list(metrics) == ["rank_regions", "count_orders"]
+    assert [t["step"] for t in r["execution_trace"] if t.get("kind") == "regional_summary"] == [
+        "Region ranking", "Order count"]
+    for step, item in metrics.items():
+        assert item["duration_ms"] >= 0 and item["retries"] == 0 and item["reason"] is None
+        assert any(t["step"] == "verify" and t.get("operation") == step for t in r["execution_trace"])
+
+
+def test_missing_pdf_has_no_fabricated_duration(client):
+    r = ask(client, QUESTION)
+    metric = r["tool_plan"]["read_metrics"]["lookup_region_target"]
+    assert metric == dict(duration_ms=None, retries=0, reason="missing_pdf")
+    assert reads(r) == [turn.SALES, turn.SALES]

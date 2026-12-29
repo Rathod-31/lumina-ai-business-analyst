@@ -195,19 +195,33 @@ def prepare(state):
     return True
 
 
-def _read(engine, parent, question, tool):
+def _read(engine, parent, question, tool, operation):
+    metric = parent["tool_plan"]["read_metrics"][operation]
     child = new_state(question)
     child.update(route="sql_only" if tool == turn.SALES else "rag_only",
                  document_owner=parent["document_owner"], execution_trace=[],
                  retry_limit=max(0, 2 - parent["retries"]),
                  tool_plan={"tools": [tool]})
     if needs_hitl(child) or turn.suspicious(question):
+        metric["reason"] = "blocked"
         child.update(verification="blocked")
         return child
+    started = time.perf_counter()
     child = engine.source(child, tool)
     if child["route"] != "clarify":
         child = engine._step(child, "verify", engine.check)
-    parent["execution_trace"].extend(child["execution_trace"])
+    metric.update(duration_ms=round((time.perf_counter() - started) * 1000, 2),
+                  retries=child["retries"])
+    trace = child["execution_trace"]
+    if any(item["status"] == "denied" for item in trace):
+        metric["reason"] = "access_denied"
+    elif child.get("retryable"):
+        metric["reason"] = "transient_failure"
+    elif child.get("verification") == "failed":
+        metric["reason"] = "verification_failed"
+    elif child.get("verification") == "unavailable" or child.get("retrieval_failed"):
+        metric["reason"] = "read_unavailable"
+    parent["execution_trace"].extend(dict(item, operation=operation) for item in trace)
     parent["retries"] += child["retries"]
     return child
 
@@ -229,34 +243,79 @@ def _target(citations, doc_id, area):
     return next(iter(matches.items())) if len(matches) == 1 else None
 
 
-def _can_resume(state, result, prerequisites):
+def _can_resume(state, result, next_step):
     """Only a transient read failure may leave an independent step runnable."""
     if not result.get("retryable") or result.get("verification") != "unavailable":
         return False
-    if any(state["tool_plan"]["outcomes"][step] != "verified" for step in prerequisites):
+    plan = state["tool_plan"]
+    if any(plan["outcomes"][step] != "verified" for step in plan["depends_on"][next_step]):
         return False
     # The next operation may be a document lookup using the sales-derived region.
     try:
-        return turn.SALES in _REGISTRY.enabled(state["document_owner"])
+        if turn.SALES in _REGISTRY.enabled(state["document_owner"]):
+            return True
+        plan["read_metrics"][next_step]["reason"] = "access_denied"
     except sqlite3.Error:
-        return False
+        plan["read_metrics"][next_step]["reason"] = "access_unavailable"
+    return False
 
 
 def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
     outcomes = dict.fromkeys(state["plan"], "skipped")
-    state["tool_plan"] = dict(state["tool_plan"], outcomes=outcomes)
+    metrics = {step: dict(duration_ms=None, retries=0, reason=None) for step in outcomes}
+    state["tool_plan"] = dict(state["tool_plan"], outcomes=outcomes, read_metrics=metrics)
+    _execute(engine, state, outcomes)
+    # Finalize after cross-read validation, including early returns and skipped steps.
+    for step, status in outcomes.items():
+        metric = metrics[step]
+        if metric["reason"]:
+            continue
+        if status == "skipped":
+            parents = state["tool_plan"]["depends_on"][step]
+            failed = any(outcomes[parent] != "verified" for parent in parents)
+            metric["reason"] = "dependency_failed" if failed else "workflow_stopped"
+        elif step == _TARGET_STEP and not state["target_pdf"]:
+            metric["reason"] = "missing_pdf"
+        elif status in {"unavailable", "failed"}:
+            metric["reason"] = "verification_failed"
+        elif status == "clarify":
+            metric["reason"] = "ambiguous_region"
+        elif status == "partial":
+            metric["reason"] = "incomplete_period"
+        elif status == "no_evidence":
+            metric["reason"] = "no_evidence"
+    for step, status in outcomes.items():
+        state["execution_trace"].append(_summary(step, status, metrics[step]))
+    return state
+
+
+def _summary(step, status, metric):
+    """Use the existing audit panel's step, status and duration fields."""
+    labels = {_RANK_STEP: "Region ranking", _COMPARE_STEP: "Revenue comparison",
+              _PRODUCT_STEP: "Top products", _UNIT_STEP: "Units sold",
+              _ORDER_STEP: "Order count", _TARGET_STEP: "PDF target"}
+    parts = [status.replace("_", " ")]
+    if metric["reason"]:
+        parts.append(metric["reason"].replace("_", " "))
+    retries = metric["retries"]
+    if retries:
+        parts.append(f"{retries} retry" if retries == 1 else f"{retries} retries")
+    return dict(kind="regional_summary", operation=step, step=labels[step],
+                status=" · ".join(parts), duration_ms=metric["duration_ms"])
+
+
+def _execute(engine, state, outcomes):
     ranking = None
     area = state["review_area"]
     window = state["review_period"]
     suffix = f" in {window}" if window else ""
-    dependencies = state["tool_plan"]["depends_on"]
     for index, step in enumerate(state["plan"]):
         if step == _RANK_STEP:
             question = "Show total revenue by region" + suffix
             if state["excluded_regions"]:
                 question += " without " + " and ".join(state["excluded_regions"])
-            ranking = _read(engine, state, question, turn.SALES)
+            ranking = _read(engine, state, question, turn.SALES, step)
             area = _rank(state, ranking)
             if not area:
                 outcomes[step] = "clarify" if state["route"] == "clarify" else state["verification"]
@@ -284,7 +343,7 @@ def execute(engine, state):
                 label = f"Top {count} products by revenue in {area}{suffix}"
             else:
                 raise ValueError("Unknown regional operation")
-            result = _read(engine, state, question, turn.SALES)
+            result = _read(engine, state, question, turn.SALES, step)
             if window and step == _COMPARE_STEP and result.get("verification") == "evidence_checked":
                 # A second read of the same period must agree with the original ranking.
                 ranked = next(r["total_revenue"] for r in ranking["results"] if r["region"] == area)
@@ -307,7 +366,7 @@ def execute(engine, state):
                 remaining = state["plan"][index + 1:]
                 if not remaining:
                     return state
-                if _can_resume(state, result, dependencies[remaining[0]]):
+                if _can_resume(state, result, remaining[0]):
                     continue
                 state["analysis"] += " Remaining steps skipped."
                 return state
@@ -371,7 +430,7 @@ def _lookup(engine, state, area):
     match = None
     if pdf:
         doc_id, name = pdf
-        doc = _read(engine, state, f"{area} target in {name}", turn.DOCS)
+        doc = _read(engine, state, f"{area} target in {name}", turn.DOCS, _TARGET_STEP)
         if doc.get("verification") == "evidence_checked":
             match = _target(doc["citations"], doc_id, area)
     if match:

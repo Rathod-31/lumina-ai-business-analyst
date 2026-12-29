@@ -88,6 +88,14 @@ By default, product rankings cover all recorded dates and comparisons use matche
 
 The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
 
+## Monitoring a regional review
+
+Open **AI Audit Trail** on the Ask page. The regional summaries show the outcome, elapsed time and any retries for each planned operation. For example, an order count may show two retries and a temporary failure while the units read succeeds. A summary without a duration means no read was timed. A successful retry keeps its retry count and clears the failure reason.
+
+For API clients, the response and final stream event include `tool_plan.read_metrics`, keyed by the same operations as `tool_plan.outcomes`. Each entry has `duration_ms`, `retries` and `reason`. The timer covers tool access, execution, retry delays and the child verification step. It excludes planning and final cross-checks. Summary entries use `kind=regional_summary`. Nested trace entries carry `operation` so that two sales reads can be distinguished. These timings overlap with the read duration and should not be added to it.
+
+A missing PDF, an unmet dependency or a stopped workflow can leave `duration_ms` null. Reasons use fixed labels and exclude questions, SQL, filenames, rows and exception text. These measurements describe one answer. No persistent monitoring service is required.
+
 ## Regional workflow recovery
 
 The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. The last verified table stays available when retries run out. A later verified SQL read can replace it. A failed evidence check does not trigger a retry.
