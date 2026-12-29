@@ -1,5 +1,6 @@
 """Plan verified regional reads from a bounded set of operations."""
 import re
+import sqlite3
 import time
 from datetime import date
 
@@ -178,9 +179,17 @@ def prepare(state):
     state["resume_pdf"] = state.pop("pending_pdf", None)
     tools = [turn.DOCS if step == _TARGET_STEP else turn.SALES for step in steps
              if step != _TARGET_STEP or selected]
+    # Independent follow-ups only need the verified region. Keep execution
+    # ordered so the shared retry budget and evidence checks stay deterministic.
+    original = pending["request"] if pending else q
+    independent = (state.get("parallel") and steps[0] == _RANK_STEP
+                   and not re.search(r"\b(?:then|phir)\b", original, re.I))
+    dependencies = {step: ([] if i == 0 else [steps[0] if independent else steps[i - 1]])
+                    for i, step in enumerate(steps)}
     state.update(route="regional_review", plan=steps, parallel=False,
                  route_reason="Use the named or verified region for each requested read.",
-                 tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0),
+                 tool_plan=dict(mode="sequential", steps=steps, tools=tools, selection_score=1.0,
+                                depends_on=dependencies),
                  review_area=area, review_period=window, excluded_regions=excluded, lowest=lowest, product_limit=limit,
                  target_pdf=(selected["id"], selected["filename"]) if selected else None)
     return True
@@ -220,6 +229,19 @@ def _target(citations, doc_id, area):
     return next(iter(matches.items())) if len(matches) == 1 else None
 
 
+def _can_resume(state, result, prerequisites):
+    """Only a transient read failure may leave an independent step runnable."""
+    if not result.get("retryable") or result.get("verification") != "unavailable":
+        return False
+    if any(state["tool_plan"]["outcomes"][step] != "verified" for step in prerequisites):
+        return False
+    # The next operation may be a document lookup using the sales-derived region.
+    try:
+        return turn.SALES in _REGISTRY.enabled(state["document_owner"])
+    except sqlite3.Error:
+        return False
+
+
 def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
     outcomes = dict.fromkeys(state["plan"], "skipped")
@@ -228,7 +250,8 @@ def execute(engine, state):
     area = state["review_area"]
     window = state["review_period"]
     suffix = f" in {window}" if window else ""
-    for step in state["plan"]:
+    dependencies = state["tool_plan"]["depends_on"]
+    for index, step in enumerate(state["plan"]):
         if step == _RANK_STEP:
             question = "Show total revenue by region" + suffix
             if state["excluded_regions"]:
@@ -280,7 +303,13 @@ def execute(engine, state):
                     reason = "The returned evidence failed validation."
                 unavailable = result.get("retryable") or result.get("route") == "clarify"
                 outcomes[step] = "unavailable" if unavailable else "failed"
-                state["analysis"] += f"\n\n{label} could not be verified. {reason} Remaining steps skipped."
+                state["analysis"] += f"\n\n{label} could not be verified. {reason}"
+                remaining = state["plan"][index + 1:]
+                if not remaining:
+                    return state
+                if _can_resume(state, result, dependencies[remaining[0]]):
+                    continue
+                state["analysis"] += " Remaining steps skipped."
                 return state
             if step == _UNIT_STEP and result["results"] and result["results"][0]["total_units"] is None:
                 outcomes[step] = "no_evidence"

@@ -113,3 +113,112 @@ def test_expired_request_cannot_continue(client, monkeypatch):
     ask(client, QUESTION)
     monkeypatch.setattr(regional_review, "ACTIVE", -1)
     assert not ask(client, "Use missing.pdf")["context_used"]
+
+
+@pytest.mark.parametrize("parallel,join,continue_read", [
+    (True, "and", True), (True, "and then", False), (False, "and", False),
+])
+def test_volume_recovery_respects_dependencies(client, facts, monkeypatch, parallel, join, continue_read):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = Counter()
+
+    def read(sql):
+        calls[sql] += 1
+        if "order_count" in sql:
+            raise TimeoutError("private diagnostic")
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", read)
+    question = f"Find the highest revenue region, count its orders {join} show its units sold"
+    r = ask(client, question, parallel=parallel)
+    assert r["verification"] == "partial" and r["retries"] == 2
+    assert "private diagnostic" not in str(r)
+    plan = r["tool_plan"]
+    assert plan["outcomes"]["count_orders"] == "unavailable"
+    if continue_read:
+        assert list(calls.values()) == [1, 3, 1]
+        area = winner(facts)
+        assert r["results"] == [{"total_units": sum(row["quantity"] for row in facts if row["region"] == area)}]
+        assert plan["outcomes"]["sum_units"] == "verified"
+        assert plan["depends_on"]["sum_units"] == ["rank_regions"]
+        assert "Remaining steps skipped" not in r["analysis"]
+    else:
+        assert list(calls.values()) == [1, 3]
+        assert plan["outcomes"]["sum_units"] == "skipped"
+        assert plan["depends_on"]["sum_units"] == ["count_orders"]
+
+
+def test_independent_pdf_after_two_failed_reads(client, facts, monkeypatch):
+    area = winner(facts)
+    upload(client, "goals.pdf", pdf(f"{area} target INR 314159"))
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = Counter()
+
+    def read(sql):
+        calls[sql] += 1
+        if len(calls) > 1:
+            raise TimeoutError
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", read)
+    r = ask(client, "Find the highest revenue region, compare it with last year, count its orders "
+            "and check its target in goals.pdf", parallel=True)
+    assert list(calls.values()) == [1, 3, 1] and r["retries"] == 2
+    assert r["verification"] == "partial" and r["grounded"] and "314159" in r["analysis"]
+    assert r["results"][0]["region"] == area
+    assert reads(r) == [turn.SALES] * 3 + [turn.DOCS]
+    assert r["tool_plan"]["outcomes"] == dict(rank_regions="verified", compare_year_to_date="unavailable",
+                                              count_orders="unavailable", lookup_region_target="verified")
+
+
+@pytest.mark.parametrize("failure", ["rank", "changed", "denied"])
+def test_hard_stops_even_with_independent_reads(client, facts, monkeypatch, failure):
+    upload(client, "goals.pdf", pdf(f"{winner(facts)} target INR 334456"))
+    engine = client.app.state.orchestrator
+    original = engine.source
+    calls = []
+
+    def read(state, tool):
+        calls.append(tool)
+        if failure == "denied" and len(calls) == 2:
+            monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "")
+        result = original(state, tool)
+        if failure == "rank" and len(calls) == 1:
+            result["results"][0]["total_revenue"] = 123456789
+        if failure == "changed" and len(calls) == 2:
+            result["results"][0]["order_count"] = 123456789
+        return result
+
+    monkeypatch.setattr(engine, "source", read)
+    r = ask(client, "Find the highest revenue region, count its orders, show its units sold "
+            "and check its target in goals.pdf", parallel=True)
+    assert calls == [turn.SALES] * (1 if failure == "rank" else 2)
+    assert "123456789" not in str(r) and not r["citations"]
+    assert r["tool_plan"]["outcomes"]["lookup_region_target"] == "skipped"
+
+
+def test_access_loss_before_recovery_stops_pdf(client, facts, monkeypatch):
+    upload(client, "goals.pdf", pdf(f"{winner(facts)} target INR 778899"))
+    engine = client.app.state.orchestrator
+    db = engine.sql_agent.connector
+    original, check = db.execute, engine.check
+
+    def read(sql):
+        if "order_count" in sql:
+            raise TimeoutError
+        return original(sql)
+
+    def revoke_after_timeout(state):
+        result = check(state)
+        if result.get("retryable"):
+            monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "")
+        return result
+
+    monkeypatch.setattr(db, "execute", read)
+    monkeypatch.setattr(engine, "check", revoke_after_timeout)
+    r = ask(client, "Find the highest revenue region, count its orders and check its target in goals.pdf",
+            parallel=True)
+    assert reads(r) == [turn.SALES] * 2 and "778899" not in str(r)
+    assert r["tool_plan"]["outcomes"]["lookup_region_target"] == "skipped"

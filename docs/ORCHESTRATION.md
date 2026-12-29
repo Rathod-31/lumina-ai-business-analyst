@@ -68,7 +68,7 @@ Ask “Find the highest revenue region, compare it with last year and check its 
 2. Use the verified leader for a year-to-date comparison through today's date and the corresponding date last year. The result table and SQL describe the last verified database step. The answer separately identifies the all-time leader and total. If a period is missing, the change is unavailable.
 3. For a target request, select the named indexed PDF or the only indexed PDF owned by this account. Multiple candidates require clarification before execution. Look for a standalone line such as “East revenue target INR 985400” in verified passages. The answer quotes that line and its page. It does not calculate target attainment. Multiple conflicting retrieved lines, OCR-only evidence or missing evidence leave the answer partial.
 
-The workflow runs sequentially even when parallel mode is requested. Each read uses the existing MCP permission checks. A failed comparison stops the PDF lookup. No document text is used to construct a database query. Run `python -m pytest tests/integration/test_regional_review.py` for the workflow checks.
+The workflow runs sequentially even when parallel mode is requested. Each read uses the existing MCP permission checks. A comparison with invalid evidence stops the PDF lookup. No document text is used to construct a database query. Run `python -m pytest tests/integration/test_regional_review.py` for the workflow checks.
 
 ## Choosing regional steps
 
@@ -90,7 +90,13 @@ The answer preserves earlier verified summaries. The table shows the final verif
 
 ## Regional workflow recovery
 
-The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. Exhausting the budget stops later steps and retains the last verified table, including the regional ranking if the comparison timed out. A failed evidence check does not trigger a retry.
+The SQL steps in one regional review share two automatic retries. Only a transient timeout or a busy or locked SQLite database qualifies. A retry repeats the failed read. It never restarts an earlier successful step. The last verified table stays available when retries run out. A later verified SQL read can replace it. A failed evidence check does not trigger a retry.
+
+Read `tool_plan.depends_on` to see which earlier step each operation requires. Regional reads still run one at a time. The API default (`parallel=false`), an explicit “then” or “phir”, and plans starting with a named comparison keep a strict chain. An exhausted transient failure stops that chain.
+
+With `parallel=true` and no explicit sequencing, independent follow-ups depend on the verified regional ranking. For example, ask “Find the highest revenue region, count its orders and show its units sold”. If counting orders times out after both retries, Lumina can still read units once for that region. The order count stays `unavailable`, the units can be `verified`, and the whole answer remains `partial`. The same rule allows an independent PDF lookup. The retry budget never resets during recovery.
+
+A missing or tied ranking, invalid evidence, inconsistent totals or denied access stops later reads. Before recovery Lumina checks sales access again, including when the next read uses the region to search a PDF. Check these cases with `python -m pytest tests/integration/test_review_recovery.py`.
 
 In a named chat session, reply to a pending PDF request with the exact filename, for example “Use goals.pdf”. The choice expires 30 minutes after the original request. An incorrect filename does not extend the deadline. A new unrelated request can replace the pending context.
 
