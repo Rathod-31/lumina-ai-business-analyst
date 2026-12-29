@@ -270,3 +270,102 @@ def test_inconsistent_total_stops_products(client, monkeypatch):
     r = ask(client, "Find the top region by revenue in 2025, compare it with last year and show its top 3 products")
     assert reads(r) == [turn.SALES] * 2 and r["verification"] == "partial"
     assert "999" not in r["analysis"] and not r["results"]
+
+
+@pytest.mark.parametrize("action,step,metric", [
+    ("count its orders", "count_orders", "order_count"),
+    ("show its units sold", "sum_units", "total_units"),
+])
+def test_volume_inherits_rank_scope(client, facts, action, step, metric):
+    rows = [r for r in facts if r["quarter"] == "2025-Q2" and r["region"] != "East"]
+    regions = sums(rows, "region")
+    area = min(regions, key=regions.get)
+    scoped = [r for r in rows if r["region"] == area]
+    expected = len(scoped) if metric == "order_count" else sum(r["quantity"] for r in scoped)
+    r = ask(client, f"Find the lowest revenue region without East in Q2 2025 and {action}", parallel=True)
+    assert reads(r) == [turn.SALES] * 2
+    assert r["results"] == [{metric: expected}] and area in r["analysis"]
+    assert r["tool_plan"]["outcomes"] == {"rank_regions": "verified", step: "verified"}
+
+
+def test_rank_volume_and_target(client, facts):
+    area = winner(facts)
+    rows = [r for r in facts if r["region"] == area]
+    upload(client, "goals.pdf", pdf(f"{area} target INR 76252"))
+    r = ask(client, "Find the highest revenue region, count its orders, show its units sold "
+            "and check its target in goals.pdf")
+    assert reads(r) == [turn.SALES] * 3 + [turn.DOCS]
+    assert r["tool_plan"]["steps"] == ["rank_regions", "count_orders", "sum_units", "lookup_region_target"]
+    assert list(r["tool_plan"]["outcomes"].values()) == ["verified"] * 4
+    assert r["results"] == [{"total_units": sum(row["quantity"] for row in rows)}]
+    assert f"{len(rows):,}" in r["analysis"] and "76252" in r["analysis"]
+
+
+@pytest.mark.parametrize("action", [
+    "count its orders in West", "show its units sold in 2024",
+    "count its orders and show its order count",
+    "count its orders, show its units sold, show its top 2 products and compare it with last year",
+])
+def test_invalid_volume_scope_clarifies_before_reads(client, action):
+    r = ask(client, "Find the highest revenue region and " + action)
+    assert r["route"] == "clarify" and not reads(r)
+
+
+def test_volume_timeout_marks_remaining_steps(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    calls = []
+
+    def unavailable(sql):
+        calls.append(sql)
+        if "total_units" in sql:
+            raise TimeoutError("private failure")
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", unavailable)
+    r = ask(client, "Find the highest revenue region, count its orders, show its units sold "
+            "and show its top 2 products")
+    assert r["verification"] == "partial" and r["retries"] == 2
+    assert len(calls) == 5 and len(set(calls)) == 3
+    assert "order_count" in r["results"][0] and "private failure" not in str(r)
+    assert r["tool_plan"]["outcomes"] == dict(rank_regions="verified", count_orders="verified",
+                                              sum_units="unavailable", rank_products="skipped")
+
+
+def test_tied_ranking_skips_volume(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    monkeypatch.setattr(db, "execute", lambda sql: [
+        {"region": area, "total_revenue": 42} for area in ("East", "West")])
+    r = ask(client, "Find the highest revenue region and show its order count")
+    assert r["route"] == "clarify" and reads(r) == [turn.SALES]
+    assert r["tool_plan"]["outcomes"] == {"rank_regions": "clarify", "count_orders": "skipped"}
+
+
+def test_unverified_orders_stop_units(client, monkeypatch):
+    engine = client.app.state.orchestrator
+    original = engine.source
+
+    def changed(state, tool):
+        result = original(state, tool)
+        if "order count" in state["question"]:
+            result["results"][0]["order_count"] = 987654321
+        return result
+
+    monkeypatch.setattr(engine, "source", changed)
+    r = ask(client, "Find the highest revenue region, count its orders and show its total units")
+    assert reads(r) == [turn.SALES] * 2 and not r["retries"]
+    assert r["verification"] == "partial" and "987654321" not in str(r)
+    assert r["tool_plan"]["outcomes"] == dict(rank_regions="verified", count_orders="failed", sum_units="skipped")
+
+
+def test_missing_units_do_not_replace_orders(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+
+    def missing(sql):
+        return [{"total_units": None}] if "total_units" in sql else original(sql)
+
+    monkeypatch.setattr(db, "execute", missing)
+    r = ask(client, "Find the highest revenue region and show its order count and show its units sold")
+    assert r["verification"] == "partial" and "order_count" in r["results"][0]
+    assert r["tool_plan"]["outcomes"]["sum_units"] == "no_evidence"

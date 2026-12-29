@@ -78,8 +78,13 @@ Authenticated chat accepts these combinations of dependent tasks.
 - “Compare West revenue with last year and check its target in goals.pdf” uses the named region directly and skips the regional ranking.
 - “Find the highest revenue region and check its target from the uploaded PDF” skips the comparison.
 - “Find the highest revenue region, compare it with last year, show its top 2 products and check its target in targets.pdf” runs all four steps.
+- “Find the lowest revenue region without East in Q2 2025, count its orders and show its units sold” uses the same quarter and the verified region for both totals. Orders count sales rows. Units sum the quantity column.
 
-The planner accepts one comparison, one product ranking of 1–10 products by revenue and one PDF target request. By default, product rankings cover all recorded dates and comparisons use matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
+A plan has at most four steps. Each operation can appear once. After regional ranking, choose from a comparison, a product ranking of 1–10 products by revenue, an order count, a unit total and a PDF target lookup. For orders and units, specify any period on the ranking and use “count its orders” or “show its units sold” without new filters. A named year-over-year comparison cannot supply a ranking for these two steps.
+
+Read `tool_plan.steps` for the execution order and `tool_plan.outcomes` for the status of each operation. A verified ranking can coexist with a failed order count and a skipped unit total. A tie returns `clarify`. Missing evidence returns `no_evidence`. An incomplete comparison can be `partial`. Transient failures that exhaust retries return `unavailable`. The top-level verification describes the whole answer. Separate database reads can see different snapshots.
+
+By default, product rankings cover all recorded dates and comparisons use matched year-to-date periods. The PDF lookup always runs after the database steps. The response exposes the requested operations in `tool_plan.steps` and actual reads in `execution_trace`. A missing PDF can leave a planned lookup without a tool call.
 
 The answer preserves earlier verified summaries. The table shows the final verified SQL step, including all regional rows when ranking is the only database read. A verification failure stops subsequent reads. This planner supports the regional templates above and does not execute arbitrary instructions.
 

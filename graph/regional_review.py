@@ -24,9 +24,11 @@ _PERIOD = r"(?:with|to|against) (?:last year|the previous year)"
 _NAMED = re.compile(r"compare (?:revenue in (\w+)|(\w+) revenue) " + _PERIOD, re.I)
 _COMPARE = re.compile(r"compare (?:it|its revenue|that region) " + _PERIOD, re.I)
 _PRODUCTS = re.compile(r"(?:show|find|list|get) (?:its|the) top ([1-9]|10) products(?: by revenue)?", re.I)
+_ORDERS = re.compile(r"(?:count its orders|show its order count)", re.I)
+_UNITS = re.compile(r"show its (?:total )?units(?: sold)?", re.I)
 _TARGET = re.compile(r"(?:check|find|look up) (?:its|the) (?:revenue )?target "
                      r"(?:from|in) (?:the |my )?((?:uploaded )?pdf|[\w .-]+\.pdf)", re.I)
-_LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |show |find |list |get |check |look up )", re.I)
+_LINK = re.compile(r"(?:,? (?:and then |then |and )?|; )(?=compare |count its |show |find |list |get |check |look up )", re.I)
 _DATES = re.compile(rf" (?:in|for) ({CALENDAR_PERIOD})$", re.I)
 _OMIT = re.compile(r" (?:without|excluding|leaving out) (\w+)(?: and (\w+))?$", re.I)
 _HINDI = re.compile(
@@ -36,6 +38,8 @@ _RANK_STEP = "rank_regions"
 _COMPARE_STEP = "compare_year_to_date"
 _PRODUCT_STEP = "rank_products"
 _TARGET_STEP = "lookup_region_target"
+_ORDER_STEP = "count_orders"
+_UNIT_STEP = "sum_units"
 
 
 def _parse(question):
@@ -79,6 +83,10 @@ def _parse(question):
     for clause in parts[1:]:
         if _COMPARE.fullmatch(clause):
             step = _COMPARE_STEP
+        elif _RANK_STEP in steps and _ORDERS.fullmatch(clause):
+            step = _ORDER_STEP
+        elif _RANK_STEP in steps and _UNITS.fullmatch(clause):
+            step = _UNIT_STEP
         elif products := _PRODUCTS.fullmatch(clause):
             step, limit = _PRODUCT_STEP, int(products[1])
         elif target := _TARGET.fullmatch(clause):
@@ -128,7 +136,7 @@ def prepare(state):
         # an ordinary grouped query, not a request to select a region first.
         followups = _LINK.split(re.sub(r"^please ", "", q, flags=re.I))[1:]
         dependent = re.search(r"\b(?:compare (?:it|its revenue|that region)|(?:its|the) (?:revenue )?target|"
-                              r"(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
+                              r"its (?:orders?|(?:total )?units)|(?:its|the) top (?:\d+ )?products)\b", " ".join(followups), re.I)
         hindi_followup = re.search(r"\bregion aur uske top\b", q, re.I)
         if ((ranked or named) and dependent) or hindi_followup:
             direct(state, "clarify", "Choose one region or rank by revenue for one year, quarter or month. "
@@ -214,6 +222,8 @@ def _target(citations, doc_id, area):
 
 def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", grounded=False, citations=[])
+    outcomes = dict.fromkeys(state["plan"], "skipped")
+    state["tool_plan"] = dict(state["tool_plan"], outcomes=outcomes)
     ranking = None
     area = state["review_area"]
     window = state["review_period"]
@@ -226,9 +236,14 @@ def execute(engine, state):
             ranking = _read(engine, state, question, turn.SALES)
             area = _rank(state, ranking)
             if not area:
+                outcomes[step] = "clarify" if state["route"] == "clarify" else state["verification"]
                 return state
+            outcomes[step] = "verified"
         elif step == _TARGET_STEP:
-            return _lookup(engine, state, area)
+            _lookup(engine, state, area)
+            outcomes[step] = ("verified" if state["grounded"] else
+                              "no_evidence" if state.get("pending_pdf") else "unavailable")
+            return state
         else:
             if step == _COMPARE_STEP and window:
                 question = f"Compare revenue in {area} for {window} with last year"
@@ -236,6 +251,10 @@ def execute(engine, state):
             elif step == _COMPARE_STEP:
                 question = f"Compare year-to-date revenue in {area} with last year"
                 label = "Year-to-date comparison"
+            elif step in (_ORDER_STEP, _UNIT_STEP):
+                metric = "order count" if step == _ORDER_STEP else "total units sold"
+                label = f"{metric.capitalize()} in {area}{suffix}"
+                question = f"Show {metric} in {area}{suffix}"
             elif step == _PRODUCT_STEP:
                 count = state["product_limit"]
                 question = f"Show top {count} products by revenue in {area}{suffix}"
@@ -259,12 +278,21 @@ def execute(engine, state):
                     reason = "Check your sales access or the requested filters."
                 else:
                     reason = "The returned evidence failed validation."
+                unavailable = result.get("retryable") or result.get("route") == "clarify"
+                outcomes[step] = "unavailable" if unavailable else "failed"
                 state["analysis"] += f"\n\n{label} could not be verified. {reason} Remaining steps skipped."
                 return state
+            if step == _UNIT_STEP and result["results"] and result["results"][0]["total_units"] is None:
+                outcomes[step] = "no_evidence"
+                state["verification"] = "partial"
+                state["analysis"] += f"\n\n{label} could not be verified. No matching sales records."
+                continue
             if result["results"] or not state["results"]:
                 _table(state, result)
             state["analysis"] += f"\n\n**{label}**\n\n" + result["analysis"]
+            outcomes[step] = "verified"
             if not result["results"] or (step == _COMPARE_STEP and len(result["results"]) != 2):
+                outcomes[step] = "partial" if result["results"] else "no_evidence"
                 state["verification"] = "partial"
     return state
 
