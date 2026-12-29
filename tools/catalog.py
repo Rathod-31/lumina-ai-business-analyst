@@ -29,7 +29,7 @@ class Execute(Inputs):
 class Catalog:
     specs = {
         "calculator_tool": ("Basic decimal arithmetic without powers.", Calculation, None),
-        "sales_summary": ("Aggregate sales using a business question, e.g. revenue by region.", Question, "sql_only"),
+        "sales_summary": ("Ask one sales question or up to three independent sales questions. Check task_results for separate answers.", Question, "sql_only"),
         "document_search": ("Find cited passages in your own uploaded documents.", Question, "rag_only"),
     }
 

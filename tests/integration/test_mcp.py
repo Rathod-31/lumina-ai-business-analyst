@@ -9,6 +9,8 @@ import uvicorn
 
 from api.security import create_access_token
 from tests.integration.test_document_scope import client, pdf, upload
+from tests.integration.test_sales_accuracy import facts
+from tests.integration.test_dynamic_review import sums
 from tools.mcp_client import connect
 
 
@@ -94,6 +96,13 @@ def test_stdio_session(client, monkeypatch):
             assert good.structuredContent == {"result": 27}
             sales = await session.call_tool("sales_summary", {"question": "Revenue by region"})
             assert sales.structuredContent["results"]
+            batch = await session.call_tool("sales_summary", {
+                "question": "Show sales in West and count orders in East and show units in North"})
+            assert not batch.isError
+            assert [list(t["results"][0]) for t in batch.structuredContent["task_results"]] == [
+                ["total_revenue"], ["order_count"], ["total_units"]]
+            assert (await session.call_tool("sales_summary", {
+                "question": "Show revenue in West and count orders there"})).isError
             docs = await session.call_tool("document_search", {"question": "What is the West budget?"})
             assert "4930" in docs.structuredContent["analysis"]
             monkeypatch.setenv("LUMINA_MCP_TOOLS", "calculator_tool")
@@ -143,3 +152,97 @@ def test_outage_is_bounded_and_redacted(client, monkeypatch):
     last = history.json()["entries"][-1]
     assert last["retries"] == 2 and not last["success"]
     assert "sensitive internal error" not in response.text + history.text
+
+
+@pytest.mark.parametrize("question", [
+    "Show revenue in Central and orders in North",
+    "Central ki sales aur North ke orders batao",
+    "Show Central sales. How many orders in North?",
+])
+def test_multi_sales(client, facts, question):
+    response = execute(client, "sales_summary", question=question)
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["verification"] == "evidence_checked" and not result["results"]
+    a, b = result["task_results"]
+    assert a["results"] == [{"total_revenue": float(sums(facts, "region")["Central"])}]
+    assert b["results"] == [{"order_count": sum(row["region"] == "North" for row in facts)}]
+    assert all(t["verification"] == "evidence_checked" and "sql" not in t for t in (a, b))
+    assert [x["task"] for x in result["execution_trace"] if x["step"] == "verify"] == [1, 2]
+
+
+@pytest.mark.parametrize("q", [
+    "Show sales and orders in Central",
+    "Show revenue in North and count orders in Mumbai",
+    "Show revenue in West and count orders there",
+    "Show revenue in East and count orders in South and show units in West and show sales in North",
+    "Show revenue in West and find budget in West.pdf",
+    "Find the highest revenue region and show its top 3 products",
+    "Show revenue in West, show its top 3 products",
+])
+def test_unsupported_batch_does_not_run(client, monkeypatch, q):
+    calls = []
+    monkeypatch.setattr(client.app.state.orchestrator.sql_agent.connector, "execute", calls.append)
+    assert execute(client, "sales_summary", question=q).status_code == 422
+    assert not calls
+
+
+def test_batch_partial_and_outage(client, monkeypatch):
+    db = client.app.state.orchestrator.sql_agent.connector
+    original = db.execute
+    fail_all = False
+
+    def read(sql):
+        if fail_all or "order_count" in sql:
+            raise TimeoutError("private failure detail")
+        return original(sql)
+
+    monkeypatch.setattr(db, "execute", read)
+    q = "Show sales in North and count orders in South"
+    reply = execute(client, "sales_summary", question=q)
+    assert reply.status_code == 200 and reply.json()["retries"] == 1
+    result = reply.json()["result"]
+    first, second = result["task_results"]
+    assert result["verification"] == "partial"
+    assert first["results"] and not second["results"] and "private failure detail" not in reply.text
+    fail_all = True
+    assert execute(client, "sales_summary", question=q).status_code == 503
+    history = client.get("/api/mcp/history", headers=auth()).json()["entries"]
+    assert not history[-1]["success"] and history[-1]["retries"] == 2
+    assert q not in str(history) and "private failure detail" not in str(history)
+
+
+def test_batch_policy(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(client.app.state.orchestrator.sql_agent.connector, "execute", calls.append)
+    q = "Show sales in East and count orders in South"
+    monkeypatch.setenv("LUMINA_MCP_SALES_USERS", "alice")
+    assert execute(client, "sales_summary", "bob", question=q).status_code == 403
+    assert execute(client, "sales_summary", question=q + " by salary").status_code == 403
+    assert not calls
+
+
+def test_mcp_partial_verification(client, monkeypatch):
+    engine = client.app.state.orchestrator
+    original = engine.source
+
+    def changed(state, tool):
+        output = original(state, tool)
+        if "orders" in state["question"]:
+            output["results"][0]["order_count"] = 123456789
+        return output
+
+    monkeypatch.setattr(engine, "source", changed)
+    r = execute(client, "sales_summary", question="Show revenue in North and count orders in West")
+    result = r.json()["result"]
+    assert result["verification"] == "partial" and "123456789" not in r.text
+    a, b = result["task_results"]
+    assert a["results"] and b["verification"] == "failed" and not b["results"]
+
+
+def test_mcp_single_region_list(client, facts):
+    r = execute(client, "sales_summary", question="Show revenue for East and South combined")
+    totals = sums(facts, "region")
+    result = r.json()["result"]
+    assert "task_results" not in result
+    assert result["results"] == [{"total_revenue": float(totals["East"] + totals["South"])}]

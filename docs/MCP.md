@@ -1,6 +1,6 @@
 # Use Lumina tools from an MCP client
 
-The local Model Context Protocol server speaks stdio. It forwards discovery and calls to the authenticated Lumina API on IPv4 loopback. The bundled Python client launches a fresh server process. Authenticated chat uses LangGraph with in-memory MCP sessions and the same tool catalog. MCP clients can explicitly request a single verified read without changing chat history.
+The local Model Context Protocol server speaks stdio. It forwards discovery and calls to the authenticated Lumina API on IPv4 loopback. The bundled Python client launches a fresh server process. Authenticated chat uses LangGraph with in-memory MCP sessions and the same tool catalog. MCP clients can request verified reads without changing chat history.
 
 ## Try it locally
 
@@ -29,7 +29,7 @@ For document search, upload a relevant file under the same account first. Use th
 | Tool | Input | Scope |
 | --- | --- | --- |
 | calculator_tool | expression | Up to 120 characters of basic arithmetic without powers |
-| sales_summary | question | Supported SQLite sales aggregates with validated SQL and at most two retries on transient read failures |
+| sales_summary | question | Validated SQLite aggregates, with up to two retries for a single read or one retry per task in a batch |
 | document_search | question | Current account's documents with citation verification |
 
 The API verifies the bearer token on every discovery and execution request. Questions matching the sensitive-term check are refused. Use the interactive analysis flow for confirmation. This keyword check cannot identify every sensitive request.
@@ -68,3 +68,18 @@ Usage covers agent completion calls and counts returned to the agent. It estimat
 ## Verify
 
 Run `python -m pytest tests/integration/test_mcp.py tests/integration/test_chat_tools.py -q` against disposable data. Tests start a real stdio subprocess and a temporary loopback API. The sample database fixture resets the sample data. Remote MCP hosting and multi-worker telemetry are outside this setup.
+
+## Independent sales questions through MCP
+
+Use the existing sales tool for one question or two to three independent questions. Name the region and time period separately in each task.
+
+```bash
+python -m tools.mcp_client sales_summary '{"question":"Show revenue in West and count orders in East"}'
+python -m tools.mcp_client sales_summary '{"question":"West ki sales aur East ke orders batao"}'
+```
+
+Single questions keep the existing response format. A batch returns an ordered `task_results` array with each task's normalized question, analysis, verified rows and verification status. The combined `analysis` summarizes all tasks. Top-level `results` remains empty for batches. Internal SQL is omitted. External calls run sequentially and recheck sales access for each task.
+
+Inspect `verification` before consuming results. A partial response keeps successful tasks and withholds failed rows. HTTP success and history success indicate delivery, including partial delivery. If all reads fail, the HTTP endpoint returns 503. Unsupported batches return 422. Use chat for dependent regional workflows and mixed document requests. The MCP adapter reports HTTP failures as tool errors.
+
+Run `python -m pytest tests/integration/test_mcp.py` to check signed requests and the local stdio client.

@@ -148,3 +148,23 @@ def execute(engine, state):
     state.update(route="sql_only", answer_type="data_analysis", task_results=answers,
                  analysis=summary, verification=status, sql_valid=bool(passed))
     return state
+
+
+def prepare_tool(state):
+    """Reject unsupported compound calls before falling back to a single read."""
+    question = state["question"]
+    if re.search(FILE, question, re.I):
+        raise ValueError("Use document search for file questions")
+    if prepare(state):
+        if state.get("verification") == "unavailable":
+            raise PermissionError
+        if state["route"] != "sales_tasks":
+            raise ValueError("Unsupported sales tasks")
+        return True
+    # A dependent action after punctuation can lack a second sales keyword.
+    clauses = _BOUNDARY.split(" ".join(question.split()).rstrip("?.!"))
+    if len(list(task_clauses(question))) > 1 or any(
+            re.match(r"(?:show|list|find|check|compare|get|count|how many|its|their|uske)\b",
+                     clause, re.I) for clause in clauses[1:]):
+        raise ValueError("Use chat for dependent requests")
+    return False

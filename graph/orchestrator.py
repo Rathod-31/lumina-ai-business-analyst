@@ -184,7 +184,7 @@ class Orchestrator:
         return state
 
     def read_tool(self, question, owner, route):
-        """Execute one authorized read without planning, model calls or session mutations."""
+        """Execute verified tool reads without model calls or chat session mutations."""
         from database.sales_query import compile_sales
 
         state = new_state(question)
@@ -194,6 +194,14 @@ class Orchestrator:
         if route == "sql_only":
             if self.sql_agent.safety.dialect != "sqlite" or self.sql_agent._is_raw_sql(question):
                 raise ValueError
+            if sales_tasks.prepare_tool(state):
+                state = sales_tasks.execute(self, state)
+                if state["verification"] not in {"evidence_checked", "partial"}:
+                    raise ReadUnavailable(state)
+                # External clients receive verified data, never the internal SQL.
+                tasks = [{k: item[k] for k in ("question", "analysis", "results", "verification")}
+                         for item in state["task_results"]]
+                return dict(self._tool_result(state), task_results=tasks)
             compile_sales(question)
             state = self._sql_graph.invoke(state)
             if not state.get("sales_metric"):
@@ -205,6 +213,10 @@ class Orchestrator:
         state = self._step(state, "verify", self.check)
         if state["verification"] not in {"evidence_checked", "partial", "no_evidence"}:
             raise ReadUnavailable(state)
+        return self._tool_result(state)
+
+    @staticmethod
+    def _tool_result(state):
         return {key: state[key] for key in (
             "analysis", "results", "citations", "verification", "retries", "execution_trace")}
 
