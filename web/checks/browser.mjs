@@ -22,7 +22,20 @@ for (const width of [1360,390,320]){
  await button('Explore sample').waitFor()
  assert.equal(await page.locator('.hero').evaluate(el=>getComputedStyle(el).display),'grid')
  await snap('home')
- assert(await page.evaluate(()=>[...document.querySelectorAll('.column')].every(el=>el.offsetHeight>0 && el.offsetHeight<=el.parentElement.offsetHeight)))
+ // The numbered steps must not split digits on narrow mobile screens.
+ assert(await page.locator('.steps b').evaluateAll(els=>els.every(el=>{
+   const range=document.createRange()
+   range.selectNodeContents(el)
+   return range.getClientRects().length===1
+ })), 'Step number wrapped at '+width)
+ // Check both the chart boundary and the actual relative bar heights.
+ const expected=[421600,346800,288400,216000,163200,132000]
+ const bars=await page.locator('.column').evaluateAll(els=>els.map(el=>({height:el.offsetHeight,parent:el.parentElement.offsetHeight})))
+ assert.equal(bars.length,expected.length)
+ for (const [i,bar] of bars.entries()){
+   assert(bar.height>0 && bar.height<=bar.parent, 'Chart overflow at '+width)
+   assert(Math.abs(bar.height-bar.parent*expected[i]/expected[0])<=1, 'Incorrect sample bar scale at '+width)
+ }
  await click('Explore sample')
  await snap('overview')
  await click('Switch theme')

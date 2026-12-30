@@ -50,7 +50,7 @@ strong{display:block;letter-spacing:-.05em;font-size:clamp(26px,2.7vw,38px);font
 .steps,.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .steps{border-top:1px solid var(--line);padding:36px 0 50px}
 .steps>div{align-items:flex-start;gap:16px}
-.steps b{font:italic 22px Georgia,serif}
+.steps b{font:italic 22px Georgia,serif;flex:none;white-space:nowrap}
 h3{font-size:18px;letter-spacing:-.03em}
 .steps p,.box p{font-size:14px;line-height:1.65;margin-top:6px}
 nav{gap:4px}
