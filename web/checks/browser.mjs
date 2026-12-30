@@ -20,8 +20,9 @@ for (const width of [1360,390,320]){
  }
  await page.goto(pathToFileURL('Lumina.html').href)
  await button('Explore sample').waitFor()
+ assert.equal(await page.locator('.hero').evaluate(el=>getComputedStyle(el).display),'grid')
  await snap('home')
- assert(await page.evaluate(()=>[...document.querySelectorAll('.column')].every(el=>el.offsetHeight<=el.parentElement.offsetHeight)))
+ assert(await page.evaluate(()=>[...document.querySelectorAll('.column')].every(el=>el.offsetHeight>0 && el.offsetHeight<=el.parentElement.offsetHeight)))
  await click('Explore sample')
  await snap('overview')
  await click('Switch theme')
