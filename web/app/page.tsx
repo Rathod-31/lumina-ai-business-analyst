@@ -21,11 +21,12 @@ export default function App(){
  const [dark,theme]=useState(false), [page,go]=useState(-1)
  const [data,setData]=useState<Data>(sample),[sheet,stage]=useState<Sheet>(sample)
  const [group,setGroup]=useState(0),[metric,setMetric]=useState(1)
+ const [invalid,setInvalid]=useState(false)
  const [error,fail]=useState(''),[reading,read]=useState(false)
  const [query,ask]=useState(''),[history,log]=useState<Turn[]>([]),[busy,status]=useState('')
  const [expanded,expand]=useState(false),[filter,select]=useState('')
  const upload=useRef<HTMLInputElement>(null),panel=useRef<HTMLDivElement>(null),job=useRef(0),fileJob=useRef(0)
- useEffect(()=>{theme(localStorage.getItem('lumina.theme')==='dark')},[])
+ useEffect(()=>{try{theme(localStorage.getItem('lumina.theme')==='dark')}catch{}},[])
  useEffect(()=>{window.scrollTo(0,0)},[page])
  useEffect(()=>{if(panel.current)panel.current.scrollTop=panel.current.scrollHeight},[history,busy,page])
  const names=data.fields, title=names[data.metric], dimension=names[data.group]
@@ -36,7 +37,7 @@ export default function App(){
  function cancel(){job.current++;status('')}
  function change(next:Data){
    cancel();fileJob.current++;read(false);setData(next);stage(next);setGroup(next.group);setMetric(next.metric)
-   fail('');select('');expand(false);log([]);ask('');go(0)
+   setInvalid(false);fail('');select('');expand(false);log([]);ask('');go(0)
  }
  async function load(file:File){
    const id=++fileJob.current
@@ -45,18 +46,18 @@ export default function App(){
     if(!file.name.toLowerCase().endsWith('.csv')||file.size>2097152)throw Error('Use a .csv file up to 2 MiB.')
     const value=parse(await file.text(),file.name)
     if(id!==fileJob.current)return
-    stage(value);setGroup(0);setMetric(1)
-   }catch(e){if(id===fileJob.current)fail((e as Error).message)}
+    setInvalid(false);stage(value);setGroup(0);setMetric(1)
+   }catch(e){if(id===fileJob.current){setInvalid(true);fail((e as Error).message)}}
    finally{if(id===fileJob.current)read(false)}
  }
- function submit(q:string){
+ function submit(q:string,kind:"group"|"command"|"auto"="auto"){
    if(!q.trim()||busy)return
    const id=++job.current
    ask('');status('Checking the selected columns…')
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
      if(id!==job.current)return
      let reply='',ok=true
-     try{reply=answer(data,q)}catch(e){reply=(e as Error).message;ok=false}
+     try{reply=answer(data,q,kind)}catch(e){reply=(e as Error).message;ok=false}
      log(old=>[...old.slice(-19),{q,reply,ok}]);status('')
    }))
  }
@@ -72,7 +73,7 @@ export default function App(){
  <header><div className="wrap bar">
  <button className="brand" onClick={()=>go(-1)}><Mark/>Lumina</button>
  {page>=0&&<nav>{tabs.map((t,i)=>{const Icon=icons[i];return <button key={t} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon/>{t}</button>})}</nav>}
- <div className="actions"><button className="mode" aria-label="Switch theme" onClick={()=>{theme(!dark);localStorage.setItem('lumina.theme',dark?'light':'dark')}}>{dark?<Sun/>:<Moon/>}</button>
+ <div className="actions"><button className="mode" aria-label="Switch theme" onClick={()=>{theme(!dark);try{localStorage.setItem('lumina.theme',dark?'light':'dark')}catch{}}}>{dark?<Sun/>:<Moon/>}</button>
  {page<0?<button className="solid small" onClick={start}>Open workspace <ArrowUpRight/></button>:<button className="solid small" onClick={()=>go(2)}><Plus/> Import CSV</button>}</div></div></header>
  {page<0?<main className="wrap">
  <section className="hero"><div className="intro">
@@ -82,7 +83,7 @@ export default function App(){
  <div className="actions"><button className="solid" onClick={()=>go(2)}><Upload/> Import your CSV</button><button className="plain" onClick={start}>{data===sample?'Explore sample':'Back to workspace'} <ArrowRight/></button></div>
  <small><ShieldCheck/> Your file stays in this browser tab.</small></div>
  <div className="visual"><Art/><div className="float"><div className="between"><span className="sub"><ChartNoAxesCombined/> Sample sales</span><span className="badge">INR</span></div>
- <strong>₹{fmt(sample.total)}</strong><div className="minichart">{sample.items.map((i,j)=><div key={i.label}><div className={'column c'+j} style={{height:i.value/4200+'%'}}/><small>{i.label.slice(0,3)}</small></div>)}</div></div>
+ <strong>₹{fmt(sample.total)}</strong><div className="minichart">{sample.items.map((i,j)=><div key={i.label}><div className={'column c'+j} style={{height:i.value/sample.items[0].value*100+'%'}}/><small>{i.label.slice(0,3)}</small></div>)}</div></div>
  <div className="seal"><Sparkles/> Mumbai leads with ₹4,21,600</div></div></section>
  <section className="steps">{[['Bring your data','Preview rows and choose two columns.'],['Compare groups','Rank totals and inspect the underlying counts.'],['Take the results','Download the grouped totals as a CSV.']].map(([t,p],i)=><div key={t}><b>0{i+1}</b><div><h3>{t}</h3><p>{p}</p></div></div>)}</section>
  </main>:<main className="wrap work">
@@ -93,14 +94,14 @@ export default function App(){
  <div className="grid">
  <article className="box chart"><div className="between"><h3>{title} by {dimension}</h3><button onClick={download} disabled={!hits.length} className="link"><Download/> Export CSV</button></div>
  <div className="between filters"><input aria-label="Find group" placeholder="Find a group…" value={filter} onChange={e=>{select(e.target.value);expand(false)}}/><small>{hits.length} groups</small></div>
- <div className="bars">{hits.slice(0,expanded?200:8).map((x,i)=><button key={x.label} className="row" title={x.label+' · '+x.n+' rows'} onClick={()=>{go(1);submit(x.label)}}><span>{x.label}</span><span className="track"><span style={{width:Math.abs(x.value)/max*100+'%',background:x.value<0?'#df7259':i===0?'var(--brand)':'var(--lav)'}}/></span><b>{money(x.value)}</b></button>)}</div>
+ <div className="bars">{hits.slice(0,expanded?200:8).map((x,i)=><button key={x.label} className="row" title={x.label+' · '+x.n+' rows'} onClick={()=>{go(1);submit(x.label,"group")}}><span>{x.label}</span><span className="track"><span style={{width:Math.abs(x.value)/max*100+'%',background:x.value<0?'#df7259':i===0?'var(--brand)':'var(--lav)'}}/></span><b>{money(x.value)}</b></button>)}</div>
  {!hits.length&&<p>No matching groups.</p>}
  {hits.length>8&&<button className="link" onClick={()=>expand(!expanded)}>{expanded?'Show fewer':'Show up to 200'}</button>}
  <small>Bars show magnitude. Select a group to inspect its total. Export includes all matching groups.</small>
  </article>
  <aside><article className="insight"><div className="eyebrow"><Sparkles/> LEADING GROUP</div><h2>{leader.label}</h2>
  <p>{leader.n} rows add up to {money(leader.value)}{share?' · '+share+' of the total':''}.{items[1]?.value===leader.value?' Tied for first.':''}</p>
- <button onClick={()=>{go(1);submit(leader.label)}}>Inspect calculation <ArrowUpRight/></button></article>
+ <button onClick={()=>{go(1);submit(leader.label,"group")}}>Inspect calculation <ArrowUpRight/></button></article>
  <article className="box proof"><h3><ShieldCheck/> Totals reconciled</h3><p>Sum of {items.length} groups matches the sum of {data.rows.length} rows. Check the column choice and units before relying on the result.</p><button className="link" onClick={()=>go(2)}>Review data <ArrowRight/></button></article></aside></div></>}
  {page===1&&<section className="box chat">
  <div className="between"><span className="sub"><Sparkles/>Local calculator</span><button className="link" onClick={()=>{cancel();log([]);ask('')}}>Clear chat</button></div>
@@ -108,7 +109,7 @@ export default function App(){
  {!history.length&&<div className="empty"><Mark/><h2>What would you like to check?</h2><p>Ask for a total, average, highest group or enter an exact {dimension} name. Works locally without a model.</p></div>}
  {history.map((h,i)=><div key={i} className="turn"><div className="question">{h.q}</div><div className="reply"><Mark/><div>{h.reply}{h.ok&&<details><summary>Calculation details</summary><p>{data.name} · Sum of {title} grouped by {dimension}. Average divides the overall sum by {data.rows.length}. No rows excluded.</p></details>}</div></div></div>)}
  {busy&&<p role="status">{busy}</p>}</div>
- <div className="suggest">{['Total','Average','Highest',leader.label].map((v,i)=><button key={i} onClick={()=>submit(v)}>{v}</button>)}</div>
+ <div className="suggest">{['Total','Average','Highest',leader.label].map((v,i)=><button key={i} onClick={()=>submit(v,i===3?"group":"command")}>{v}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();submit(query)}}><input maxLength={200} placeholder="Try “Highest” or a group name" aria-label="Ask a question" value={query} onChange={e=>ask(e.target.value)}/>{busy?<button key="stop" type="button" aria-label="Stop" onClick={cancel}><Square/></button>:<button key="send" aria-label="Send" disabled={!query.trim()}><ArrowUp/></button>}</form>
  </section>}
  {page===2&&<section className="studio">
@@ -116,11 +117,11 @@ export default function App(){
  <button className="drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)load(f)}} onClick={()=>upload.current?.click()}><Upload/><h3>{reading?'Reading CSV…':'Choose or drop a CSV'}</h3><small>UTF-8 · 2 MiB · 10,000 rows · 50 columns</small></button>
  <p>Files stay in memory until you reset or reload. Use plain numbers with up to two decimal places in one unit.</p>
  <button className="link" onClick={()=>change(sample)}>Clear data and restore sample</button></div>
- <div className="box"><h3>{sheet.name}</h3><p>{sheet.rows.length} rows · {sheet.fields.length} columns</p>
- <div className="mapping">{['Group by','Sum this column'].map((t,i)=><label key={t}>{t}<select value={i?metric:group} onChange={e=>{fail('');(i?setMetric:setGroup)(Number(e.target.value))}}>{sheet.fields.map((f,j)=><option key={j} value={j}>{f}</option>)}</select></label>)}</div>
+ <div className="box"><h3>{sheet.name}</h3><p>{sheet.rows.length} {sheet.rows.length===1?'row':'rows'} · {sheet.fields.length} columns</p>
+ <div className="mapping">{['Group by','Sum this column'].map((t,i)=><label key={t}>{t}<select value={i?metric:group} onChange={e=>{if(!invalid)fail('');(i?setMetric:setGroup)(Number(e.target.value))}}>{sheet.fields.map((f,j)=><option key={j} value={j}>{f}</option>)}</select></label>)}</div>
  <div className="table"><table><thead><tr>{sheet.fields.map(f=><th key={f}>{f}</th>)}</tr></thead><tbody>{sheet.rows.slice(0,4).map((r,i)=><tr key={i}>{r.map((x,j)=><td key={j}>{x}</td>)}</tr>)}</tbody></table></div>
  {error&&<p role="alert">{error}</p>}
- <button className="solid" disabled={reading} onClick={()=>{try{const next=analyse(sheet,group,metric);change(sheet===sample&&group===0&&metric===1?sample:next)}catch(e){fail((e as Error).message)}}}><Check/> Analyse data</button>
+ <button className="solid" disabled={reading||invalid} onClick={()=>{try{const next=analyse(sheet,group,metric);change(sheet===sample&&group===0&&metric===1?sample:next)}catch(e){fail((e as Error).message)}}}><Check/> Analyse data</button>
  <small>Applying a dataset clears previous questions.</small></div></section>}
  </main>}</div>
 }

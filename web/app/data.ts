@@ -45,11 +45,12 @@ export const sample=analyse({
    Array.from({length:40},(_,j)=>[cities[i],String(v/40+((j%2?1:-1)*(j>>1)*105)),['Home','Tech','Studio'][j%3]]))
 },0,1)
 
-export function answer(d:Data,q:string){
+export function answer(d:Data,q:string,kind:"group"|"command"|"auto"="auto"){
   const word=q.trim().toLowerCase().replace(/[?.!]+$/,'').trim()
   const metric=d.fields[d.metric],group=d.fields[d.group]
-  const exact=d.items.find(i=>i.label.toLowerCase()===word)
-  if(exact)return exact.label+' · '+metric+' = '+fmt(exact.value)+' across '+exact.n+' rows.'
+  const exact=kind==='command'?undefined:d.items.find(i=>i.label===q.trim())??
+    d.items.find(i=>i.label.toLowerCase()===q.trim().toLowerCase())
+  if(exact)return exact.label+' · '+metric+' = '+fmt(exact.value)+' across '+exact.n+(exact.n===1?' row.':' rows.')
   const leaders=d.items.filter(i=>i.value===d.items[0].value)
   switch(word){
     case 'total': case 'what is the total': case 'total kitna hai':
