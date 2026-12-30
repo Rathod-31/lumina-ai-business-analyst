@@ -6,8 +6,19 @@ docker compose --env-file /dev/null config --no-interpolate --no-env-resolution 
 image=$(docker build -q -f Dockerfile .)
 volume=$(docker volume create)
 container=''
+project=lumina_check_$(python3 -c 'import secrets;print(secrets.token_hex(8))')
+work=$(mktemp -d)
+compose() {
+    docker compose --env-file /dev/null -p "$project" -f "$work/compose.json" "$@"
+}
 cleanup() {
-    if [ -n "$container" ]; then docker rm -f "$container" >/dev/null; fi
+    if [ -s "$work/compose.json" ]; then
+        compose down --volumes --timeout 10
+    fi
+    if [ -n "$container" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+    docker image rm "$project:probe" >/dev/null 2>&1 || true
+    rm -f "$work/source.json" "$work/compose.json"
+    rmdir "$work"
     docker volume rm "$volume" >/dev/null
 }
 trap cleanup EXIT
@@ -30,7 +41,7 @@ start() {
     exit 1
 }
 probe() {
-    docker exec -i -e PROBE_PASSWORD "$container" python - "$1" <<'PY'
+    docker exec -i -e PROBE_PASSWORD "${3:-$container}" python - "$1" "${2:-direct}" <<'PY'
 import os
 import sys
 
@@ -40,9 +51,33 @@ from database import system_db as db
 
 first = sys.argv[1] == "first"
 password = os.environ["PROBE_PASSWORD"]
-with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30, trust_env=False) as client:
+gateway = sys.argv[2] == "gateway"
+url = "http://nginx" if gateway else "http://127.0.0.1:8000"
+with httpx.Client(base_url=url, timeout=30, trust_env=False) as client:
+    if gateway:
+        from pathlib import Path
+        from sample_data.generate import generate
+        from scripts.benchmark_analysis import QUESTIONS, expected_rows, valid
+        from config.settings import settings
+
+        page = client.get("/pages/ask.html").raise_for_status()
+        assert "nginx" in page.headers["server"].lower() and "Lumina" in page.text
+        assert client.get("/api/auth/me").status_code == 401
+        assert client.get("/live").json()["status"] == "alive"
+        assert client.head("/health").is_success
+        assert settings.business_path == Path("/app/sample_data/business.sqlite3")
+        if first:
+            assert client.get("/ready").raise_for_status().json()["components"]["business_data"] is False
+            assert generate()["counts"]["sales"] == 1000
+        expected = expected_rows(settings.business_path)
+        for folder in ("chromadb", "logs", "reports"):
+            marker = Path("/app/storage") / folder / ".compose-probe"
+            if first:
+                marker.write_text("persistent")
+            assert marker.read_text() == "persistent"
     ready = client.get("/ready").raise_for_status().json()
-    assert ready["status"] == "degraded" and ready["components"]["business_data"] is False
+    assert ready["status"] == ("ok" if gateway else "degraded")
+    assert ready["components"]["business_data"] is gateway
     assert ready["components"]["rag"] is True, "Offline RAG unavailable"
     assert client.get("/api/auth/options").json()["registration"] is False
     if first:
@@ -56,6 +91,10 @@ with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30, trust_env=False)
     # One signed session must reflect both assignment and revocation immediately.
     provision("probe_user", "analyst")
     assert client.get("/api/auth/me").raise_for_status().json()["role"] == "analyst"
+    if gateway:
+        for kind, question in QUESTIONS.items():
+            answer = client.post("/api/analysis", json={"question": question}).raise_for_status().json()
+            assert valid(answer, kind, expected), f"Incorrect {kind} answer"
     provision("probe_user", "member")
     assert client.get("/api/auth/me").raise_for_status().json()["role"] == "member"
     denied = client.post("/api/mcp/execute", json={"tool_name": "sales_summary",
@@ -69,6 +108,10 @@ with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30, trust_env=False)
     result = search.raise_for_status().json()["result"]
     assert result["verification"] == "evidence_checked" and "4930" in result["analysis"]
     assert result["citations"][0]["source"] == "probe.txt"
+    if gateway:
+        files = list(Path("/app/storage/documents").glob("*_probe.txt"))
+        assert len(files) == 1 and files[0].read_bytes() == b"West budget INR 4930."
+        print("Nginx, authenticated analysis, nested mounts and original upload verified:", sys.argv[1])
 print("Offline readiness, session, login, role and citation checks passed.")
 PY
 }
@@ -81,3 +124,18 @@ container=''
 start
 probe restored
 echo "Container recreation preserved the test session and document."
+
+# Reuse the tested image without publishing any host ports or sharing production volumes.
+docker rm -f "$container" >/dev/null
+container=''
+docker tag "$image" "$project:probe"
+docker compose --env-file /dev/null -p "$project" -f docker-compose.yml config \
+    --no-env-resolution --format json > "$work/source.json"
+python3 -m scripts.compose_probe "$project:probe" < "$work/source.json" > "$work/compose.json"
+for stage in first restored; do
+    compose up -d --no-build --wait --wait-timeout 180
+    compose exec -T nginx nginx -t
+    probe "$stage" gateway "$(compose ps -q backend)"
+    if [ "$stage" = first ]; then compose down --timeout 10; fi
+done
+echo "Compose gateway and storage checks passed across recreation."
