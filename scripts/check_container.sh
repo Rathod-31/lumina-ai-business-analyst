@@ -11,7 +11,15 @@ work=$(mktemp -d)
 compose() {
     docker compose --env-file /dev/null -p "$project" -f "$work/compose.json" "$@"
 }
+snapshot=''
+candidate() {
+    docker compose --env-file /dev/null -p "${project}_restore" -f "$work/compose.json" "$@"
+}
 cleanup() {
+    if [ -n "$snapshot" ]; then
+        candidate down --volumes --timeout 10
+        docker volume rm "$snapshot" >/dev/null
+    fi
     if [ -s "$work/compose.json" ]; then
         compose down --volumes --timeout 10
     fi
@@ -183,3 +191,34 @@ chmod 644 "$work/probe.crt"
 python3 -m scripts.compose_probe "$project:probe" --staging "$work" \
     < "$work/source.json" > "$work/compose.json"
 check_gateway staging
+
+# Preserve the original stack, including its image and private volumes.
+original=$(compose ps -q backend)
+compose stop --timeout 30
+snapshot=$(docker volume create)
+docker run --rm --network none --volumes-from "$original:ro" \
+    -v "$snapshot:/backup" "$image" python -m scripts.recovery backup /backup/baseline
+
+# Fresh Compose project, no published ports, backup mounted read-only.
+candidate run --rm -T --no-deps -v "$snapshot:/backup:ro" backend \
+    python -m scripts.recovery restore /backup/baseline
+candidate up -d --no-build --wait --wait-timeout 180
+replacement=$(candidate ps -q backend)
+test "$original" != "$replacement"
+probe recovered staging "$replacement"
+echo "Fresh-volume restore passed over HTTPS."
+
+# Simulate a bad release changing a synthetic report in the candidate only.
+candidate exec -T backend sh -ec 'echo changed > /app/storage/reports/.compose-probe'
+if candidate exec -T backend grep -qx persistent /app/storage/reports/.compose-probe; then
+    echo "Candidate fault was not detected" >&2
+    exit 1
+fi
+candidate exec -T backend grep -qx changed /app/storage/reports/.compose-probe
+candidate stop --timeout 30
+compose up -d --no-build --no-recreate --wait --wait-timeout 180
+test "$(compose ps -q backend)" = "$original"
+probe rollback staging "$original"
+docker run --rm --network none -v "$snapshot:/backup:ro" "$image" \
+    python -m scripts.recovery verify /backup/baseline
+echo "Rollback to the original container and volumes passed over HTTPS."
