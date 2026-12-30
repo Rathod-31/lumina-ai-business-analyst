@@ -27,6 +27,7 @@ def test_intent(question, expected):
 @pytest.fixture
 def client(tmp_path, monkeypatch, orchestrator):
     monkeypatch.setattr(system_db, "DB_PATH", tmp_path / "system.db")
+    system_db.init_system_db()  # Mirror startup after switching to the fixture database.
     monkeypatch.setattr(main, "DOCS_DIR", tmp_path)
     monkeypatch.setattr(main, "_SESSIONS", {})
     app = main.create_app(orchestrator=orchestrator)

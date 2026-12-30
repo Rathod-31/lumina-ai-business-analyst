@@ -69,3 +69,16 @@ Three fresh Python 3.12.16 workers ran consecutively on the same Linux host with
 | Three-step workflow | 8 | 14.59 | 527.29 | 651.95 | 1.37 | 204.2 |
 
 Four clients produced the highest throughput among the tested levels for both workloads. With eight clients the workflow p95 ranged from 628 to 723 ms. After clients disconnected, worker RSS was 203.9–204.2 MiB with 17–18 open file descriptors. A longer run would be needed to evaluate memory growth. RAG was offline, so readiness reported degraded throughout. Repeat with the intended deployment stack, request limits and representative data before setting a capacity target.
+
+### Phase 6.3 role lookup profile
+
+In an isolated worker with synthetic sales, a trace of SQLite statements for one authenticated request of each kind showed the following counts. Counts include system database activity only. A CREATE statement here includes an idempotent schema check on an existing table.
+
+| Request | Connections before → after | CREATE statements before → after | Role reads before → after |
+| --- | ---: | ---: | ---: |
+| Regional revenue | 14 → 10 | 52 → 20 | 4 → 4 |
+| Three-step workflow | 32 → 19 | 124 → 20 | 13 → 13 |
+
+The system database module initializes the schema at import. Role checks use a fresh read-only connection and read the current assignment every time. A role lookup alone cannot recreate a missing database. Other operations such as session management still initialize storage independently.
+
+Use the analysis benchmark above for timing comparisons. Alternate versions across fresh processes and keep regression tests off the benchmark host while measuring. Use the same test dependencies, seed, query order and concurrency levels. The container check also changes the synthetic account's role and checks the same token before and after revocation on both starts.

@@ -26,9 +26,10 @@ DB_PATH = STORAGE_DIR / "lumina_system.db"
 
 
 @contextmanager
-def _get_connection() -> Iterator[sqlite3.Connection]:
+def _get_connection(*, read_only: bool = False) -> Iterator[sqlite3.Connection]:
     """Commit or roll back before releasing the file handle on every exit."""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    target = DB_PATH.resolve().as_uri() + "?mode=ro" if read_only else DB_PATH
+    conn = sqlite3.connect(target, uri=read_only, check_same_thread=False)
     try:
         conn.row_factory = sqlite3.Row
         with conn:

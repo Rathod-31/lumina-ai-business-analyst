@@ -53,6 +53,11 @@ with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30, trust_env=False)
     token = client.post("/api/auth/login", json={"username": "probe_user", "password": password})
     client.headers["Authorization"] = "Bearer " + token.raise_for_status().json()["access_token"]
     assert client.get("/api/auth/me").raise_for_status().json()["role"] == "member"
+    # One signed session must reflect both assignment and revocation immediately.
+    provision("probe_user", "analyst")
+    assert client.get("/api/auth/me").raise_for_status().json()["role"] == "analyst"
+    provision("probe_user", "member")
+    assert client.get("/api/auth/me").raise_for_status().json()["role"] == "member"
     denied = client.post("/api/mcp/execute", json={"tool_name": "sales_summary",
                                                   "arguments": {"question": "Show revenue by region"}})
     assert denied.status_code == 403

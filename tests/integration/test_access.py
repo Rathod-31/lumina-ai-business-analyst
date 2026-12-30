@@ -16,6 +16,7 @@ from database.sql_safety import SQLSafetyValidator
 @pytest.fixture
 def web(orchestrator, tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "accounts.db")
+    db.init_system_db()  # Mirror startup after switching to the fixture database.
     monkeypatch.setattr(main, "REPORTS_DIR", tmp_path)
     monkeypatch.setattr(main, "DOCS_DIR", tmp_path)
     monkeypatch.setattr(settings, "APP_ENV", "test")
@@ -185,3 +186,27 @@ def test_explicit_origins_and_no_shared_accounts(web):
     assert "access-control-allow-origin" not in r.headers
     for name in ("guest", "admin"):
         assert security.decode_token(security.create_access_token(name)) is None
+
+
+def test_role_reads_do_not_reinitialize_or_cache(web, monkeypatch):
+    account("reader", "analyst")
+    monkeypatch.setattr(db, "init_system_db", lambda: pytest.fail("schema setup during role read"))
+    assert access.role("reader") == "analyst"
+    with db._get_connection() as conn:
+        conn.execute("UPDATE account_roles SET role='member' WHERE username='reader'")
+    assert access.role("reader") == "member"
+
+
+def test_missing_role_store_is_not_recreated_by_lookup(web, monkeypatch):
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    headers = account("reader", "analyst")
+    saved = db.DB_PATH.with_suffix(".backup")
+    db.DB_PATH.rename(saved)
+    try:
+        response = web.post("/api/mcp/execute", headers=headers, json={
+            "tool_name": "sales_summary", "arguments": {"question": "Revenue by region"}})
+        assert response.status_code == 503 and "result" not in response.json()
+        assert not db.DB_PATH.exists()
+    finally:
+        saved.rename(db.DB_PATH)
+    assert access.role("reader") == "analyst"

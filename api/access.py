@@ -20,8 +20,8 @@ def valid_account(user, password):
 def role(user):
     if not user:
         return "member"
-    db.init_system_db()
-    with db._get_connection() as conn:
+    # Read the current assignment on every check, without creating a missing store.
+    with db._get_connection(read_only=True) as conn:
         row = conn.execute("SELECT role FROM account_roles WHERE username=?", (user,)).fetchone()
     if row:
         return row["role"] if row["role"] in ROLES else "member"
