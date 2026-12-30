@@ -18,6 +18,7 @@ cleanup() {
     if [ -n "$container" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
     docker image rm "$project:probe" >/dev/null 2>&1 || true
     rm -f "$work/source.json" "$work/compose.json" "$work/gateway.log"
+    rm -f "$work/probe.key" "$work/probe.crt" "$work/staging.conf"
     rmdir "$work"
     docker volume rm "$volume" >/dev/null
 }
@@ -51,15 +52,37 @@ from database import system_db as db
 
 first = sys.argv[1] == "first"
 password = os.environ["PROBE_PASSWORD"]
-gateway = sys.argv[2] == "gateway"
+import ssl
+tls = sys.argv[2] == "staging"
+gateway = tls or sys.argv[2] == "gateway"
 url = "http://nginx" if gateway else "http://127.0.0.1:8000"
-with httpx.Client(base_url=url, timeout=30, trust_env=False) as client:
+verify = True
+if tls:
+    url = "https://nginx"
+    verify = ssl.create_default_context(cafile="/tmp/probe.crt")
+    with httpx.Client(trust_env=False, timeout=10) as plain:
+        redirect = plain.get("http://nginx/live?transport=test")
+        assert redirect.status_code == 308
+        assert redirect.headers["location"] == "https://nginx/live?transport=test"
+        try:
+            plain.get(url + "/live")
+        except httpx.ConnectError as exc:
+            assert "CERTIFICATE_VERIFY_FAILED" in str(exc)
+        else:
+            raise AssertionError("Unexpected trust for ephemeral certificate")
+with httpx.Client(base_url=url, timeout=30, trust_env=False, verify=verify) as client:
+    if tls:
+        with client.stream("GET", "/live") as response:
+            response.raise_for_status()
+            connection = response.extensions["network_stream"].get_extra_info("ssl_object")
+            assert connection.version() in {"TLSv1.2", "TLSv1.3"}
+            print("Staging redirect, certificate trust and HTTPS verified", connection.version())
     if gateway:
         from pathlib import Path
         from sample_data.generate import generate
         from scripts.benchmark_analysis import QUESTIONS, expected_rows, valid
         from config.settings import settings
-        assert settings.APP_ENV == "production" and not settings.DEBUG
+        assert settings.APP_ENV == ("staging" if tls else "production") and not settings.DEBUG
 
         page = client.get("/pages/ask.html").raise_for_status()
         assert "nginx" in page.headers["server"].lower() and "Lumina" in page.text
@@ -132,18 +155,31 @@ container=''
 docker tag "$image" "$project:probe"
 docker compose --env-file /dev/null -p "$project" -f docker-compose.yml config \
     --no-env-resolution --format json > "$work/source.json"
+check_gateway() {
+    for stage in first restored; do
+        compose up -d --no-build --wait --wait-timeout 180
+        compose exec -T nginx nginx -t
+        probe "$stage" "$1" "$(compose ps -q backend)"
+        compose logs --no-color nginx > "$work/gateway.log"
+        grep -q 'GET /live HTTP' "$work/gateway.log"
+        if grep -q 'lumina_private_probe' "$work/gateway.log"; then
+            echo "Gateway logged query parameters" >&2
+            exit 1
+        fi
+        echo "Gateway logged the request without its query string."
+        if [ "$stage" = first ]; then compose down --timeout 10; fi
+    done
+    echo "Compose gateway and storage checks passed across recreation."
+}
+
 python3 -m scripts.compose_probe "$project:probe" < "$work/source.json" > "$work/compose.json"
-for stage in first restored; do
-    compose up -d --no-build --wait --wait-timeout 180
-    compose exec -T nginx nginx -t
-    probe "$stage" gateway "$(compose ps -q backend)"
-    compose logs --no-color nginx > "$work/gateway.log"
-    grep -q 'GET /live HTTP' "$work/gateway.log"
-    if grep -q 'lumina_private_probe' "$work/gateway.log"; then
-        echo "Gateway logged query parameters" >&2
-        exit 1
-    fi
-    echo "Gateway logged the request without its query string."
-    if [ "$stage" = first ]; then compose down --timeout 10; fi
-done
-echo "Compose gateway and storage checks passed across recreation."
+check_gateway gateway
+compose down --volumes --timeout 10
+
+# Separate staging data and temporary certificate. Only Nginx receives the key.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=nginx \
+    -addext "subjectAltName=DNS:nginx" -keyout "$work/probe.key" -out "$work/probe.crt"
+chmod 644 "$work/probe.crt"
+python3 -m scripts.compose_probe "$project:probe" --staging "$work" \
+    < "$work/source.json" > "$work/compose.json"
+check_gateway staging

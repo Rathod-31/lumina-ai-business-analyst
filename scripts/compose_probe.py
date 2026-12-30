@@ -34,5 +34,49 @@ def isolated(config, image):
                 volumes={name: {} for name in config["volumes"]})
 
 
+def staging(project, folder):
+    """Add private TLS to the disposable project, retaining application routes."""
+    backend = project["services"]["backend"]
+    gateway = project["services"]["nginx"]
+    backend["environment"]["APP_ENV"] = "staging"
+    source = Path("nginx.conf").read_text()
+    if source.count("listen 80;") != 1:
+        raise ValueError("Review staging listener before changing the gateway")
+    source = source.replace("listen 80;", """listen 80;
+        server_name nginx;
+        location = /health {
+            allow 127.0.0.1;
+            deny all;
+            proxy_pass http://backend/health;
+        }
+        location / { return 308 https://nginx$request_uri; }
+    }
+    server {
+        listen 443 ssl;
+        ssl_certificate /etc/nginx/probe.crt;
+        ssl_certificate_key /etc/nginx/probe.key;
+        ssl_protocols TLSv1.2 TLSv1.3;""")
+    conf = folder / "staging.conf"
+    conf.write_text(source)
+    mount, = [v for v in gateway["volumes"] if v["type"] == "bind"]
+    mount["source"] = str(conf)
+    for service, name, target in (
+        (gateway, "probe.key", "/etc/nginx/probe.key"),
+        (gateway, "probe.crt", "/etc/nginx/probe.crt"),
+        (backend, "probe.crt", "/tmp/probe.crt"),
+    ):
+        service["volumes"].append(dict(type="bind", source=str(folder / name),
+                                       target=target, read_only=True))
+    return project
+
+
 if __name__ == "__main__":
-    json.dump(isolated(json.load(sys.stdin), sys.argv[1]), sys.stdout)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("image")
+    parser.add_argument("--staging", type=Path)
+    args = parser.parse_args()
+    project = isolated(json.load(sys.stdin), args.image)
+    if args.staging:
+        staging(project, args.staging.resolve())
+    json.dump(project, sys.stdout)

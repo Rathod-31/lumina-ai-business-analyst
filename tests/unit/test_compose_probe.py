@@ -39,3 +39,21 @@ def test_refuse_unexpected_resources(change):
         service["networks"]["external"] = None
     with pytest.raises(ValueError):
         isolated(source, "temporary:probe")
+
+
+def test_private_staging(tmp_path):
+    from scripts.compose_probe import staging
+    project = staging(isolated(config(), "temporary:probe"), tmp_path)
+    backend = project["services"]["backend"]
+    gateway = project["services"]["nginx"]
+    assert backend["environment"]["APP_ENV"] == "staging"
+    assert all("ports" not in item for item in (backend, gateway))
+    assert all("key" not in mount["source"] for mount in backend["volumes"])
+    for mount in gateway["volumes"] + backend["volumes"]:
+        if mount["type"] == "bind":
+            assert mount["read_only"]
+    conf = (tmp_path / "staging.conf").read_text()
+    assert "listen 443 ssl;" in conf and "return 308 https://nginx$request_uri;" in conf
+    assert "ssl_protocols TLSv1.2 TLSv1.3;" in conf
+    assert "location /api/" in conf and "location /ws/" in conf
+    assert Path("nginx.conf").read_text().count("listen 80;") == 1
