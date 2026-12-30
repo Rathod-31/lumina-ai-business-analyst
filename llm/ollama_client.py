@@ -62,7 +62,8 @@ class OllamaClient(LLMClientBase):
 
     def health(self) -> bool:
         try:
-            self._sdk().list()
-            return True
+            models = self._sdk().list().get("models", [])
+            return any(item.get("model", item.get("name")) in {self.model, self.model + ":latest"}
+                       for item in models)
         except Exception:
             return False

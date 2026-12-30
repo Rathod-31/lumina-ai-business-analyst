@@ -1,0 +1,25 @@
+name: Container validation
+on:
+  push:
+    branches: [feature/foundation]
+    paths:
+      - .github/workflows/container-validation.yml
+      - scripts/check_container.sh
+      - Dockerfile
+      - docker-compose.yml
+      - requirements/**
+      - requirements.txt
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build locally and verify offline restart with isolated storage
+        run: sh scripts/check_container.sh

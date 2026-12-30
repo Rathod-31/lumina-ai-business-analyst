@@ -43,7 +43,8 @@ router = APIRouter(tags=["Knowledge Graph"])
 # ─────────────────────────────────────────────────────────────────────────────
 # Database path
 # ─────────────────────────────────────────────────────────────────────────────
-_DB_PATH = Path("sample_data/business.sqlite3")
+from config.settings import settings as _runtime_settings
+_DB_PATH = _runtime_settings.business_path
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Module-level graph singleton

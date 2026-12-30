@@ -17,6 +17,7 @@ services:
     expose:
       - "8000"
     volumes:
+      - lumina_system:/app/storage
       - lumina_chromadb:/app/storage/chromadb
       - lumina_documents:/app/storage/documents
       - lumina_reports:/app/storage/reports
@@ -40,7 +41,7 @@ services:
     container_name: lumina-nginx
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "127.0.0.1:80:80"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - lumina_logs:/var/log/nginx
@@ -48,7 +49,7 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80/health"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/health"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -61,6 +62,8 @@ services:
         max-size: "10m"
         max-file: "3"
 volumes:
+  lumina_system:
+    name: lumina_system_data
   lumina_chromadb:
     name: lumina_chromadb_data
   lumina_documents:

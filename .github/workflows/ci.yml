@@ -1,31 +1,67 @@
 name: CI-CD (eval-gated)
 
 on:
-  push: { branches: [main, master] }
-  pull_request: { branches: [main, master] }
+  push:
+    branches: [develop, main, master]
+  pull_request:
+    branches: [develop, main, master]
+
+permissions:
+  contents: read
 
 jobs:
   test-and-eval:
+    name: Regression and evaluation (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - name: Install
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements/test-linux-py311.lock
+      - name: Install pinned offline test dependencies
+        id: install
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest pytest-asyncio
-      - name: Unit + integration tests
-        run: pytest tests/unit tests/integration tests/agent_tests -q
-      - name: Golden-dataset eval gate
-        run: python -m tests.integration.run_eval_gate   # deploy only if eval passes
+          python -m pip install -r requirements/test-linux-py311.lock
+          python -m pip check
+      - name: Run unit, integration and agent tests
+        run: |
+          python -m pytest tests/unit tests/integration tests/agent_tests -q --tb=short --junitxml=results/tests.xml
+      - name: Check routing and multi-turn AI evaluation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python -m tests.integration.run_eval_gate --report results/eval.json
+      - name: Summarize tests and failed evaluation cases
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python -m tests.ci_summary >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        with:
+          name: test-results-${{ matrix.python }}
+          path: |
+            results/tests.xml
+            results/eval.json
+          retention-days: 7
+          if-no-files-found: error
 
   build-images:
-    needs: test-and-eval        # eval-gated deploy (Phase 9.3)
+    needs: test-and-eval
+    if: github.ref != 'refs/heads/develop' && github.base_ref != 'develop'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Build images
         run: |
           docker build -f docker/Dockerfile.api -t aba-api .

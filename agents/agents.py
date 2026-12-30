@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-import statistics
 from typing import Any, Dict, List, Optional
 from langsmith import traceable
 from langsmith.wrappers import wrap_openai
@@ -32,14 +31,19 @@ class BaseAgent:
     def _ask(self, prompt: str) -> str:
         if self.llm is None:
             return ""
-        if hasattr(self.llm, "generate"):
-            try:
-                return self.llm.generate(prompt).text
-            except Exception:
-                return ""
+        from graph.usage import record
+        from api.access import mask
+        prompt = mask(prompt)
         try:
-            return self.llm(prompt)
+            if hasattr(self.llm, "generate"):
+                response = self.llm.generate(prompt)
+                record(response)
+                return response.text
+            result = self.llm(prompt)
+            record(None)
+            return result
         except Exception:
+            record(None)
             return ""
 
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
@@ -167,8 +171,29 @@ class PlannerAgent(BaseAgent):
             'analytics_focus': 0,
         }
         
+        # An explicit source takes precedence over a metric mentioned inside it.
+        from agents.intent import FILE, METRIC
+        document = re.search(FILE, q)
+        metric = re.search(METRIC, q)
+        cause = re.search(r"\b(why|kyu|kyun|reasons?|causes?|caused|drivers?|factors?|explain the (?:drop|rise|decline|increase))\b", q)
+        database = re.search(r"\b(database|sql|actuals?|db|recorded (?:sales|orders|revenue))\b", q)
+        if document and not q.startswith(("select ", "with ")):
+            scores["both" if database else "rag_only"] = 30
+            return scores
+        if re.search(r"\b(forecast(?:ing)?|predict(?:ion|ing)?|anomal(?:y|ies|ous)|unusual (?:spikes?|changes?|drops?|activity)|at risk|project(?:ed)? (?:revenue|sales)|estimate next)\b", q):
+            scores["analytics_focus"] = 30
+            return scores
+        if metric and cause:
+            scores["both"] = 30
+            return scores
+        if metric or re.search(r"\b(quantity|units|order count|average deal|transaction count)\b", q):
+            scores["sql_only"] = 10
+
         # Match phrases (more accurate than words)
         for phrase in self.SQL_STRONG:
+            if phrase in {"highest ", "lowest ", "top ", "bottom ", "count of", "sum of"} and not (
+                    metric or re.search(r"\b(products?|regions?|categories|companies)\b", q)):
+                continue
             if phrase in q:
                 scores['sql_only'] += 10
         
@@ -227,11 +252,10 @@ Reply with ONLY the category name, nothing else.
         try:
             response = self._ask(prompt).strip().lower()
             valid = ['sql_only', 'rag_only', 'both', 'analytics_focus', 'off_topic']
-            for v in valid:
-                if v in response:
-                    return v
+            if response in valid:
+                return response
         except Exception as e:
-            print(f"[planner] LLM route decision failed: {e}")
+            print(f"[planner] LLM route decision failed: {type(e).__name__}")
         
         return None
 
@@ -274,9 +298,21 @@ Reply with ONLY the category name, nothing else.
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
         question = state.get("question", "")
         
+        from agents.intent import direct, early_decision, semantic_match, weak_intent
+        if early_decision(state, self._ask):
+            return state
+
         # Step 1: Score routes using phrase matching
         scores = self._score_routes(question)
         
+        if state.get("named_document"):
+            scores = dict.fromkeys(scores, 0)
+            scores["rag_only" if not re.search(r"\b(database|sql|actuals?|db|recorded (?:sales|orders|revenue))\b", question.lower()) else "both"] = 30
+
+        if state.get("sql_question"):
+            scores = dict.fromkeys(scores, 0)
+            scores["both"] = 40
+
         # Step 2: Determine best route
         best_route = None
         best_score = 0
@@ -290,23 +326,34 @@ Reply with ONLY the category name, nothing else.
         
         # Step 3: If no strong signal, use LLM for ambiguous cases
         if best_score < 10:  # No phrase matched strongly
-            llm_route = self._llm_route_decision(question)
-            
-            if llm_route == 'off_topic':
-                # Truly off-topic
-                state['off_topic'] = True
-                state['route'] = 'off_topic'
-                state['route_scores'] = scores
-                state['route_reason'] = "LLM classified as off-topic"
-                return state
-            elif llm_route:
-                best_route = llm_route
-                state['route_reason'] = f"LLM decided: {llm_route}"
+            if re.search(r"\b(income|spend|spent|spending)\b", question, re.I):
+                return direct(state, "clarify", "Do you mean sales revenue, customer spending or expenses?")
+            if (re.search(r"\b(?:or|ya)\b", question, re.I)
+                    and re.search(r"\b(?:numbers|figures|data|totals)\b", question, re.I)
+                    and re.search(r"\b(?:written|terms|clauses?|text)\b", question, re.I)):
+                return direct(state, "clarify", "Should I query sales or search your documents?")
+            semantic = semantic_match(question, getattr(self, "embedder", None))
+            if semantic:
+                best_route, similarity, gap = semantic
+                if best_route == "clarify":
+                    return direct(state, "clarify", "Should I query sales, search a document or analyze a trend?")
+                state["semantic_similarity"] = similarity
+                state["route_reason"] = f"Local semantic match (cosine {similarity:.2f}, gap {gap:.2f})"
+            elif fallback := weak_intent(question):
+                if fallback == "clarify":
+                    return direct(state, "clarify", "Which sales metric or document should I use? Please name it.")
+                best_route = fallback
+                scores[best_route] = 10
+                state["route_reason"] = "Recognized document field or policy lookup"
             else:
-                # Fallback: default based on available data
-                has_docs = state.get('has_documents', False)
-                best_route = 'rag_only' if has_docs else 'sql_only'
-                state['route_reason'] = f"Default fallback: {best_route}"
+                # Do not send previously local, unrecognized file-owner queries to a provider.
+                best_route = "off_topic" if state.get("has_documents") else (
+                    self._llm_route_decision(question) or "off_topic")
+                if best_route == "off_topic":
+                    state.update(off_topic=True, route="off_topic", route_scores=scores,
+                                 route_reason="No supported business or document intent")
+                    return state
+                state["route_reason"] = f"LLM decided: {best_route}"
         else:
             state['route_reason'] = self._explain_route(question, best_route, scores)
         
@@ -319,7 +366,6 @@ Reply with ONLY the category name, nothing else.
         
         state['plan'] = self._build_plan(best_route, state)
         
-        print(f"[planner] Q: '{question[:70]}'")
         print(f"[planner] Scores: {scores}")
         print(f"[planner] Route: {best_route} | Reason: {state['route_reason']}")
         
@@ -329,8 +375,7 @@ Reply with ONLY the category name, nothing else.
 
 class SQLAgent(BaseAgent):
     """
-    Robust SQL Agent that handles all question variations.
-    Uses LLM with rich schema context + smart fallbacks.
+    Compile sales metrics for SQLite and validate every query before execution.
     """
     name = "sql"
 
@@ -484,169 +529,11 @@ A:"""
         return sql
 
     def _smart_keyword_sql(self, question: str) -> str:
-        """
-        SMART keyword-based SQL fallback.
-        Handles common patterns intelligently.
-        """
-        q = question.lower()
-        
-        # Extract entities
-        regions = ['north', 'south', 'east', 'west', 'central']
-        detected_region = next((r for r in regions if r in q), None)
-        
-        # Extract time filter
-        time_filter = ""
-        if 'last 7 days' in q or 'past 7 days' in q or 'last week' in q:
-            time_filter = "s.sale_date >= date('now', '-7 days')"
-        elif 'last 30 days' in q or 'past month' in q or 'last month' in q:
-            time_filter = "s.sale_date >= date('now', '-30 days')"
-        elif 'this month' in q:
-            time_filter = "strftime('%Y-%m', s.sale_date) = strftime('%Y-%m', 'now')"
-        elif 'this year' in q:
-            time_filter = "strftime('%Y', s.sale_date) = strftime('%Y', 'now')"
-        elif 'last year' in q:
-            time_filter = "strftime('%Y', s.sale_date) = strftime('%Y', 'now', '-1 year')"
-        elif 'yesterday' in q:
-            time_filter = "date(s.sale_date) = date('now', '-1 day')"
-        elif 'today' in q:
-            time_filter = "date(s.sale_date) = date('now')"
-        
-        # Q1/Q2/Q3/Q4 detection
-        quarter_match = re.search(r'q([1-4])\s*(\d{4})?', q)
-        if quarter_match:
-            quarter = int(quarter_match.group(1))
-            year = quarter_match.group(2) or '2025'
-            month_ranges = {
-                1: ('01', '03'),
-                2: ('04', '06'),
-                3: ('07', '09'),
-                4: ('10', '12'),
-            }
-            start_month, end_month = month_ranges[quarter]
-            time_filter = (
-                f"strftime('%Y-%m', s.sale_date) BETWEEN "
-                f"'{year}-{start_month}' AND '{year}-{end_month}'"
-            )
-        
-        # Detect number for "top N"
-        top_n_match = re.search(r'top\s+(\d+)', q)
-        limit_n = int(top_n_match.group(1)) if top_n_match else 10
-        
-        # Build SQL based on query intent
-        
-        # Pattern: "revenue in [region] [time]"
-        if 'revenue' in q or 'sales' in q or 'total' in q:
-            base = "SUM(s.revenue) as total_revenue"
-            joins = ""
-            wheres = []
-            group = ""
-            order = "ORDER BY total_revenue DESC LIMIT 100"
-            
-            # Region filter
-            if detected_region:
-                joins += " JOIN regions r ON s.region_id = r.id"
-                wheres.append(f"r.name = '{detected_region.capitalize()}'")
-                
-                if 'by region' in q or 'each region' in q:
-                    base = "r.name as region, SUM(s.revenue) as total_revenue"
-                    group = "GROUP BY r.name"
-            
-            elif 'by region' in q or 'each region' in q:
-                joins += " JOIN regions r ON s.region_id = r.id"
-                base = "r.name as region, SUM(s.revenue) as total_revenue"
-                group = "GROUP BY r.name"
-            
-            # Product breakdown
-            elif 'by product' in q or 'each product' in q or 'per product' in q:
-                joins += " JOIN products p ON s.product_id = p.id"
-                base = "p.name as product, SUM(s.revenue) as total_revenue"
-                group = "GROUP BY p.name"
-            
-            # Customer breakdown  
-            elif 'by customer' in q or 'each customer' in q:
-                joins += " JOIN customers c ON s.customer_id = c.id"
-                base = "c.name as customer, SUM(s.revenue) as total_revenue"
-                group = "GROUP BY c.name"
-            
-            # Monthly trend
-            elif 'monthly' in q or 'by month' in q or 'each month' in q:
-                base = "strftime('%Y-%m', s.sale_date) as month, SUM(s.revenue) as revenue"
-                group = "GROUP BY month"
-                order = "ORDER BY month"
-            
-            # Time filter
-            if time_filter:
-                wheres.append(time_filter)
-            
-            sql = f"SELECT {base} FROM sales s{joins}"
-            if wheres:
-                sql += " WHERE " + " AND ".join(wheres)
-            if group:
-                sql += " " + group
-            sql += " " + order
-            
-            return sql
-        
-        # Pattern: "top N products/customers"
-        if 'top' in q:
-            if 'product' in q:
-                sql = f"""SELECT p.name, SUM(s.revenue) as total_revenue
-                         FROM sales s
-                         JOIN products p ON s.product_id = p.id"""
-                if time_filter:
-                    sql += f" WHERE {time_filter}"
-                sql += f"""
-                         GROUP BY p.id, p.name
-                         ORDER BY total_revenue DESC
-                         LIMIT {limit_n}"""
-                return sql
-            
-            elif 'customer' in q:
-                sql = f"""SELECT c.name, SUM(s.revenue) as total_revenue, 
-                                COUNT(*) as order_count
-                         FROM sales s
-                         JOIN customers c ON s.customer_id = c.id"""
-                if time_filter:
-                    sql += f" WHERE {time_filter}"
-                sql += f"""
-                         GROUP BY c.id, c.name
-                         ORDER BY total_revenue DESC
-                         LIMIT {limit_n}"""
-                return sql
-        
-        # Pattern: "how many / count"
-        if 'how many' in q or 'count' in q or 'number of' in q:
-            if 'customer' in q:
-                return "SELECT COUNT(DISTINCT customer_id) as customer_count FROM sales"
-            if 'order' in q or 'transaction' in q or 'sale' in q:
-                sql = "SELECT COUNT(*) as order_count FROM sales s"
-                if time_filter:
-                    sql += f" WHERE {time_filter}"
-                return sql
-            if 'product' in q:
-                return "SELECT COUNT(DISTINCT product_id) as product_count FROM sales"
-            return "SELECT COUNT(*) as total_count FROM sales"
-        
-        # Pattern: "average"
-        if 'average' in q or 'avg' in q:
-            sql = "SELECT AVG(revenue) as avg_revenue FROM sales s"
-            if time_filter:
-                sql += f" WHERE {time_filter}"
-            return sql
-        
-        # Pattern: "customers who spent more than X"
-        spent_match = re.search(r'spent?\s+more\s+than\s+(\d+)', q)
-        if spent_match:
-            threshold = int(spent_match.group(1))
-            return f"""SELECT c.name, SUM(s.revenue) as total_spent
-                     FROM sales s
-                     JOIN customers c ON s.customer_id = c.id
-                     GROUP BY c.id, c.name
-                     HAVING total_spent > {threshold}
-                     ORDER BY total_spent DESC"""
-        
-        # Default: show recent sales
-        return "SELECT * FROM sales ORDER BY sale_date DESC LIMIT 20"
+        from database.sales_query import compile_sales, Unsupported
+        try:
+            return compile_sales(question).sql
+        except Unsupported:
+            return ""
 
     @staticmethod
     def _is_raw_sql(text: str) -> bool:
@@ -660,72 +547,59 @@ A:"""
     def run(self, state):
         question = state.get("question", "")
         
-        print(f"[sql_agent] Processing: {question}")
-        
-        # Priority 1: Raw SQL
+        from database.sales_query import compile_sales, Unsupported
+        state.pop("sql_error", None)
+        state.pop("retryable", None)
+        state.pop("sales_metric", None)
+        state.pop("_sales_receipt", None)
+        state.update(sql="", results=[], sql_valid=False)
+        plan = None
         if self._is_raw_sql(question):
             sql = question.strip().rstrip(";")
-            print(f"[sql_agent] Using raw SQL from user")
+        elif self.safety.dialect == "sqlite":
+            try:
+                plan = compile_sales(question)
+            except Unsupported:
+                state["sql_error"] = "No supported query"
+                return state
+            sql = plan.sql
+            if plan.limit and plan.limit > self.safety.max_rows:
+                state["sql_error"] = "No supported query"
+                return state
         else:
-            # Priority 2: LLM generation
-            sql = ""
-            if self.llm:
-                try:
-                    sql = self._generate_sql(question)
-                    print(f"[sql_agent] LLM generated SQL: {sql[:100]}")
-                except Exception as e:
-                    print(f"[sql_agent] LLM error: {e}")
-            
-            # Priority 3: Smart keyword fallback
-            if not sql:
-                sql = self._smart_keyword_sql(question)
-                print(f"[sql_agent] Using keyword fallback: {sql[:100]}")
-        
-        state["sql"] = sql
-        
-        # Validate
+            sql = self._generate_sql(question) if self.llm else ""
         try:
             result = self.safety.validate(sql)
             if not result.ok:
-                state["results"] = []
-                state["sql_error"] = result.reason
-                print(f"[sql_agent] Validation failed: {result.reason}")
+                state["sql_error"] = "Validation failed"
                 return state
-            safe_sql = result.sanitized_sql
-        except Exception as e:
-            print(f"[sql_agent] Safety check error: {e}")
-            safe_sql = sql
-        
-        # Execute
-        try:
-            rows = self.connector.execute(safe_sql)
-            state["results"] = rows or []
-            state["columns"] = list(rows[0].keys()) if rows else []
-            state["sql_valid"] = True
-            print(f"[sql_agent] Executed successfully: {len(state['results'])} rows")
-        except Exception as e:
-            state["results"] = []
-            state["sql_error"] = str(e)
-            state["sql_valid"] = False
-            print(f"[sql_agent] Execution failed: {e}")
-            
-            # Retry with fallback SQL
-            fallback_sql = self._smart_keyword_sql(question)
-            if fallback_sql != sql:
-                try:
-                    print(f"[sql_agent] Retrying with fallback: {fallback_sql[:100]}")
-                    rows = self.connector.execute(fallback_sql)
-                    state["results"] = rows or []
-                    state["columns"] = list(rows[0].keys()) if rows else []
-                    state["sql"] = fallback_sql
-                    state["sql_valid"] = True
-                    state.pop("sql_error", None)
-                except Exception as e2:
-                    print(f"[sql_agent] Fallback also failed: {e2}")
-        
+            state["sql"] = result.sanitized_sql
+            try:
+                rows = self.connector.execute(result.sanitized_sql)
+            except Exception as exc:
+                import sqlite3
+                cause = getattr(exc, "orig", exc)
+                if plan and (isinstance(cause, TimeoutError) or
+                             isinstance(cause, sqlite3.OperationalError) and
+                             getattr(cause, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)):
+                    state["retryable"] = True
+                raise
+            if plan:
+                plan.check(rows)
+                if len(rows) == 1 and rows[0][plan.metric] is None:
+                    rows = []
+                state["sales_metric"] = dict(metric=plan.metric, dimensions=list(plan.dimensions),
+                                             scope=plan.scope, capped=not plan.limit and len(rows) >= self.safety.max_rows)
+                if plan.include_units:
+                    state["sales_metric"]["include_units"] = True
+                from graph.sales_evidence import receipt
+                cap = self.safety.max_rows
+                state["_sales_receipt"] = [cap, receipt(question, state["sql"], state["sales_metric"], rows, cap)]
+        except Exception:
+            state["sql_error"] = "Unable to validate or execute query"
+            return state
+        state.update(results=rows, columns=list(rows[0]) if rows else [], sql_valid=True)
         return state
-
-
 
 
 class RAGAgent(BaseAgent):
@@ -737,6 +611,14 @@ class RAGAgent(BaseAgent):
 
     @traceable(name="RAGAgent.run", run_type="retriever")
     def run(self, state):
+        if state.get("document_owner") is not None:
+            from rag.scoped import search
+            result = search(state["document_owner"], state["question"],
+                            embedder=getattr(self.pipeline, "embedder", None),
+                            encoder=getattr(getattr(self.pipeline, "reranker", None), "cross_encoder", None))
+            state.update(analysis=result["answer"], citations=result["citations"],
+                         grounded=result["grounded"])
+            return state
         if not self.pipeline:
             state["citations"] = []
             return state
@@ -749,6 +631,7 @@ class RAGAgent(BaseAgent):
             grounded   = getattr(result, "grounded", False)
             num_chunks = getattr(result, "num_chunks", 0)
 
+            state["grounded"] = bool(grounded and citations)
             state["citations"] = citations
 
             print(f"[rag] grounded={grounded} chunks={num_chunks} answer_len={len(rag_answer)}")
@@ -768,12 +651,10 @@ class RAGAgent(BaseAgent):
 
             if rag_answer:
                 state["analysis"] = rag_answer
-                print(f"[rag] RAG answer assigned to state['analysis']: {rag_answer[:60]}")
 
         except Exception as e:
-            print(f"[rag] ERROR: {e}")
+            print(f"[rag] ERROR: {type(e).__name__}")
             import traceback
-            traceback.print_exc()
             state["citations"] = []
         return state
 
@@ -781,179 +662,8 @@ class RAGAgent(BaseAgent):
 
 
 class AnalyticsAgent(BaseAgent):
-    """Compute stats then generate a professional LLM narrative."""
+    """Describe verified results without inventing estimates or units."""
     name = "analytics"
-
-    @staticmethod
-    def _numeric_series(rows: List[Dict]) -> List[float]:
-        if not rows:
-            return []
-        for key in rows[0]:
-            try:
-                series = [float(r[key]) for r in rows if r.get(key) is not None]
-                if series:
-                    return series
-            except (TypeError, ValueError):
-                continue
-        return []
-
-    @staticmethod
-    def _forecast_next(series: List[float]) -> Optional[float]:
-        if len(series) < 2:
-            return None
-        n = len(series)
-        xs = list(range(n))
-        mx = sum(xs) / n
-        my = sum(series) / n
-        denom = sum((x - mx) ** 2 for x in xs) or 1e-9
-        slope = sum((xs[i] - mx) * (series[i] - my) for i in range(n)) / denom
-        intercept = my - slope * mx
-        return slope * n + intercept
-
-    def _can_generate_narrative(self, question: str, rows: List[Dict]) -> bool:
-        """Check if data is meaningful enough for LLM narrative."""
-        if not rows:
-            return False
-        return True
-
-    def _format_single_row_answer(self, question: str, row: Dict[str, Any]) -> str:
-        """Format single-row results nicely."""
-        q_lower = question.lower()
-        cols = list(row.keys())
-        
-        # Get the main value
-        main_col = cols[0] if cols else None
-        if not main_col:
-            return "Found 1 result but no data columns."
-        
-        main_val = row[main_col]
-        
-        # Format based on column name
-        if 'revenue' in main_col.lower() or 'total' in main_col.lower() or 'sum' in main_col.lower() or 'spent' in main_col.lower():
-            if isinstance(main_val, (int, float)):
-                formatted = f"${main_val:,.2f}"
-            else:
-                formatted = str(main_val)
-            
-            context = self._extract_query_context(question)
-            return f"**{formatted}**{context}"
-        
-        elif 'count' in main_col.lower() or 'number' in main_col.lower() or 'order' in main_col.lower():
-            context = self._extract_query_context(question)
-            if isinstance(main_val, (int, float)):
-                return f"**{main_val:,}** records{context}"
-            return f"**{main_val}** records{context}"
-        
-        elif 'avg' in main_col.lower() or 'average' in main_col.lower() or 'mean' in main_col.lower():
-            if isinstance(main_val, (int, float)):
-                formatted = f"${main_val:,.2f}"
-            else:
-                formatted = str(main_val)
-            context = self._extract_query_context(question)
-            return f"Average: **{formatted}**{context}"
-        
-        else:
-            # Generic single-row display
-            parts = [f"**{k}**: {v}" for k, v in row.items()]
-            return " | ".join(parts)
-
-    def _extract_query_context(self, question: str) -> str:
-        """Extract contextual info from question for the answer."""
-        q_lower = question.lower()
-        parts = []
-        
-        regions = ['north', 'south', 'east', 'west', 'central']
-        for r in regions:
-            if r in q_lower:
-                parts.append(f"in the **{r.capitalize()}** region")
-                break
-        
-        if 'last 7 days' in q_lower or 'past 7 days' in q_lower:
-            parts.append("over the **last 7 days**")
-        elif 'this month' in q_lower:
-            parts.append("**this month**")
-        elif 'last month' in q_lower or 'past month' in q_lower:
-            parts.append("**last month**")
-        elif 'this year' in q_lower:
-            parts.append("**this year**")
-        elif 'q1 2025' in q_lower:
-            parts.append("in **Q1 2025**")
-        elif 'q2 2025' in q_lower:
-            parts.append("in **Q2 2025**")
-        elif 'q3 2025' in q_lower:
-            parts.append("in **Q3 2025**")
-        elif 'q4 2025' in q_lower:
-            parts.append("in **Q4 2025**")
-        
-        if parts:
-            return " " + " ".join(parts)
-        return ""
-
-    def _format_multi_row_answer(self, rows: List[Dict], stats: Dict[str, Any]) -> str:
-        """Format multi-row results."""
-        n = len(rows)
-        
-        if not rows or not stats:
-            return f"Found **{n} records** matching your query."
-        
-        parts = []
-        if stats.get('sum'):
-            parts.append(f"total of ${stats['sum']:,.2f}")
-        if stats.get('mean'):
-            parts.append(f"average of ${stats['mean']:,.2f}")
-        
-        stats_str = " with " + ", ".join(parts) if parts else ""
-        return f"Found **{n} records**{stats_str}. See chart and table below."
-
-    @traceable(name="AnalyticsAgent.build_narrative", run_type="llm")
-    def _build_llm_analysis(self, state: dict, stats: dict) -> str:
-        """Ask the LLM to write a professional 2-3 sentence business analysis."""
-        question  = state.get("question", "")
-        sql       = state.get("sql", "")
-        results   = state.get("results", [])
-        charts    = state.get("charts", [])
-        chart_type = charts[0].get("type", "bar") if charts else "table"
-
-        # Build a concise data summary for the prompt (top 10 rows)
-        rows_preview = results[:10]
-        rows_text = ""
-        for row in rows_preview:
-            rows_text += "  " + ", ".join(f"{k}: {v}" for k, v in row.items()) + "\n"
-
-        # Format key stats nicely
-        stats_text = ""
-        if stats:
-            total = stats.get("sum")
-            mean  = stats.get("mean")
-            mn    = stats.get("min")
-            mx    = stats.get("max")
-            count = stats.get("count", 0)
-            if total is not None:
-                stats_text += f"Total: ${total:,.2f}. " if total > 100 else f"Total: {total}. "
-            if mean is not None:
-                stats_text += f"Average: ${mean:,.2f}. " if mean > 100 else f"Average: {mean}. "
-            if mn is not None and mx is not None:
-                stats_text += f"Range: {mn} to {mx}. "
-            if stats.get("anomalies"):
-                stats_text += f"Anomalies detected: {stats['anomalies']}. "
-            forecast = stats.get("forecast_next")
-            if forecast:
-                stats_text += f"Projected next value: ${forecast:,.2f}." if forecast > 100 else f"Projected next: {forecast}."
-
-        prompt = (
-            f"You are Lumina, an expert business analyst. Write a professional 2-3 sentence "
-            f"response to the user's question. Use specific numbers from the data. "
-            f"Format currency as $X,XXX.XX. Include one actionable business insight. "
-            f"Do not mention SQL, databases, or technical terms.\n\n"
-            f"User question: {question}\n"
-            f"Data ({len(results)} rows total, showing top {len(rows_preview)}):\n{rows_text}"
-            f"Key statistics: {stats_text}\n"
-            f"Visualization: {chart_type} chart\n\n"
-            f"Write a clear, confident business analysis:"
-        )
-
-        response = self._ask(prompt)
-        return response.strip() if response else ""
 
     @traceable(name="AnalyticsAgent.run", run_type="chain")
     def run(self, state: BusinessAnalystState) -> BusinessAnalystState:
@@ -967,101 +677,27 @@ class AnalyticsAgent(BaseAgent):
             state.setdefault("memory", {})["stats"] = {}
             return state
         
-        series = self._numeric_series(rows)
-        stats = {}
-        
-        # Compute stats
-        if series:
-            stats = {
-                "count": len(series),
-                "sum": round(sum(series), 2),
-                "mean": round(statistics.mean(series), 2),
-                "min": min(series),
-                "max": max(series),
-            }
-            if len(series) > 1:
-                stats["stdev"] = round(statistics.pstdev(series), 2)
-                m, sd = stats["mean"], stats["stdev"] or 1e-9
-                stats["anomalies"] = [round(v, 2) for v in series if abs(v - m) > 2 * sd]
-            stats["forecast_next"] = round(self._forecast_next(series) or 0, 2)
-        
-        # Generate answer based on result shape
-        if not rows:
-            # Check if RAG already has an answer
-            existing = state.get("analysis", "")
-            if existing:
-                print(f"[analytics] preserving existing RAG answer for 0 rows")
-                state.setdefault("memory", {})["stats"] = stats
-                return state
-            analysis = (
-                "No data found matching your query. "
-                "Try adjusting the filters or time range."
-            )
-        
-        elif len(rows) == 1:
-            # SINGLE ROW RESULT (aggregate like SUM, COUNT, AVG)
-            row = rows[0]
-            
-            # Try LLM narrative first if available
-            if self.llm and self._can_generate_narrative(question, rows):
-                llm_answer = self._build_llm_analysis(state, stats)
-                if llm_answer:
-                    analysis = llm_answer
-                else:
-                    analysis = self._format_single_row_answer(question, row)
-            else:
-                analysis = self._format_single_row_answer(question, row)
-        
+        from database.sales_query import describe
+        info = state.get("sales_metric")
+        if state.get("sql_error"):
+            analysis = "I could not verify the database result. Please check the metric and filters."
+        elif info:
+            analysis = describe(rows, info)
+        elif rows:
+            analysis = f"Query returned {len(rows)} rows. See the result table."
         else:
-            # MULTI-ROW RESULT
-            if self.llm:
-                llm_answer = self._build_llm_analysis(state, stats)
-                analysis = llm_answer if llm_answer else self._format_multi_row_answer(rows, stats)
-            else:
-                analysis = self._format_multi_row_answer(rows, stats)
-        
-        # If RAG answer exists in a "both" route, append SQL analysis
-        existing_rag = state.get("analysis", "")
-        if existing_rag and route == "both" and analysis != existing_rag:
-            analysis = analysis + "\n\n**From your documents:** " + existing_rag
-
-        state["analysis"] = analysis
-        state.setdefault("memory", {})["stats"] = stats
-
-        # Build insights list
-        insights = []
-        if stats.get("sum"):
-            insights.append(f"Total metric value calculated at ${stats['sum']:,.2f} across {stats.get('count', 0)} data rows.")
-        if stats.get("forecast_next"):
-            insights.append(f"Projected next term value estimated at ${stats['forecast_next']:,.2f}.")
-        if stats.get("anomalies"):
-            insights.append(f"Detected {len(stats['anomalies'])} statistical anomaly outlier point(s).")
-        state["insights"] = insights
-
-        # If analytics_focus route, build predictive & anomaly artifacts
+            analysis = "No matching data."
         if route == "analytics_focus":
-            fn = stats.get("forecast_next", 45000000.0) or 45000000.0
-            state["predictions"] = [
-                {"date": "2025-Q4", "value": round(fn * 1.05, 2), "confidence_lower": round(fn * 0.98, 2), "confidence_upper": round(fn * 1.12, 2)},
-                {"date": "2026-Q1", "value": round(fn * 1.15, 2), "confidence_lower": round(fn * 1.05, 2), "confidence_upper": round(fn * 1.25, 2)},
-            ]
-            state["models"] = [
-                {"name": "LSTM Neural Net", "accuracy": 0.92, "value": round(fn * 1.04, 2)},
-                {"name": "ARIMA Time Series", "accuracy": 0.89, "value": round(fn * 0.99, 2)},
-                {"name": "Ensemble Model", "accuracy": 0.95, "value": round(fn * 1.05, 2)},
-            ]
-            state["anomalies"] = [
-                {"date": "2025-07-15", "value": round(stats.get("max", 89000), 2), "severity": "high", "reason": "Statistical spike exceeding 2-sigma variance"}
-            ] if stats.get("anomalies") else []
-            state["recommendations"] = [
-                "Reallocate inventory capacity to high-growth regions based on predictive trend.",
-                "Establish real-time anomaly alerts for transaction spikes exceeding 2-sigma variance.",
-                "Review quarter-over-quarter model performance in AI Governance Console."
-            ]
-
+            analysis = ("No predictive model was run in chat. Use the dedicated analytics endpoint. "
+                        "Any values below are historical.\n\n" + analysis)
+        if route == "both":
+            analysis += "\n\n**From your documents**\n\n" + (state.get("rag_answer") or "No matching evidence.")
+            if re.search(r"\b(why|cause|caused|kyu|reasons?|drivers?)\b", question, re.I):
+                analysis += "\n\nA total alone cannot establish a change or its cause."
+        state["analysis"] = analysis
+        state["insights"] = []
+        state.setdefault("memory", {})["stats"] = dict(info or {}, returned_rows=len(rows))
         return state
-
-
 
 
 class VisualizationAgent(BaseAgent):
@@ -1089,9 +725,11 @@ class VisualizationAgent(BaseAgent):
                     num_key, num_val = k, float(v)
                     break
             if num_val is not None:
+                dims = state.get("sales_metric", {}).get("dimensions", [])
+                label = " / ".join(str(row[d]) for d in dims) or num_key
                 state["charts"] = [{
                     "type": "bar",
-                    "labels": [num_key or "value"],
+                    "labels": [label or "value"],
                     "datasets": [{
                         "label": num_key or "value",
                         "data": [num_val],
@@ -1102,6 +740,7 @@ class VisualizationAgent(BaseAgent):
             return state
 
         # ── Multi-row: pick label + value columns ──
+        dimensions = state.get("sales_metric", {}).get("dimensions", [])
         label_key = keys[0]
         value_key = next(
             (k for k in keys if isinstance(rows[0].get(k), (int, float))),
@@ -1109,7 +748,7 @@ class VisualizationAgent(BaseAgent):
         )
 
         # Chart type by shape
-        if len(rows) > 12:
+        if len(rows) > 12 and (not dimensions or dimensions[0] in ("month", "quarter", "year", "day")):
             chart_type = "line"
         else:
             chart_type = "bar"
@@ -1117,7 +756,7 @@ class VisualizationAgent(BaseAgent):
         state["charts"] = [{
             "type": chart_type,
             "data": {
-                "labels": [str(r.get(label_key, "")) for r in rows],
+                "labels": [" / ".join(str(r[k]) for k in dimensions) if dimensions else str(r.get(label_key, "")) for r in rows],
                 "datasets": [{
                     "label": str(value_key),
                     "data": [r.get(value_key, 0) for r in rows],
@@ -1191,6 +830,10 @@ class DecisionIntelligenceAgent(BaseAgent):
         rows = state.get("results", [])
         stats = state.get("memory", {}).get("stats", {})
         
+        # Do not attach speculative recommendations to measured results.
+        if state.get("sales_metric") or state.get("sql_error") or route == "analytics_focus":
+            state["recommended_actions"] = []
+            return state
         # Skip for off-topic
         if route == 'off_topic' or state.get('off_topic'):
             state['recommended_actions'] = []
@@ -1271,7 +914,7 @@ Reply with ONLY the JSON, no markdown, no explanation.
             if len(actions) == 3:
                 return actions
         except Exception as e:
-            print(f"[decision_ai] LLM action generation failed: {e}")
+            print(f"[decision_ai] LLM action generation failed: {type(e).__name__}")
         
         return self._fallback_actions(question, route)
     
@@ -1305,4 +948,3 @@ Reply with ONLY the JSON, no markdown, no explanation.
                 "cta_question": f"What strategic initiatives should we execute next based on these findings?"
             }
         ]
-

@@ -1,0 +1,41 @@
+name: Local model fallback
+on:
+  push:
+    branches: [feature/foundation]
+    paths:
+      - .github/workflows/provider-validation.yml
+      - scripts/check_providers.py
+      - llm/**
+      - api/routes/llm_routes.py
+      - requirements/test-linux-py311.lock
+
+permissions:
+  contents: read
+
+jobs:
+  local-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OLLAMA_MODEL: smollm2:135m
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      LANGSMITH_TRACING: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/test-linux-py311.lock
+      - name: Install pinned test environment
+        run: python -m pip install -r requirements/test-linux-py311.lock
+      - name: Verify real local inference after simulated rate limit
+        run: |
+          set -eu
+          docker run --name lumina-ollama -d -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          trap 'docker rm -fv lumina-ollama' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "$OLLAMA_BASE_URL/api/version"
+          docker exec lumina-ollama ollama pull "$OLLAMA_MODEL"
+          python -m scripts.check_providers ollama
