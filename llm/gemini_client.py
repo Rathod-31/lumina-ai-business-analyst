@@ -1,4 +1,4 @@
-"""Google Gemini client (1.5 Pro, 1.5 Flash). Lazy SDK import."""
+"""Google Gemini client (Flash and Flash-Lite). Lazy SDK import."""
 from __future__ import annotations
 
 from typing import Any, Iterator, List
@@ -12,7 +12,7 @@ from llm.errors import (
     RateLimitError,
 )
 
-DEFAULT_MODEL = "gemini-1.5-pro"
+DEFAULT_MODEL = "gemini-3.8-flash"
 
 
 class GeminiClient(LLMClientBase):
@@ -62,7 +62,11 @@ class GeminiClient(LLMClientBase):
         text = (getattr(resp, "text", "") or "").strip()
         if not text:
             raise EmptyResponseError("Gemini returned empty content")
-        return LLMResponse(text=text, model=self.model)
+        usage = getattr(resp, "usage_metadata", None)
+        prompt = getattr(usage, "prompt_token_count", 0) or 0
+        total = getattr(usage, "total_token_count", 0) or 0
+        return LLMResponse(text=text, model=self.model, prompt_tokens=prompt,
+                           completion_tokens=max(0, total - prompt))
 
     def stream(self, messages: List[LLMMessage], **kwargs: Any) -> Iterator[str]:
         try:

@@ -1,22 +1,12 @@
 ﻿from __future__ import annotations
-import os
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from api.security import decode_token
 
-try:
-    from config.settings import settings as _settings
-except ImportError:
-    _settings = None
-
-def _get_key(name: str) -> str:
-    if _settings is not None:
-        val = getattr(_settings, name, "") or ""
-        if val:
-            return val
-    return os.environ.get(name, "") or ""
+from config.settings import settings as _settings
+from monitoring.cost_tracker import PRICE_TABLE
 
 def _require_auth(authorization: str = Header(...)) -> str:
     if not authorization.startswith("Bearer "):
@@ -33,8 +23,8 @@ def _require_auth(authorization: str = Header(...)) -> str:
 _PROVIDER_CATALOG: List[Dict[str, Any]] = [
     {"provider":"groq","model":"llama-3.3-70b-versatile","tier":1,"type":"cloud","env_var":"GROQ_API_KEY","price_in":0.00059,"price_out":0.00079,"description":"Groq LPU - Llama 3.3 70B"},
     {"provider":"groq","model":"llama-3.1-8b-instant","tier":2,"type":"cloud","env_var":"GROQ_API_KEY","price_in":0.00005,"price_out":0.00008,"description":"Groq LPU - Llama 3.1 8B"},
-    {"provider":"google","model":"gemini-1.5-pro","tier":3,"type":"cloud","env_var":"GEMINI_API_KEY","price_in":0.00125,"price_out":0.005,"description":"Gemini 1.5 Pro"},
-    {"provider":"google","model":"gemini-1.5-flash","tier":4,"type":"cloud","env_var":"GEMINI_API_KEY","price_in":0.000075,"price_out":0.0003,"description":"Gemini 1.5 Flash"},
+    {"provider":"google","model":"gemini-3.8-flash","tier":3,"type":"cloud","env_var":"GEMINI_API_KEY","price_in":PRICE_TABLE["gemini-3.8-flash"][0],"price_out":PRICE_TABLE["gemini-3.8-flash"][1],"description":"Gemini 3.8 Flash"},
+    {"provider":"google","model":"gemini-3.5-flash-lite","tier":4,"type":"cloud","env_var":"GEMINI_API_KEY","price_in":PRICE_TABLE["gemini-3.5-flash-lite"][0],"price_out":PRICE_TABLE["gemini-3.5-flash-lite"][1],"description":"Gemini 3.5 Flash-Lite"},
     {"provider":"ollama","model":"llama3:8b","tier":5,"type":"local","env_var":None,"price_in":0.0,"price_out":0.0,"description":"Ollama local - Llama 3 8B"},
 ]
 
@@ -57,42 +47,19 @@ class _CostTracker:
 
 _cost_tracker = _CostTracker()
 
-def _build_chain():
-    warnings_out = []
-    clients = []
-    groq_key = _get_key("GROQ_API_KEY")
-    gemini_key = _get_key("GEMINI_API_KEY")
-    try:
-        from llm.groq_client import GroqClient
-        if groq_key:
-            clients.append(GroqClient(model="llama-3.3-70b-versatile", api_key=groq_key))
-            clients.append(GroqClient(model="llama-3.1-8b-instant", api_key=groq_key))
-        else:
-            warnings_out.append("GROQ_API_KEY not set - Groq skipped")
-    except ImportError as e:
-        warnings_out.append(f"GroqClient unavailable: {type(e).__name__}")
-    try:
-        from llm.gemini_client import GeminiClient
-        if gemini_key:
-            clients.append(GeminiClient(model="gemini-1.5-pro", api_key=gemini_key))
-            clients.append(GeminiClient(model="gemini-1.5-flash", api_key=gemini_key))
-        else:
-            warnings_out.append("GEMINI_API_KEY not set - Gemini skipped")
-    except ImportError as e:
-        warnings_out.append(f"GeminiClient unavailable: {type(e).__name__}")
-    try:
-        from llm.ollama_client import OllamaClient
-        clients.append(OllamaClient(model="llama3:8b"))
-    except ImportError as e:
-        warnings_out.append(f"OllamaClient unavailable: {type(e).__name__}")
-    return clients, warnings_out
-
 def _key_status():
     return {
-        "GROQ_API_KEY": bool(_get_key("GROQ_API_KEY")),
-        "GEMINI_API_KEY": bool(_get_key("GEMINI_API_KEY")),
+        "GROQ_API_KEY": any(k.strip() for k in _settings.groq_api_keys),
+        "GEMINI_API_KEY": any(k.strip() for k in _settings.gemini_api_keys),
         "OLLAMA": True,
     }
+
+
+def _build_chain():
+    from llm.manager import build_default_chain
+    return build_default_chain(), [f"{key} not set" for key, configured in _key_status().items()
+                                   if not configured]
+
 
 router = APIRouter(prefix="", tags=["LLM"])
 
@@ -157,6 +124,8 @@ def list_providers(_user: str = Depends(_require_auth)):
     key_status = _key_status()
     providers = []
     for p in _PROVIDER_CATALOG:
+        if p["provider"] == "ollama":
+            p = dict(p, model=_settings.OLLAMA_MODEL, description="Configured Ollama model")
         env_var = p.get("env_var")
         configured = True if env_var is None else key_status.get(env_var, False)
         providers.append(ProviderItem(
@@ -187,7 +156,6 @@ def chat(body: ChatRequest, _user: str = Depends(_require_auth)):
         raise HTTPException(403, "System instructions are managed by the server")
     messages.append(LLMMessage("user", mask(body.question)))
     fallback_trail = []
-    last_error = None
     for client in clients:
         label = f"{client.__class__.__name__.replace('Client','').lower()}:{client.model}"
         fallback_trail.append(label)
@@ -205,8 +173,7 @@ def chat(body: ChatRequest, _user: str = Depends(_require_auth)):
                 prompt_tokens=response.prompt_tokens, completion_tokens=response.completion_tokens,
                 cost_usd=round(cost, 6), fallback_trail=fallback_trail, session_id=body.session_id,
             )
-        except Exception as e:
-            last_error = e
+        except Exception:
             continue
     raise HTTPException(status_code=503, detail="Providers unavailable")
 

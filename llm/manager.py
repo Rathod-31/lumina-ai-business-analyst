@@ -1,6 +1,6 @@
 """LLM manager: fallback chain + orchestration.
 
-Fallback chain (default): Groq 70b -> Groq 8b -> Gemini Pro -> Gemini Flash -> Ollama llama3:8b.
+Fallback chain (default): Groq 70b -> Groq 8b -> Gemini Flash -> Gemini Flash-Lite -> Ollama llama3:8b.
 
 On each request the manager:
   1. checks the semantic cache and returns on hit;
@@ -58,7 +58,6 @@ class LLMManager:
 
         msgs = list(messages) if messages else [LLMMessage("user", question)]
         prompt_text = " ".join(m.content for m in msgs)
-        last_error: Optional[Exception] = None
 
         # 2) iterate the chain in order
         for client in self.clients:
@@ -69,18 +68,15 @@ class LLMManager:
             try:
                 resp = client.complete(list(msgs))
             except FALLBACK_TRIGGERS as e:
-                last_error = e
                 self.fallback_log.append(f"{client.model}:{e.__class__.__name__}")
                 continue
             except Exception as e:
-                last_error = e
                 self.fallback_log.append(f"{client.model}:unexpected:{e.__class__.__name__}")
                 continue
 
             # 3) validate
             vr = self.validator.validate(resp.text, expect=expect, min_length=min_length)
             if not vr.ok:
-                last_error = LLMError(f"validation failed: {vr.reason}")
                 self.fallback_log.append(f"{client.model}:invalid:{vr.reason}")
                 continue
 
@@ -96,54 +92,23 @@ class LLMManager:
             return resp
 
         raise LLMError(
-            f"All LLM clients failed. Trail: {self.fallback_log}. Last error: {last_error}"
+            f"All LLM clients failed. Trail: {self.fallback_log}"
         )
 
 
 def build_default_chain() -> List[LLMClientBase]:
-    """
-    Wire the real 5-step fallback chain from settings.
-    Reads GROQ_API_KEY and GEMINI_API_KEY via Pydantic settings (which loads .env).
-    Returns empty list if no keys configured — caller must handle this.
-    """
-    try:
-        from config.settings import settings
-    except ImportError:
-        return []
-
-    import os
-
-    # Read keys — settings object has already loaded .env
-    groq_key   = getattr(settings, "GROQ_API_KEY",   None) or os.environ.get("GROQ_API_KEY",   "")
-    gemini_key = getattr(settings, "GEMINI_API_KEY",  None) or os.environ.get("GEMINI_API_KEY", "")
-    ollama_url = getattr(settings, "OLLAMA_BASE_URL", "http://localhost:11434")
-    ollama_model = getattr(settings, "OLLAMA_MODEL",  "llama3:8b")
+    """Build the ordered chain shared by the orchestrator and admin chat."""
+    from config.settings import settings
+    from llm.gemini_client import GeminiClient
+    from llm.groq_client import GroqClient
+    from llm.ollama_client import OllamaClient
 
     clients: List[LLMClientBase] = []
-
-    # Groq
-    if groq_key:
-        try:
-            from llm.groq_client import GroqClient
-            clients.append(GroqClient(model="llama-3.3-70b-versatile", api_key=groq_key))
-            clients.append(GroqClient(model="llama-3.1-8b-instant",    api_key=groq_key))
-        except ImportError:
-            pass
-
-    # Gemini
-    if gemini_key:
-        try:
-            from llm.gemini_client import GeminiClient
-            clients.append(GeminiClient(model="gemini-1.5-pro",   api_key=gemini_key))
-            clients.append(GeminiClient(model="gemini-1.5-flash",  api_key=gemini_key))
-        except ImportError:
-            pass
-
-    # Ollama (always last resort)
-    try:
-        from llm.ollama_client import OllamaClient
-        clients.append(OllamaClient(model=ollama_model))
-    except ImportError:
-        pass
-
+    for factory, keys, models in (
+        (GroqClient, settings.groq_api_keys, ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")),
+        (GeminiClient, settings.gemini_api_keys, ("gemini-3.8-flash", "gemini-3.5-flash-lite")),
+    ):
+        if keys and keys[0].strip():
+            clients.extend(factory(model=model, api_key=keys[0].strip()) for model in models)
+    clients.append(OllamaClient())
     return clients
