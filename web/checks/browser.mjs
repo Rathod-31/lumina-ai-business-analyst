@@ -26,7 +26,8 @@ for (const width of [1360,390,320]){
  assert(await page.locator('.steps b').evaluateAll(els=>els.every(el=>{
    const range=document.createRange()
    range.selectNodeContents(el)
-   return range.getClientRects().length===1
+   const rects=Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0)
+   return rects.length>0&&Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top))<=1
  })), 'Step number wrapped at '+width)
  // Check both the chart boundary and the actual relative bar heights.
  const expected=[421600,346800,288400,216000,163200,132000]
