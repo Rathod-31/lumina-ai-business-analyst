@@ -17,7 +17,7 @@ cleanup() {
     fi
     if [ -n "$container" ]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
     docker image rm "$project:probe" >/dev/null 2>&1 || true
-    rm -f "$work/source.json" "$work/compose.json"
+    rm -f "$work/source.json" "$work/compose.json" "$work/gateway.log"
     rmdir "$work"
     docker volume rm "$volume" >/dev/null
 }
