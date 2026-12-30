@@ -1,0 +1,29 @@
+name: Workspace UI
+on:
+  push:
+    branches: [saas/phase-2-workspace, main]
+    paths: ['web/**', '.github/workflows/workspace-ui.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/workspace-ui.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --package-lock-only --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-lock
+          path: web/package-lock.json
+          retention-days: 2
