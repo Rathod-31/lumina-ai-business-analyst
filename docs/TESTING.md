@@ -37,3 +37,35 @@ unset LUMINA_LOAD_USER LUMINA_LOAD_PASSWORD
 Each virtual user logs in once and requests regional revenue before starting the regular task mix. The run fails on any recorded request failure or zero successful analyses. A successful analysis requires a verified SQL answer with at least one region, unique region names, numeric totals and a matching row count. Independent numeric accuracy is tested in the regression suite. A successful health request alone cannot pass this check.
 
 This is a smoke test for a single process with a shared synthetic identity. Keep the request rate within the service's authentication and API limits. Use HTTPS for non-loopback hosts. Keep credentials out of the repository, command arguments and reports. The command does not register users, modify sales or invoke a hosted model. Analysis requests can create test session history.
+
+## Repeatable analysis benchmark on Linux
+
+From the repository root in a Python environment with the test dependencies installed, run the following command. It starts one disposable Uvicorn worker on a random loopback port and uses a temporary system database, generated sales and eight synthetic analyst accounts. It accepts no external target or real login credentials.
+
+```bash
+python -m scripts.benchmark_analysis
+```
+
+The benchmark logs in once per account and warms both queries before timing. Each batch sends 48 requests divided evenly among 1, 4 or 8 clients, with one outstanding request per client. The worker alone uses a limit of 1,000 requests per minute because all clients share a loopback IP. The application default remains 100. There is no think time or automatic client retry.
+
+- Regional revenue must match totals calculated in Python from the 1,000 raw sales rows.
+- The workflow must verify the revenue leader, order count and units sold for that region. The benchmark checks the answer, table and operation statuses. A wrong answer, unexpected model call, HTTP error or timeout fails the run.
+- JSON lines report response counts, throughput, nearest-rank p50 and p95 in milliseconds and process CPU seconds divided by elapsed seconds. One CPU core means one fully busy logical CPU. Timings exclude client-side answer checks. Throughput includes them.
+- The worker's resident memory is shown in MiB at the start, sampled peak and end of each batch. Sampling every 25 ms can miss brief peaks. File descriptors are counted at batch boundaries and again one second after clients close.
+
+Use repeated fresh runs on the same machine. The benchmark excludes browser rendering, TLS, the reverse proxy, hosted model latency and document retrieval. Readiness can be degraded with the lightweight test dependencies because RAG is absent. Check the reported components before comparing runs.
+
+### Phase 6.2 measurements
+
+Three fresh Python 3.12.16 workers ran consecutively on the same Linux host with the test dependencies. All 864 timed answers matched the synthetic records. Each row below shows the median of three batch statistics, except RSS, which shows the highest observed sample. The p95 values are medians of per-run p95s.
+
+| Query | Clients | Requests/s | p50 ms | p95 ms | CPU cores | Peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regional revenue | 1 | 14.33 | 67.72 | 75.91 | 0.39 | 191.9 |
+| Regional revenue | 4 | 39.67 | 95.50 | 132.36 | 1.06 | 196.8 |
+| Regional revenue | 8 | 32.15 | 224.86 | 344.00 | 1.26 | 203.1 |
+| Three-step workflow | 1 | 10.81 | 91.76 | 104.40 | 0.53 | 192.0 |
+| Three-step workflow | 4 | 16.61 | 223.81 | 412.67 | 1.19 | 198.0 |
+| Three-step workflow | 8 | 14.59 | 527.29 | 651.95 | 1.37 | 204.2 |
+
+Four clients produced the highest throughput among the tested levels for both workloads. With eight clients the workflow p95 ranged from 628 to 723 ms. After clients disconnected, worker RSS was 203.9–204.2 MiB with 17–18 open file descriptors. A longer run would be needed to evaluate memory growth. RAG was offline, so readiness reported degraded throughout. Repeat with the intended deployment stack, request limits and representative data before setting a capacity target.
