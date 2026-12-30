@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumina AI · Sales explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#11263b;font:15px/1.5 "Open Sans",Arial,sans-serif}button,select,a{font:inherit;color:inherit;cursor:pointer}button,select{background:white;border:1px solid #d9e1e7;border-radius:8px;padding:9px 15px;font-weight:600;font-size:14px}button:hover,select:hover{border-color:#008b7a}button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #169c90;outline-offset:3px}
+header{background:#10273c;color:white}.bar,main{width:min(1130px,92%);margin:auto}.bar,.line,.controls,.tabs,.identity{display:flex;align-items:center;gap:12px}.bar,.line,.controls{justify-content:space-between}.bar{height:73px}.identity{font-size:22px;font-weight:700;letter-spacing:-.7px}.bar a{text-decoration:none;font-size:14px;color:#d6e1e9}.bar a:hover{text-decoration:underline}.eyebrow,small{font:700 11px/1.5 "DejaVu Sans Mono",monospace;letter-spacing:1.35px;text-transform:uppercase}.eyebrow{color:#037665}.label{background:#244257;color:#adf4df;border-radius:5px;letter-spacing:.8px;padding:4px 8px;margin-left:9px}
+main{padding:37px 0}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4vw,43px);letter-spacing:-1.9px;line-height:1.18;margin:7px 0 8px}p{color:#53687a}h2{font-size:21px;letter-spacing:-.65px}.controls{margin:28px 0 15px;flex-wrap:wrap}.tabs{gap:3px;padding:4px;background:#e4eaf0;border-radius:10px}.tabs button{border:0;background:transparent;padding:8px 18px;color:#42586c}.tabs [aria-pressed=true]{background:white;color:#10273c;box-shadow:0 1px 4px #18335224}label{font-size:13px;color:#526579}select{margin-left:8px;color:#142d42;padding-right:24px}
+.grid{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(250px,1fr);gap:18px}.panel,aside{border-radius:15px;padding:26px 28px}.panel{background:white;border:1px solid #dfe5ea;box-shadow:0 3px 8px #20374a04}.status{background:#e3f6ed;color:#08694e;padding:5px 10px;font-size:12px;font-weight:600;border-radius:30px;white-space:nowrap}.status.warn{background:#fff4d7;color:#81591b}
+#plot{margin:24px 0 12px;display:grid;gap:17px}.row{display:grid;grid-template-columns:var(--label,92px) 1fr 114px;gap:12px;align-items:center;font-size:14px}.value{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}.rail{background:#edf2f5;border-radius:4px;overflow:hidden}.fill{height:21px;background:#7da8bd;border-radius:4px}.best{background:#078c79}aside{color:white;background:#102c41;display:flex;flex-direction:column;justify-content:center;gap:13px}aside small{color:#8ce2ce}aside h2{font-size:32px;line-height:1.18;overflow-wrap:anywhere}aside p{color:#c6d8e6;font-size:14px}#metric{font-size:35px;font-weight:700;letter-spacing:-1.2px;line-height:1.2}.divider{border-top:1px solid #355265;padding-top:14px}details{margin-top:23px;border-top:1px solid #e3e9ec;padding-top:14px;font-size:13px}summary{cursor:pointer;font-weight:600;color:#006e62}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:14px 0 2px;font-family:monospace;background:#eef4f6;padding:15px;border-radius:8px}.examples{display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin:14px 0 24px}.examples button{text-align:left;display:flex;align-items:center;justify-content:space-between;padding:15px 17px;gap:10px}.examples button:after{content:'↗';color:#008574;font-size:17px}.examples [aria-pressed=true]{border-color:#008574;background:#eaf8f5}h3{margin-top:27px;font-size:17px}footer{display:flex;justify-content:space-between;border-top:1px solid #dae2e8;padding-top:16px;font-size:12px;color:#566979;gap:10px;flex-wrap:wrap}.note{white-space:pre-line;line-height:1.65}.line{flex-wrap:wrap}.route{font-size:12px;margin-top:5px;color:#607486}#retry{margin-top:12px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.examples{grid-template-columns:1fr 1fr}.row{font-size:13px}.panel,aside{padding:22px}main{padding:25px 0}}@media(max-width:540px){.examples{grid-template-columns:1fr}.label{display:none}.controls{gap:14px}.tabs{width:100%}.tabs button{flex:1;padding:8px}.row{grid-template-columns:minmax(0,1fr) auto;gap:4px}.rail{grid-row:2;grid-column:1/3}.fill{height:12px}#plot{gap:13px}.panel,aside{padding:19px 17px}.bar{height:60px}.identity{font-size:19px}#metric{font-size:30px}h2{font-size:18px}}
+</style></head><body>
+<header><div class="bar"><div class="identity"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#74e8c6" d="M3 27V5h6v17h19v5zM13 18V9h5v9zm9 0V2h5v16z"/></svg>Lumina AI <small class="label">Interactive demo</small></div><a href="https://github.com/Rathod-31/lumina-ai-business-analyst">View on GitHub ↗</a></div></header>
+<main><div class="eyebrow">Business analytics &nbsp; / &nbsp; Sample workspace</div><h1>Sales explorer</h1>
+<p>Explore 1,000 synthetic sales records. Choose a metric or try a question below to see the evidence.</p>
+<div class="controls"><div class="tabs" id="tabs"><button data-m="revenue">Revenue</button><button data-m="units">Units sold</button><button data-m="orders">Orders</button></div>
+<label>Group by <select id="group"><option value="region">Region</option><option value="category">Category</option><option value="segment">Customer segment</option><option value="quarter">Quarter</option></select></label></div>
+<div class="grid" aria-live="polite" id="output"><section class="panel"><div class="line"><h2 id="question">Loading sales data…</h2><span class="status" id="status">Working</span></div><div class="route" id="route"></div>
+<div id="plot"></div><details id="proof"><summary>Inspect SQL and evidence</summary><pre id="evidence"></pre></details><button hidden id="retry">Try again</button></section>
+<aside><small id="label">Analysis</small><h2 id="leader"></h2><div id="metric"></div><p id="explain"></p><p class="divider" id="note">Read-only demo · Synthetic records</p></aside></div>
+<h3>Try a guided question</h3><div class="examples" id="examples">
+<button data-key="products">Top 5 products by revenue</button><button data-key="workflow">Explore the leading region</button><button data-key="budget">Compare sales and budget</button>
+<button data-key="policy">Find the travel allowance</button><button data-key="missing">Ask about a missing policy</button><button data-key="hinglish">Har region ke top 2 products</button></div>
+<footer><span>Built by Bharat Rathod · Python, FastAPI, LangGraph &amp; SQLite</span><span>Sample data only · No sign-in or uploads</span></footer></main>
+<script>
+const $=id=>document.getElementById(id), put=(id,s)=>$(id).textContent=s;
+let m='revenue',key='',seq=0;
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+function el(cls,text=''){let x=document.createElement('div');x.className=cls;x.textContent=text;return x}
+function render(d,k){
+const empty=d.status==='no_evidence',rows=d.rows;
+put('question',d.question);put('status',empty?'No evidence':'✓ Evidence checked');$('status').classList.toggle('warn',empty);
+put('route',({sql_only:'Sales database',both:'Sales database + document',rag_only:'Document search'})[d.route]+'  ·  '+(rows.length?rows.length+' result'+(rows.length===1?'':'s'):'Sample policy'));
+put('evidence',[d.sql,d.analysis.replaceAll('**','')].filter(Boolean).join('\n\n'));
+$('proof').hidden=false;$('proof').open=false;
+const plot=$('plot');plot.replaceChildren();
+if(!rows.length||k==='workflow'){
+plot.append(el('note',d.analysis.replaceAll('**','')));put('label',k==='workflow'?'Three-step analysis':'Document search');put('leader',k==='workflow'?'Region review':empty?'No matching passage':d.sources[0].file);put('metric','');
+put('explain',k==='workflow'?'Rank regions by revenue, then count orders and units for the leader.':empty?'The policy does not mention a parking code. Lumina leaves the answer open.':d.sources[0].excerpt);
+put('note',k==='workflow'?'Each sales row counts as one order.':empty?'Try the travel allowance question to see a cited answer.':'Source · '+d.sources[0].file+' · Page '+d.sources[0].page);return}
+const metric=Object.keys(rows[0]).at(-1),name=r=>Object.values(r).slice(0,-1).join(' · '),values=rows.map(r=>r[metric]),max=Math.max(...values),sum=values.reduce((a,b)=>a+b,0),winner=rows[values.indexOf(max)];
+plot.style.setProperty('--label',k==='hinglish'?'205px':k==='products'?'164px':'94px');
+rows.forEach(r=>{let row=el('row'),rail=el('rail'),fill=el('fill'+(r===winner?' best':''));fill.style.width=(100*r[metric]/max)+'%';rail.append(fill);row.append(el('',name(r)),rail,el('value',fmt(r[metric])));plot.append(row)});
+if(k==='budget'){put('label','Document comparison');put('leader','West');put('metric',fmt(rows.find(r=>r.region==='West').total_revenue));put('explain','Recorded revenue · '+d.sources[0].excerpt);put('note','West.txt · Page 1. No variance calculated because currency and period are unconfirmed.');return}
+const unit=({total_revenue:'revenue',total_units:'units sold',order_count:'orders'})[metric];
+put('label','Highest '+unit);put('leader',name(winner));put('metric',fmt(max));put('explain',name(winner)+' accounts for '+(100*max/sum).toFixed(1)+'% of the '+unit+' shown.');
+put('note','Total shown · '+fmt(sum)+(metric==='total_revenue'?' in unspecified currency units':' '+unit));
+}
+async function load(k){key=k;const id=++seq;
+document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',String(k.startsWith(b.dataset.m+'-'))));
+document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===k)));
+$('retry').hidden=true;put('status','Checking…');
+try{const r=await fetch('/demo/'+k);if(!r.ok)throw Error();const d=await r.json();if(id===seq)render(d,k)}
+catch(e){if(id!==seq)return;put('question','Unable to load this analysis');put('status','Unavailable');$('plot').replaceChildren();$('proof').hidden=true;$('retry').hidden=false;for(const field of ['leader','label','metric','explain','route','note'])put(field,'')}}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{m=b.dataset.m;load(m+'-'+$('group').value)});
+$('group').onchange=()=>load(m+'-'+$('group').value);
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{load(b.dataset.key);if(innerWidth<820)$('output').scrollIntoView({behavior:'smooth'})});
+$('retry').onclick=()=>load(key);load('revenue-region');
+</script></body></html>
