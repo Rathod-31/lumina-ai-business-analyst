@@ -21,9 +21,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run offline
+      - run: node checks/browser.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: web-lock
-          path: web/package-lock.json
-          retention-days: 2
+          name: workspace-preview
+          path: |
+            web/Lumina.html
+            web/shots/
+          retention-days: 7
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
