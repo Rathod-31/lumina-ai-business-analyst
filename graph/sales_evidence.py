@@ -217,7 +217,7 @@ def groups(text, ranked):
         expected.add("month")
     for key in FIELDS:
         noun = rf"{key}s?"
-        if (re.search(rf"\b(by|each|across|per|which|compare|and|for every) (?:\d+ )?{noun}\b", text)
+        if (re.search(rf"\b(by|each|across|per|which|compare|and|for every|highest|lowest|top|bottom) (?:\d+ )?{noun}\b", text)
                 or re.search(rf"\b{noun}[- ]wise\b", text)
                 or ranked and key not in ("month", "day", "year", "quarter") and re.search(rf"\b{noun}\b", text)):
             expected.add(key)
@@ -249,7 +249,24 @@ def check_sales(state, rows, today):
     info = state["sales_metric"]
     cap, fingerprint = state.pop("_sales_receipt")
     require(receipt(question, state["sql"], info, rows, cap) == fingerprint)
-    text = " ".join(question.lower().split())
+    text = " ".join(question.lower().split()).rstrip("?.!").rstrip()
+    require(not re.search(r"\b(cancel(?:l?ed|lations?)|delivered|pending|returned|completed|shipped|"
+                          r"refunded|unpaid|paid|failed|order status)\b", text))
+    require(not re.search(r"\b(no|zero|without|0) (recorded )?(orders?|sales|revenue|transactions?)\b", text))
+    if re.search(r"\bcompare\b.*\b(with|to) (last|previous) year\b", text):
+        require(_CALENDAR_COMPARE.fullmatch(text) or re.fullmatch(
+            r"compare year-to-date revenue in (north|south|east|west|central) with last year", text))
+    elif not text.startswith("compare "):
+        text = re.sub(r"\b(year[ -]to[ -]date|ytd)\b", "this year", text)
+    numbers = "one two three four five six seven eight nine ten".split()
+    for n, word in enumerate(numbers, 1):
+        text = re.sub(rf"\b(top|bottom|which) {word}\b", rf"\g<1> {n}", text)
+    text = re.sub(r"\bwhich (\d+) customers spent the most\b", r"top \1 customers by revenue", text)
+    text = re.sub(r"\bwhich (\d+) customers spent the least\b", r"bottom \1 customers by revenue", text)
+    require(not re.search(r"\bwhich \d+ (products?|customers?|regions?|categories|months?|quarters?)\b", text))
+    text = re.sub(r"\bbest (?=(month|year|quarter|day) by (sales|revenue)\b)", "highest ", text)
+    text = re.sub(r"\bworst (?=(month|year|quarter|day) by (sales|revenue)\b)", "lowest ", text)
+    require(not re.search(r"\b(best(?! selling)|worst)\b", text))
     text = re.sub(r"\bbikri\b", "sales", text)
     for term, replacement in [
         (r"product categor(?:y|ies)|categories", "category"), (r"customer segments?", "segment"),

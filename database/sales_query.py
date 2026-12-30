@@ -48,7 +48,21 @@ RELATIVE = re.compile(r"\b(?:(?:this|last|previous|current) (?:month|quarter|yea
                       r"|(?:last|past) \d+ days?|today|yesterday)\b")
 
 
+_NUMBERS = {word: str(n) for n, word in enumerate(
+    "one two three four five six seven eight nine ten".split(), 1)}
+_STATUS = re.compile(r"\b(?:cancelled|canceled|cancellations?|delivered|pending|returned|"
+                     r"completed|shipped|refunded|unpaid|paid|failed|order status)\b")
+_ABSENT = re.compile(r"\b(?:zero|0|no|without) (?:recorded )?(?:sales|orders?|revenue|transactions?)\b")
+
+
 def normalize_sales(q):
+    q = q.rstrip("?.!").rstrip()
+    q = re.sub(r"\b(top|bottom|which) ([a-z]+)\b",
+               lambda m: m[1] + " " + _NUMBERS.get(m[2], m[2]), q)
+    q = re.sub(r"\bwhich (\d+) customers spent the (most|least)\b",
+               lambda m: ("top " if m[2] == "most" else "bottom ") + m[1] + " customers by revenue", q)
+    q = re.sub(r"\b(best|worst) (month|day|quarter|year) by (revenue|sales)\b",
+               lambda m: ("highest " if m[1] == "best" else "lowest ") + m[2] + " by " + m[3], q)
     # Match compound dimensions before their shorter entity names.
     q = re.sub(r"\bproduct categor(?:y|ies)\b", "category", q)
     q = re.sub(r"\bcustomer segments?\b", "segment", q)
@@ -105,6 +119,12 @@ def region_request(q):
 
 def sales_clarification(question):
     q = normalize_sales(" ".join(question.lower().split()))
+    if _STATUS.search(q):
+        return "Order status is unavailable in the sales data. Should I count all recorded orders?"
+    if _ABSENT.search(q):
+        return "This report only covers recorded transactions. Should I show products with recorded sales?"
+    if re.search(r"\bcompare\b.*\b(?:with|to) (?:last|previous) year\b", q):
+        return "Please include the comparison year, for example 'Compare revenue in West for January 2025 with last year'."
     if re.search(r"\bbikri\b", q):
         return ("Please specify a supported region or time period for sales. "
                 "Try 'West ki bikri batao' or 'Pichle mahine ki bikri dikhao'.")
@@ -247,6 +267,18 @@ def compile_sales(question, today=None):
                 r"bikri(?: (?:kitni|hui|hai|thi|batao|dikhao|by region|region wise))*[?!.]*", q):
             raise Unsupported
         q = re.sub(r"\bbikri\b", "sales", q)
+    if _STATUS.search(q) or _ABSENT.search(q):
+        raise Unsupported
+    if re.search(r"\b(?:best(?! selling)|worst)\b", q):
+        raise Unsupported
+    # A remaining quantity after "which" was not mapped to a supported rank.
+    if re.search(r"\bwhich \d+ (?:products?|customers?|regions?|categories|months?|quarters?)\b", q):
+        raise Unsupported
+    if re.search(r"\b(?:top|bottom|which) (?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+                 r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)\b", q):
+        raise Unsupported
+    if not q.startswith("compare "):
+        q = re.sub(r"\b(?:year[ -]to[ -]date|ytd)\b", "this year", q)
     exclude, split_regions = region_request(q)
     q = re.sub(r"\bside by side\b", "separately", q)
     comparison = re.fullmatch(r"compare year-to-date revenue in (north|south|east|west|central) with last year", q)
@@ -275,6 +307,8 @@ def compile_sales(question, today=None):
                f"(s.sale_date >= '{start}' AND s.sale_date < '{stop}')) "
                f"GROUP BY {DIMENSIONS['year']} ORDER BY year")
         return SalesQuery(sql, "total_revenue", ("year",), scope, None)
+    if re.search(r"\bcompare\b.*\b(?:with|to) (?:last|previous) year\b|\byear[ -]to[ -]date\b", q):
+        raise Unsupported
     if re.search(r"\b(profits?|margin|costs?|discounts?|median|growth|percentage|refunds?|yoy|mom|since|before|after|excluding|except|above|below|over|under|more than|less than|per capita)\b|[<>%]", q):
         raise Unsupported
     if re.search(r"\b(?:growth rate|versus|vs|percent|ratio|change|percentile|per order|per transaction|per unit|fiscal|city|cities|countries|country|channel|state|store|week by week)\b", q):
