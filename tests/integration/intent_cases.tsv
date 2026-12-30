@@ -1,0 +1,120 @@
+sql_only	Monthly revenue for the southern territory
+sql_only	Give me the order count
+sql_only	Which product brought in most revenue?
+sql_only	Sales by customer last month
+sql_only	What is our average deal size?
+sql_only	Count unique buyers
+sql_only	Sum turnover by territory
+sql_only	How many orders did we receive yesterday?
+sql_only	List customers with orders above 500
+sql_only	Show sales in the West
+sql_only	Kul sales kitni hai?
+sql_only	Region wise revenue dikhao
+sql_only	Count transactions for Q1
+sql_only	What were our revenues in 2025?
+sql_only	Rank products by units sold
+sql_only	Show the top 3 customers
+sql_only	How many products are there?
+sql_only	Total sales for April
+sql_only	Which region has the fewest customers?
+sql_only	Break down sales by month
+rag_only	Quote the termination clause from my agreement
+rag_only	What is the refund window in our policy?
+rag_only	Find the candidate email in the resume
+rag_only	Who signed the uploaded contract?
+rag_only	Which city is listed in plans.txt?
+rag_only	Compare the two PDFs
+rag_only	What does the annual report say about revenue?
+rag_only	Explain the outlook from the file
+rag_only	Extract the invoice number from this document
+rag_only	PDF mein phone number kya hai?
+rag_only	Find the value in sales.csv
+rag_only	What are the key risks in our report?
+rag_only	Does the attachment mention deadlines?
+rag_only	According to the PDF what was the sales forecast?
+rag_only	Show me the compliance policy
+rag_only	Find renewal dates in the contract
+rag_only	Summarize the uploaded meeting notes
+rag_only	What is the customer count in my file?
+rag_only	What is in the project roadmap?
+rag_only	What was mentioned in the briefing note?
+both	Why did orders fall last month?
+both	Compare database totals with targets in the annual report
+both	What caused the sudden decline in sales?
+both	Which factors explain the revenue decline?
+both	Show sales by region and summarize the report
+both	Compare actuals to the budget PDF
+both	Why is customer churn increasing?
+both	Find the sales drivers for West
+both	Sales kam kyu hui?
+both	Explain the drop in transactions
+both	Summarize goals.pdf and show total revenue
+both	Compare SQL results against this file
+both	Show units sold and quote the policy
+both	What are the reasons for fewer orders?
+both	Why did North revenue drop in Q3?
+both	Reconcile actual orders against the plan in the document
+analytics_focus	Forecast demand for the next 3 months
+analytics_focus	Predict churn by customer
+analytics_focus	Detect revenue anomalies
+analytics_focus	Find outliers in order sizes
+analytics_focus	Cluster customers by spend
+analytics_focus	Estimate next quarter sales
+analytics_focus	Run RFM analysis
+analytics_focus	Which customers are at risk?
+analytics_focus	Check for unusual patterns
+analytics_focus	Project revenue for next year
+analytics_focus	What if we increase prices?
+analytics_focus	Segment customers by frequency
+analytics_focus	Show projected demand
+analytics_focus	Find a sudden spike in sales
+analytics_focus	Forecast total sales by region
+analytics_focus	What is the correlation between sales and discounts?
+general	Hello
+general	Hey Lumina!
+general	Good evening
+general	Namaste
+general	Thank you so much
+general	Who are you?
+general	What can you do?
+general	How can you help me?
+general	What is revenue?
+general	Explain customer churn
+general	What is gross margin?
+general	What does ROI mean?
+general	Define working capital
+general	What is a KPI?
+general	Profit kya hai?
+general	What is the difference between revenue and profit?
+general	How do I calculate gross margin?
+general	What is SQL?
+general	Explain RAG in simple words
+general	Tum kya kar sakte ho?
+clarify	Compare them
+clarify	What about that?
+clarify	Do it
+clarify	Show me
+clarify	Analyze this
+clarify	Which is better?
+clarify	Why?
+clarify	Tell me more
+clarify	Explain
+clarify	Compare
+clarify	Show the trend
+clarify	Aur batao
+clarify	Forecast sales and summarize the file
+clarify	Show revenue and count customers
+clarify	Show orders and predict churn for customers
+clarify	Summarize it
+off_topic	Who won the cricket game?
+off_topic	Write me a love poem
+off_topic	How do I cook rice?
+off_topic	What is the capital of France?
+off_topic	Recommend a holiday destination
+off_topic	Tell me a joke
+off_topic	When is the next full moon?
+off_topic	What is the highest mountain?
+off_topic	Who wrote Hamlet?
+off_topic	What is the weather tomorrow?
+off_topic	How many moons does Saturn have?
+off_topic	What is the best pizza topping?

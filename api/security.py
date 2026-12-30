@@ -37,13 +37,17 @@ def authenticate(username: str, password: str) -> bool:
 
 def create_access_token(subject: str, expires_minutes: Optional[int] = None) -> str:
     exp = datetime.now(timezone.utc) + timedelta(minutes=expires_minutes or settings.JWT_EXPIRE_MINUTES)
-    payload = {"sub": subject, "exp": exp}
+    payload = {"sub": subject, "exp": exp, "ver": 2}
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 
 def decode_token(token: str) -> Optional[str]:
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-        return payload.get("sub")
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
+                             options={"require_exp": True, "require_sub": True})
+        user = payload.get("sub")
+        if payload.get("ver") != 2 or not user or user.casefold() in {"admin", "guest"}:
+            return None
+        return user
     except JWTError:
         return None

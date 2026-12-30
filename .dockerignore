@@ -32,3 +32,13 @@ README.md
 docs/
 tmp/
 temp/
+
+# Runtime-only inputs, including local database snapshots and uploaded files.
+.env
+.env.*
+**/.env
+**/.env.*
+storage/
+*.db
+*.db-*
+*.sqlite*

@@ -46,24 +46,25 @@ class SQLSafetyValidator:
         if parsed is None:
             return SafetyResult(False, "no statement parsed")
         # must be a SELECT (or CTE ending in select)
-        if not isinstance(parsed, (exp.Select, exp.Union, exp.With)):
+        if not isinstance(parsed, (exp.Select, exp.Union)):
             return SafetyResult(False, f"only SELECT allowed, got {type(parsed).__name__}")
         # scan for any forbidden keyword nodes
         upper = raw.upper()
         for kw in FORBIDDEN:
             if re.search(rf"\b{kw}\b", upper):
                 return SafetyResult(False, f"forbidden keyword: {kw}")
-        # enforce a LIMIT
-        safe = self._ensure_limit(parsed)
-        return SafetyResult(True, sanitized_sql=safe)
-
-    def _ensure_limit(self, parsed: exp.Expression) -> str:
+        # The outer result is bounded even for unions and explicit client limits.
         try:
-            if isinstance(parsed, exp.Select) and not parsed.args.get("limit"):
+            limit = parsed.args.get("limit")
+            if limit is not None:
+                value = limit.expression
+                if not isinstance(value, exp.Literal) or not value.is_int or int(value.this) < 0:
+                    return SafetyResult(False, "A nonnegative integer row limit is required")
+            if limit is None or int(limit.expression.this) > self.max_rows:
                 parsed = parsed.limit(self.max_rows)
+            return SafetyResult(True, sanitized_sql=parsed.sql(dialect=self.dialect))
         except Exception:
-            pass
-        return parsed.sql(dialect=self.dialect)
+            return SafetyResult(False, "Unable to enforce row limit")
 
     def timeout_prefix(self) -> str:
         """A statement-timeout hint for Postgres (applied by the connector)."""

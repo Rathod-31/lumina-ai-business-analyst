@@ -1,0 +1,28 @@
+general	Hey, what can you help with?
+general	Explain the term gross profit
+general	Cash flow kya hai?
+general	What is customer churn?
+sql_only	What were our sales in the past 30 days?
+sql_only	Count distinct customers in March
+sql_only	How much did we sell in December?
+sql_only	Split turnover by product
+rag_only	List the exclusions in the insurance policy
+rag_only	Pull the due date from the attached statement
+rag_only	Who approved this memo?
+rag_only	Look up the vendor in purchases.csv
+both	Why have transaction volumes fallen?
+both	Show sales by customer and check targets in targets.pdf
+both	Compare database orders against the report
+both	Reconcile recorded sales with goals in the file
+analytics_focus	Predict next week's order volume
+analytics_focus	Spot anomalous changes in sales
+analytics_focus	What is the forecast for demand next month?
+analytics_focus	List unusual spikes in orders
+clarify	Compare these
+clarify	What about the other one?
+clarify	More
+clarify	Give me a breakdown
+off_topic	Is there a train to Mumbai tonight?
+off_topic	How tall is the Eiffel Tower?
+off_topic	Explain photosynthesis
+off_topic	Suggest a movie for Sunday

@@ -7,6 +7,7 @@ breaks. Integrates with the Phase 2 token budget + Prometheus metrics.
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Dict
 
@@ -21,6 +22,9 @@ PRICE_TABLE: Dict[str, tuple] = {
     "llama3-70b-8192": (0.00059, 0.00079),
     "mixtral-8x7b-32768": (0.00024, 0.00024),
     
+    # Gemini text pricing, USD per 1K tokens. Flash promotional rates end in 2026.
+    "gemini-3.8-flash": (0.00075, 0.00375) if datetime.now(timezone.utc).year < 2027 else (0.0015, 0.0075),
+    "gemini-3.5-flash-lite": (0.0003, 0.0025),
     # Gemini models
     "gemini-1.5-pro": (0.00125, 0.005),
     "gemini-1.5-flash": (0.000075, 0.0003),

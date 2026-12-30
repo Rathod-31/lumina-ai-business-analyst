@@ -27,10 +27,14 @@ def fail(name, err):       RESULTS.append(("FAIL", name, str(err))); print(f"  [
 
 def section(t): print("\n" + "=" * 62 + f"\n {t}\n" + "=" * 62)
 
-DB_URL = "sqlite:///" + os.path.join(tempfile.gettempdir(), "lumina_verify.sqlite3")
-
-
 def main():
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory(prefix="lumina-verify-") as tmp:
+        with patch.dict(os.environ, {"LUMINA_STORAGE_DIR": os.path.join(tmp, "storage")}):
+            return verify("sqlite:///" + os.path.join(tmp, "sample.sqlite3"))
+
+
+def verify(DB_URL):
     print("Lumina setup verification\n" + "-" * 62)
 
     # 1. CONFIG ---------------------------------------------------------------
@@ -47,7 +51,7 @@ def main():
     section("2. Database + sample data (SQLite)")
     try:
         from sample_data.generate import generate
-        c = generate(url=DB_URL, reset=True)["counts"]
+        c = generate(url=DB_URL)["counts"]
         assert c["sales"] == 1000
         ok("seed sample data", f"{c}")
     except Exception as e:

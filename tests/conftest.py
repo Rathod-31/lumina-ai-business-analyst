@@ -1,4 +1,5 @@
 """Shared pytest fixtures."""
+from contextlib import ExitStack
 import os
 import sys
 from types import SimpleNamespace
@@ -7,14 +8,25 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-DB_URL = "sqlite:///./sample_data/business.sqlite3"
+from tests.isolated_data import isolated_data
 
 
-@pytest.fixture(scope="session", autouse=True)
-def seeded_db():
+# These legacy scripts perform live requests at import time. Run explicitly only.
+collect_ignore = ["test_llm.py", "test_orchestrator.py", "test_sarvam.py", "test_traced_llm.py"]
+
+
+def pytest_configure(config):
+    # Fixture setup would be too late. Collection imports the global FastAPI app.
+    stack = ExitStack()
+    config.add_cleanup(stack.close)
+    config.lumina_url = stack.enter_context(isolated_data())
     from sample_data.generate import generate
-    generate(url=DB_URL, reset=True)
-    yield DB_URL
+    generate(url=config.lumina_url)
+
+
+@pytest.fixture(scope="session")
+def seeded_db(pytestconfig):
+    return pytestconfig.lumina_url
 
 
 class FakeRAGPipeline:
@@ -33,6 +45,10 @@ def orchestrator(seeded_db):
     from graph.orchestrator import Orchestrator
     conn = make_connector(seeded_db); conn.connect()
     safety = SQLSafetyValidator(dialect="sqlite", max_rows=1000)
-    return Orchestrator(PlannerAgent(), SQLAgent(conn, safety, default_semantic_layer()),
+    instance = Orchestrator(PlannerAgent(), SQLAgent(conn, safety, default_semantic_layer()),
                         RAGAgent(FakeRAGPipeline()), AnalyticsAgent(),
                         VisualizationAgent(), ReportAgent())
+    try:
+        yield instance
+    finally:
+        conn.close()

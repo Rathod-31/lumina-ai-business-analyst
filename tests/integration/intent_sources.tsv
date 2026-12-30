@@ -1,0 +1,28 @@
+rag_only	How long does the warranty last?
+rag_only	What is the cancellation deadline?
+rag_only	How many days of annual leave do we get?
+rag_only	What is needed to get my money refunded?
+analytics_focus	Can you detect unusual variations in the data?
+sql_only	Central ki bikri kitni hui?
+clarify	What was the firm's spending?
+off_topic	Who invented the telephone?
+off_topic	What is the best time to visit Goa?
+off_topic	How do I learn guitar?
+off_topic	Who painted the Mona Lisa?
+off_topic	Suggest a weekend trip to Nashik
+off_topic	How can I bake sourdough bread?
+off_topic	Guitar kaise seekhu?
+off_topic	Who was the first person on the moon?
+off_topic	Write a short poem about rain
+off_topic	Can you teach me to swim?
+off_topic	When was the steam engine invented?
+clarify	Which figures should we compare?
+clarify	Show the target
+clarify	Where is that amount coming from?
+rag_only	How many days of paid time off are allowed?
+rag_only	Can I get my money back?
+rag_only	When is the renewal date?
+rag_only	What are our payment terms?
+sql_only	South ki bikri batao
+sql_only	Show sales for East and North separately
+both	Show total revenue and find the conditions in policy.pdf

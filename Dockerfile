@@ -5,15 +5,19 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     curl \
     git \
-    libgomp1 \
+    libgomp1 tesseract-ocr tesseract-ocr-eng \
     libffi-dev \
     libssl-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+COPY requirements/ ./requirements/
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+# Match the tested Linux x86-64 CPU stack. Keep other architectures portable.
+RUN if [ "$(uname -m)" = x86_64 ]; then \
+      pip install --no-cache-dir --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.8.0+cpu && \
+      pip install --no-cache-dir -c requirements/full-linux-cpu-py311.lock -r requirements.txt; \
+    else pip install --no-cache-dir -r requirements.txt; fi && pip check
 RUN python -c "\
 from sentence_transformers import SentenceTransformer; \
 print('[model] Downloading all-MiniLM-L6-v2...'); \
@@ -31,6 +35,11 @@ COPY config/      ./config/
 COPY database/    ./database/
 COPY frontend/    ./frontend/
 COPY graph/       ./graph/
+COPY governance/ ./governance/
+COPY integrations/ ./integrations/
+COPY memory/ ./memory/
+COPY tools/ ./tools/
+COPY visualization/ ./visualization/
 COPY llm/         ./llm/
 COPY monitoring/  ./monitoring/
 COPY rag/         ./rag/
@@ -38,7 +47,6 @@ COPY reports/     ./reports/
 COPY sample_data/ ./sample_data/
 COPY scripts/     ./scripts/
 COPY alembic.ini  .
-COPY .env         .
 RUN mkdir -p \
     /app/storage/chromadb \
     /app/storage/documents \

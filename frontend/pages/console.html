@@ -1070,7 +1070,7 @@
                                 <div class="a-icon">⚡</div>
                                 <div class="a-name">FastAPI Backend</div>
                                 <div class="a-detail">68+ APIs</div>
-                                <div class="a-detail">port 8080</div>
+                                <div class="a-detail">port 8000</div>
                             </div>
                             <div style="font-size:24px;color:#3B82F6">→</div>
                             <div class="arch-node">
@@ -1538,7 +1538,7 @@
         async function api(endpoint) {
             try {
                 const r = await fetch(API + endpoint, { headers: hdrs() });
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!r.ok && !(endpoint === '/health' && r.status === 503)) throw new Error(`HTTP ${r.status}`);
                 return await r.json();
             } catch (e) {
                 console.warn('[API]', endpoint, e.message);
@@ -1588,35 +1588,23 @@
                 el.className = 'dot ' + (ok ? 'dot-green' : 'dot-amber');
             };
 
-            if (health) {
-                const c = health.components || health;
-                setDot('dot-api', true);
-                document.getElementById('sm-api').textContent = 'Active';
-                document.getElementById('ss-api').textContent = 'port 8080';
-
-                const dbOk = c.database?.status === 'ok' || c.database?.ok || health.status === 'ok';
-                setDot('dot-db', dbOk);
-                document.getElementById('sm-db').textContent = dbOk ? 'Online' : 'Issue';
-                document.getElementById('ss-db').textContent = c.database?.latency ? c.database.latency + 'ms' : 'SQLite';
-
-                const ragOk = c.rag?.status === 'ok' || c.rag_engine?.status === 'ok' || true;
-                setDot('dot-rag', ragOk);
-
-                const llmOk = c.llm?.status === 'ok' || c.llm_chain?.status === 'ok' || true;
-                setDot('dot-llm', llmOk);
-
-                const storOk = c.storage?.status === 'ok' || true;
-                setDot('dot-store', storOk);
-
-                document.getElementById('overall-status').textContent = '✅ ALL SYSTEMS OPERATIONAL';
-                document.getElementById('overall-status').style.color = '#10B981';
-            } else {
-                setDot('dot-api', false);
-                document.getElementById('sm-api').textContent = 'Error';
-                document.getElementById('ss-api').textContent = 'Cannot reach API';
-                document.getElementById('overall-status').textContent = '⚠️ API UNREACHABLE';
-                document.getElementById('overall-status').style.color = '#F59E0B';
+            const components = health?.components || {};
+            const indicators = {
+                api: [Boolean(health), 'API response'],
+                db: [components.database === true, components.business_data ? 'SQLite' : 'No sales data'],
+                rag: [components.rag === true, 'Local retrieval'],
+                llm: [false, 'Provider not probed'],
+                store: [components.storage === true && components.system_db === true, 'Files and system database']
+            };
+            for (const [id, [ok, detail]] of Object.entries(indicators)) {
+                setDot('dot-' + id, ok);
+                document.getElementById('sm-' + id).textContent = id === 'llm' ? 'Unverified' : ok ? 'Online' : 'Unavailable';
+                document.getElementById('ss-' + id).textContent = detail;
             }
+            const overall = document.getElementById('overall-status');
+            overall.textContent = health?.status === 'ok' ? 'CORE SERVICES READY'
+                : health?.status === 'degraded' ? 'LIMITED AVAILABILITY' : 'SERVICE UNAVAILABLE';
+            overall.style.color = health?.status === 'ok' ? '#10B981' : '#F59E0B';
 
             document.getElementById('last-check').textContent = new Date().toLocaleTimeString();
 
@@ -1627,7 +1615,7 @@
                 document.getElementById('kpi-reports').textContent = mon.reports || 0;
                 const ragChunks = mon.rag_chunks || 0;
                 document.getElementById('sm-rag').textContent = ragChunks + ' chunks';
-                document.getElementById('ss-rag').textContent = mon.rag_status === 'real' ? 'ChromaDB' : 'Stub mode';
+                document.getElementById('ss-rag').textContent = mon.rag_status === 'hybrid' ? 'Hybrid search' : mon.rag_status === 'full_text' ? 'Full-text search' : 'No indexed files';
                 document.getElementById('arch-rag-chunks').textContent = ragChunks + ' chunks';
             }
 
@@ -1649,11 +1637,6 @@
                 document.getElementById('kpi-docs').textContent = arr.length + ' / ' + chunkSum + 'ch';
             }
 
-            // LLM status
-            document.getElementById('sm-llm').textContent = 'Groq';
-            document.getElementById('ss-llm').textContent = 'mixtral-8x7b';
-            document.getElementById('sm-store').textContent = 'Healthy';
-            document.getElementById('ss-store').textContent = 'ChromaDB + SQLite';
         }
 
         // ── ACTIVITY FEED ───────────────────────────────────────────────

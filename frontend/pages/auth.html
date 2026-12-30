@@ -773,7 +773,7 @@
               <label class="form-label" for="username">Username</label>
             </div>
             <div class="input-wrap">
-              <input type="text" id="username" class="input-field" placeholder="e.g. admin or guest" required
+              <input type="text" id="username" class="input-field" placeholder="Your account name" required
                 autocomplete="username">
             </div>
           </div>
@@ -798,18 +798,7 @@
           </button>
         </form>
 
-        <div class="divider">Or 1-Click Instant Access</div>
-
-        <div class="quick-roles">
-          <button type="button" onclick="loginQuick('guest', 'guest')" class="quick-btn">
-            <span>⚡ <strong>Instant Guest Demo</strong> (No signup)</span>
-            <span style="color:var(--red);">Run Demo →</span>
-          </button>
-          <button type="button" onclick="loginQuick('admin', 'admin')" class="quick-btn admin">
-            <span>🔑 <strong>Admin Account</strong> (Full privileges)</span>
-            <span style="color:var(--blue-line);">Login →</span>
-          </button>
-        </div>
+        <p style="font-size:13px;line-height:1.5;margin:16px 0">New accounts require 12 or more password characters, up to 72 bytes. For a managed workspace, contact your operator for access.</p>
 
         <a href="/pages/landing.html" class="back-home">← Back to Landing Page</a>
       </div>
@@ -819,6 +808,13 @@
 
   <script>
     let mode = 'login';
+    fetch('/api/auth/options').then(r => r.json()).then(options => {
+      if (options.registration === false) {
+        document.getElementById('tab-register').hidden = true;
+        switchTab('login');
+        document.getElementById('authSub').textContent = 'Sign in with your operator-provided account.';
+      }
+    }).catch(() => {});
     let currentMode = 'db';
 
     // ═══════════════════════════════════════════════════════════════════════════════
@@ -994,13 +990,13 @@
     }
 
     function forgotPwdHint() {
-      alert("🔑 Demo Access Mode:\n\nClick '⚡ Instant Guest Demo' or '🔑 Admin Account' below for 1-click instant login!");
+      alert("Contact your workspace operator for help with your account.");
     }
 
     async function handleSubmit(e) {
       e.preventDefault();
       const user = document.getElementById('username').value.trim();
-      const pass = document.getElementById('password').value.trim();
+      const pass = document.getElementById('password').value;
       const btn = document.getElementById('submit-btn');
       const errBanner = document.getElementById('error-banner');
 
@@ -1019,23 +1015,12 @@
           body: JSON.stringify({ username: user, password: pass })
         });
 
-        if (!res.ok && mode === 'login') {
-          const regRes = await fetch(API_BASE + '/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: user, password: pass })
-          });
-          if (regRes.ok) {
-            res = regRes;
-          }
-        }
-
         const data = await res.json();
         if (res.ok && data.access_token) {
           localStorage.setItem('lumina_token', data.access_token);
           const params = new URLSearchParams(window.location.search);
           const redirect = params.get('redirect');
-          if (redirect && redirect.endsWith('.html')) {
+          if (redirect && /^[a-zA-Z0-9_-]+\.html$/.test(redirect)) {
             window.location.href = '/pages/' + redirect;
           } else {
             window.location.href = '/pages/home.html';
@@ -1053,13 +1038,6 @@
       }
     }
 
-    async function loginQuick(user, pass) {
-      if (mode !== 'login') switchTab('login');
-      document.getElementById('username').value = user;
-      document.getElementById('password').value = pass;
-      const btn = document.getElementById('submit-btn');
-      btn.click();
-    }
   </script>
 </body>
 

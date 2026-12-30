@@ -37,7 +37,8 @@ router = APIRouter(tags=["Anomaly Detection"])
 # ─────────────────────────────────────────────────────────────────────────────
 # Database path
 # ─────────────────────────────────────────────────────────────────────────────
-_DB_PATH = Path("sample_data/business.sqlite3")
+from config.settings import settings as _runtime_settings
+_DB_PATH = _runtime_settings.business_path
 
 # ─────────────────────────────────────────────────────────────────────────────
 # In-memory history (last 50 detections, cleared on restart)
