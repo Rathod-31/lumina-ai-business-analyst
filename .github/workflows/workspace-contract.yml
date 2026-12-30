@@ -1,0 +1,35 @@
+name: PostgreSQL workspace contract
+on:
+  push:
+    branches: [saas/phase-1-design, main]
+    paths:
+      - 'docs/phase1/*.sql'
+      - '.github/workflows/workspace-contract.yml'
+  pull_request:
+    paths:
+      - 'docs/phase1/*.sql'
+      - '.github/workflows/workspace-contract.yml'
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the isolation contract in a disposable PostgreSQL 16 database
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          docker run --detach --name workspace-test --network none -e POSTGRES_PASSWORD postgres:16
+          unset POSTGRES_PASSWORD
+          trap 'docker rm -f workspace-test' EXIT
+          for i in {1..60}; do
+            if docker exec workspace-test pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec workspace-test pg_isready -h 127.0.0.1 -U postgres
+          docker exec workspace-test createdb -U postgres lumina_contract
+          cat docs/phase1/{fixture,contract,checks}.sql | docker exec -i workspace-test psql -X -v ON_ERROR_STOP=1 -U postgres -d lumina_contract
