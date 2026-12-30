@@ -1,0 +1,36 @@
+name: Portfolio demo
+on:
+  push:
+    branches: [release/portfolio, main]
+    paths:
+      - demo/**
+      - .github/workflows/demo.yml
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build and test the public sample app
+        run: |
+          set -eu
+          python -m pip install playwright==1.51.0
+          docker build -f demo/Dockerfile -t lumina-demo .
+          docker run --rm -d --name demo -p 127.0.0.1:10000:10000 --memory=512m lumina-demo
+          trap 'docker logs demo; docker stop demo' EXIT
+          curl --retry 20 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:10000/health
+          python demo/check_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-screenshots
+          path: screenshots/*.png
+          retention-days: 7
