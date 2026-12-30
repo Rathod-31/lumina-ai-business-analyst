@@ -59,11 +59,12 @@ with httpx.Client(base_url=url, timeout=30, trust_env=False) as client:
         from sample_data.generate import generate
         from scripts.benchmark_analysis import QUESTIONS, expected_rows, valid
         from config.settings import settings
+        assert settings.APP_ENV == "production" and not settings.DEBUG
 
         page = client.get("/pages/ask.html").raise_for_status()
         assert "nginx" in page.headers["server"].lower() and "Lumina" in page.text
         assert client.get("/api/auth/me").status_code == 401
-        assert client.get("/live").json()["status"] == "alive"
+        assert client.get("/live", params={"probe": "lumina_private_probe"}).json()["status"] == "alive"
         assert client.head("/health").is_success
         assert settings.business_path == Path("/app/sample_data/business.sqlite3")
         if first:
@@ -136,6 +137,13 @@ for stage in first restored; do
     compose up -d --no-build --wait --wait-timeout 180
     compose exec -T nginx nginx -t
     probe "$stage" gateway "$(compose ps -q backend)"
+    compose logs --no-color nginx > "$work/gateway.log"
+    grep -q 'GET /live HTTP' "$work/gateway.log"
+    if grep -q 'lumina_private_probe' "$work/gateway.log"; then
+        echo "Gateway logged query parameters" >&2
+        exit 1
+    fi
+    echo "Gateway logged the request without its query string."
     if [ "$stage" = first ]; then compose down --timeout 10; fi
 done
 echo "Compose gateway and storage checks passed across recreation."

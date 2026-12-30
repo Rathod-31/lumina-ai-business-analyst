@@ -112,3 +112,48 @@ def test_lifecycle_closes_owned_connection(monkeypatch):
     with TestClient(main.create_app()) as c:
         assert c.get("/live").status_code == 200
     connector.close.assert_called_once()
+
+
+@pytest.mark.parametrize("origin", [
+    "null", "https://portal.example.org/path", "https://portal.example.org/",
+    "https://portal.example.org?debug", "https://portal.example.org#section",
+    "https://user@portal.example.org", "https://portal.example.org:99999",
+    "https://bad host.example.org", "http://portal.example.org", "https://",
+    "https://valid.example.org,null",
+])
+def test_production_requires_explicit_browser_origins(origin):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, APP_ENV="production", DEBUG=False,
+                 JWT_SECRET="s"*48, CORS_ORIGINS=origin)
+
+
+@pytest.mark.parametrize("origins", [
+    "", "https://portal.example.org, https://reports.example.org:8443",
+    "http://localhost:8080", "http://127.0.0.1:3000", "https://[::1]:8443",
+])
+def test_valid_managed_origins(origins):
+    Settings(_env_file=None, APP_ENV="staging", DEBUG=False,
+             JWT_SECRET="s"*48, CORS_ORIGINS=origins)
+
+
+def test_settings_display_omits_connection_details():
+    marker = "private-example-marker"
+    values = {field: "https://example.org/" + marker for field in Settings.model_fields
+              if field.endswith(("_URL", "_ENDPOINT")) and field != "SQLITE_URL"}
+    settings = Settings(_env_file=None, **values)
+    assert marker not in str(settings) and marker not in repr(settings)
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, LOG_LEVEL=marker)
+    assert marker not in str(error.value).lower()
+
+
+def test_gateway_defaults():
+    from pathlib import Path
+    import yaml
+    root = Path(__file__).resolve().parents[2]
+    services = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]
+    assert services["nginx"]["ports"] == ["127.0.0.1:80:80"]
+    assert not services["backend"].get("ports")
+    config = (root / "nginx.conf").read_text()
+    log = config.split("log_format main", 1)[1].split(";", 1)[0]
+    assert "$uri" in log and "$request_uri" not in log and '"$request"' not in log
