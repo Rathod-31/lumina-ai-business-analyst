@@ -75,13 +75,22 @@ def rerank(hits, question, embedder):
         return
 
 
+def select_documents(docs, question):
+    """A dedicated budget lookup must not match a shorter filename suffix."""
+    target = re.fullmatch(r"budget in ([\w-][\w ().-]*\.(?:pdf|txt|docx|md|csv))[?.!]?",
+                          question.strip(), re.I)
+    if target and not re.search(r"\.(?:pdf|txt|docx|md|csv)\s", target[1], re.I):
+        exact = [d for d in docs if d["filename"].casefold() == target[1].casefold()]
+        return exact, exact
+    named = [d for d in docs if mentions(question, d["filename"])]
+    return named or docs, named
+
+
 def search(user, question, doc_id=None, embedder=None, encoder=None):
     docs = [d for d in owned(user) if doc_id is None or d["id"] == doc_id]
-    named = [d for d in docs if mentions(question, d["filename"])]
-    if named:
-        docs = named
-        for d in named:
-            question = re.sub(re.escape(d["filename"]), " ", question, flags=re.I)
+    docs, named = select_documents(docs, question)
+    for d in named:
+        question = re.sub(re.escape(d["filename"]), " ", question, flags=re.I)
     missing = {"answer": "No matching passage found in the selected documents.",
                "citations": [], "grounded": False, "confidence": None}
     if not docs or re.search(r"\b[\w-]+\.(pdf|txt|docx|md|csv|json|html?)\b", question, re.I):

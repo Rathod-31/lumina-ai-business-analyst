@@ -3,6 +3,7 @@ import re
 
 from datetime import date
 
+from agents.intent import REGIONAL_BUDGET
 from database.sales_query import describe
 from graph.sales_evidence import check_sales
 from rag import scoped, evidence
@@ -19,9 +20,7 @@ def check_documents(state):
     if owner is None:
         return  # Dependency-injected pipelines have no account registry.
     question = state.get("document_question", state["question"])
-    docs = scoped.owned(owner)
-    named = [d for d in docs if scoped.mentions(question, d["filename"])]
-    docs = named or docs
+    docs, named = scoped.select_documents(scoped.owned(owner), question)
     allowed = {d["id"] for d in docs}
     if not hits:
         state.update(grounded=False, rag_answer="No matching passage found in the selected documents.")
@@ -35,6 +34,28 @@ def check_documents(state):
     compare = len(named) > 1 or bool(words.intersection(("both", "compare", "comparison", "versus", "vs")))
     result = scoped.render(hits, docs, compare, "budget" in words)
     state.update(rag_answer=result["answer"], grounded=result["grounded"])
+
+
+def regional_budget(state, rows, filename):
+    """Pair only a single, explicitly labeled passage with a verified sales row."""
+    hits = state.get("citations") or []
+    if not state.get("grounded") or not rows or not state.get("sales_metric"):
+        return ""
+    if len(hits) == 1 and not hits[0].get("ocr") and hits[0]["source"].casefold() == filename.casefold():
+        match = re.fullmatch(
+            r"(North|South|East|West|Central) budget\s*(?:is|:|=)?\s*"
+            r"(INR|USD|EUR|GBP|₹)\s*(\d{1,14}(?:\.\d{1,2})?)\.?",
+            hits[0]["chunk"].strip(), re.I)
+        if match:
+            region = match[1].title()
+            values = [r["total_revenue"] for r in rows if r.get("region") == region]
+            if len(values) == 1 and values[0] is not None:
+                return (f"{region} revenue {values[0]:,.2f} across all recorded dates. "
+                        f"{region} budget {match[2].upper()} {match[3]} [1]. "
+                        "No variance calculated. The sales currency and budget period are unspecified.")
+    state["verification"] = "partial"
+    return ("Cannot match a single verified budget to a sales region. "
+            "Check the region, amount and currency in the document.")
 
 
 def verify(state):
@@ -70,5 +91,11 @@ def verify(state):
         state["verification"] = "unavailable"
     if expected != answer:
         state.update(analysis=expected, corrected=True, insights=[])
+    if route == "both" and state.get("document_owner"):
+        comparison = REGIONAL_BUDGET.fullmatch(state["question"].strip())
+        if comparison and state.get("document_question") == f"budget in {comparison['file']}":
+            summary = regional_budget(state, rows, comparison["file"])
+            if summary:
+                state["analysis"] += "\n\n" + summary
     state.setdefault("verification", "evidence_checked")
     return state

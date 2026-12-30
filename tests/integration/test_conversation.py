@@ -147,3 +147,13 @@ def test_month_and_metric_synonyms(client, seeded_db):
     assert sales["results"][0]["total_revenue"] == pytest.approx(amount)
     count = ask(client, "Count unique buyers in March")
     assert count["results"][0]["customer_count"] == buyers
+
+
+def test_swap_central_region_not_combined(client):
+    for question, region in [("Show revenue in North", "North"),
+                             ("What about Central?", "Central"), ("And West?", "West")]:
+        result = ask(client, question)
+        assert result["verification"] == "evidence_checked"
+        if region != "North":
+            assert result["context_used"]
+        assert result["results"] == ask(client, f"Show revenue in {region}", "reference")["results"]

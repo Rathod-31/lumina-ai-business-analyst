@@ -163,7 +163,7 @@ def context(state, previous):
     route = previous.get("route")
     q = re.sub(r"^(?:ab |now )?(region|product|customer|month)[ -]wise(?: dikhao)?$", r"by \1", q)
     group = re.fullmatch(r"(?:(?:and|now|same|what about|how about|show it|break it down) )?" + GROUP, q)
-    region = re.fullmatch(r"(?:and|now|what about|how about|same for|only|for) (?:for )?(north|south|east|west)", q)
+    region = re.fullmatch(r"(?:and|now|what about|how about|same for|only|for) (?:for )?(north|south|east|west|central)", q)
     rewritten = None
     if route == "clarify" and previous.get("pending_group") and re.fullmatch(r"(?:total )?(?:revenue|sales)", q):
         rewritten = f"{q} by {previous['pending_group']}"
@@ -180,7 +180,7 @@ def context(state, previous):
             base = re.sub(r"\b" + GROUP + r"\b", "", prior, flags=re.I).rstrip(" ?.!")
             rewritten = f"{base} by {group[1]}"
         else:
-            base = re.sub(r"\b(?:in |for )?(north|south|east|west)\b", "", prior, flags=re.I).rstrip(" ?.!")
+            base = re.sub(r"\b(?:in |for )?(north|south|east|west|central)\b", "", prior, flags=re.I).rstrip(" ?.!")
             rewritten = f"{base} in {region[1]}"
     elif re.match(r"^(?:and |what about |how about |what is )?(?:its |that (?:file|document|report)\b|the same file\b)", q) or re.search(r"\b(?:in|from) (?:it|that file|the same document)$", q):
         sources = {c.get("source") for c in previous.get("citations", []) if c.get("source")}
@@ -259,7 +259,19 @@ def task_clauses(question):
     yield question[start:].strip()
 
 
+# A single file supplies the budget. "Compare" refers to the two data sources.
+REGIONAL_BUDGET = re.compile(
+    r"(?:please )?compare (?:database|sql|recorded) (?:revenue|sales) by region "
+    r"(?:with|against|to) (?:the )?budget (?:in|from) "
+    r"(?P<file>[\w-][\w ().-]{0,178}\.(?:pdf|txt|docx|md|csv))[?.!]?", re.I)
+
+
 def compound_decision(state):
+    comparison = REGIONAL_BUDGET.fullmatch(state["question"].strip())
+    if comparison and not re.search(r"\.(?:pdf|txt|docx|md|csv)\s", comparison["file"], re.I):
+        state.update(sql_question="Show revenue by region",
+                     document_question=f"budget in {comparison['file']}")
+        return None
     parts = list(task_clauses(state["question"]))
     if len(parts) == 1:
         return None
