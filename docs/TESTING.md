@@ -82,3 +82,23 @@ In an isolated worker with synthetic sales, a trace of SQLite statements for one
 The system database module initializes the schema at import. Role checks use a fresh read-only connection and read the current assignment every time. A role lookup alone cannot recreate a missing database. Other operations such as session management still initialize storage independently.
 
 Use the analysis benchmark above for timing comparisons. Alternate versions across fresh processes and keep regression tests off the benchmark host while measuring. Use the same test dependencies, seed, query order and concurrency levels. The container check also changes the synthetic account's role and checks the same token before and after revocation on both starts.
+
+### Phase 7.2 mixed traffic
+
+Run `python -m scripts.benchmark_analysis --mixed` three times consecutively on an otherwise idle Linux host. Each run starts a fresh single-worker API with disposable data. Login, upload and warm-up happen before timing. The isolated worker allows 16 logins and 1,000 API requests per minute from the shared loopback address. Application defaults remain unchanged.
+
+Each batch includes 32 requests each for regional revenue, a three-step sales workflow, private text retrieval and a combined sales and document answer. Every analyst uploads a different budget with the same filename and uses the same session labels as peers. Checks compare sales results with independent calculations, match the document ID, page, passage and displayed excerpt, and reject another account's exact synthetic passage anywhere in the response. These checks cover the test cases only.
+
+All 1,920 timed responses passed across three Python 3.12 runs with the test dependencies. Values are medians of batch statistics except peak resident memory, which is the maximum sample. Each client waits for its response before sending another request.
+
+| Clients | Requests/s | p50 ms | p95 ms | p99 ms | CPU cores | Peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 12.31 | 75.70 | 107.86 | 148.91 | 0.45 | 192.5 |
+| 4 | 27.70 | 139.50 | 207.50 | 255.85 | 1.13 | 198.4 |
+| 8 | 23.94 | 312.20 | 507.03 | 561.88 | 1.29 | 205.1 |
+| 16 | 22.67 | 525.48 | 1527.66 | 2215.52 | 1.29 | 217.4 |
+| 4 (repeat) | 27.09 | 137.87 | 220.37 | 243.81 | 1.14 | 217.6 |
+
+Four concurrent requests gave the highest throughput among these levels. At 16 clients the three p95 measurements ranged from 1.52 to 1.54 seconds. Returning to four clients brought p95 back to 220 ms. One second after all clients closed, RSS remained at 217.5–217.6 MiB with 17–18 open file descriptors. A longer soak test is needed to assess memory growth.
+
+The worker reported degraded readiness because the full RAG pipeline was offline. Uploaded text retrieval still ran through the scoped document index. Measurements exclude hosted models, browser rendering, OCR, TLS and the reverse proxy. Repeat on the intended deployment stack before setting production limits.
