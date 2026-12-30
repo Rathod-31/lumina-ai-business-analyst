@@ -375,12 +375,17 @@ _VALID_ENSEMBLE_MODELS = list(_MODEL_FACTORIES.keys())
 
 @router.post("/ensemble", response_model=ForecastResponse, summary="Ensemble Forecast (Multi-Model)")
 def forecast_ensemble(body: EnsembleRequest, _user: str = Depends(_require_auth)) -> ForecastResponse:
-    dates, values = _load_series(body.metric, body.granularity)
     invalid = [m for m in body.models if m not in _VALID_ENSEMBLE_MODELS]
     if invalid:
         raise HTTPException(status_code=422, detail=f"Unknown model(s): {invalid}. Valid: {_VALID_ENSEMBLE_MODELS}")
     if not body.models:
         raise HTTPException(status_code=422, detail="At least one model required in 'models'.")
+
+    if len(set(body.models)) != len(body.models):
+        raise HTTPException(status_code=422, detail="Each model may be selected only once.")
+    dates, values = _load_series(body.metric, body.granularity)
+    if len(values) < 3:
+        raise HTTPException(status_code=422, detail="At least three observations are required.")
 
     logger.info("Ensemble: metric=%s, granularity=%s, periods=%d, models=%s, user=%s",
                 body.metric, body.granularity, body.periods, body.models, _user)
@@ -402,9 +407,11 @@ def forecast_ensemble(body: EnsembleRequest, _user: str = Depends(_require_auth)
         result = forecaster.fit_predict(dates, values, body.periods)
         if skipped:
             result.meta["skipped_models"] = skipped
-    except Exception as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="No validated forecast is available.") from exc
+    except Exception:
         logger.exception("Ensemble failed")
-        raise HTTPException(status_code=500, detail=f"Ensemble forecasting failed: {exc}")
+        raise HTTPException(status_code=500, detail="Ensemble forecasting failed.")
 
     return _build_response(result, body.metric, body.granularity, body.periods, dates, values)
 

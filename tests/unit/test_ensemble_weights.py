@@ -96,3 +96,18 @@ def test_failed_retraining_invalidates_prior_fit():
         model.fit(["a", "b"], [1, 2])
     with pytest.raises(ValueError):
         model.predict(1)
+
+
+@pytest.mark.parametrize(("models", "count", "expected"), [
+    (["arima", "arima"], 10, 422),
+    (["arima"], 2, 422),
+    (["arima"], 10, 503),
+])
+def test_ensemble_route_reports_unusable_forecast(monkeypatch, models, count, expected):
+    from api.routes import forecasting as route
+
+    monkeypatch.setattr(route, "_load_series", lambda *_: (list(map(str, range(count))), [100] * count))
+    monkeypatch.setitem(route._MODEL_FACTORIES, "arima", lambda _: Constant("arima", 100, "predict"))
+    with pytest.raises(route.HTTPException) as failure:
+        route.forecast_ensemble(route.EnsembleRequest(models=models), "analyst")
+    assert failure.value.status_code == expected
