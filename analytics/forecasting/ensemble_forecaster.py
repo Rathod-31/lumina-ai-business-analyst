@@ -7,7 +7,8 @@ ensemble is testable with light or stub forecasters.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence
+import math
+from typing import Dict, List, Sequence
 
 from analytics.forecasting.base import BaseForecaster, ForecastPoint, ForecastResult
 
@@ -20,57 +21,76 @@ class EnsembleForecaster(BaseForecaster):
         super().__init__(granularity)
         if not members:
             raise ValueError("ensemble needs >=1 member")
+        if len({m.name for m in members}) != len(members):
+            raise ValueError("member names must be unique")
+        if not 0 < val_fraction < 1:
+            raise ValueError("val_fraction must be between zero and one")
         self.members = members
         self.val_fraction = val_fraction
         self.weights: Dict[str, float] = {}
         self._dates: List[str] = []
         self._values: List[float] = []
 
+    def _weights(self, available):
+        errors = {name: error for name, error in self._val_rmse.items()
+                  if name in available and error is not None}
+        if not errors:
+            raise ValueError("No validated model available for this forecast")
+        # Scaling by the smallest error avoids overflowing inverse weights.
+        best = min(errors.values())
+        scores = {key: (1.0 if err == 0 else best / err) for key, err in errors.items()}
+        total = math.fsum(scores.values())
+        return {m.name: scores.get(m.name, 0.0) / total for m in self.members}
+
     def fit(self, dates: Sequence[str], values: Sequence[float]):
+        self.weights = {}
+        self._val_rmse = {m.name: None for m in self.members}
         self._dates, self._values = list(dates), list(map(float, values))
         n = len(self._values)
-        cut = max(2, int(n * (1 - self.val_fraction)))
+        if len(self._dates) != n or n < 3 or not all(map(math.isfinite, self._values)):
+            raise ValueError("Provide at least three dated, finite values")
+        cut = min(n - 1, max(2, int(n * (1 - self.val_fraction))))
         train_v, val_v = self._values[:cut], self._values[cut:]
-        train_d = self._dates[:cut]
-        rmses = {}
-        for m in self.members:
+        for model in self.members:
             try:
-                res = m.fit(train_d, train_v).predict(len(val_v) or 1)
-                pred = [p.yhat for p in res.points][:len(val_v)]
-                rmses[m.name] = BaseForecaster.rmse(val_v, pred) if val_v else 1.0
+                result = model.fit(self._dates[:cut], train_v).predict(len(val_v))
+                if len(result.points) != len(val_v):
+                    continue
+                error = self.rmse(val_v, [p.yhat for p in result.points])
+                if not math.isfinite(error):
+                    continue
+                model.fit(self._dates, self._values)
+                self._val_rmse[model.name] = error
             except Exception:
-                rmses[m.name] = float("inf")
-        # inverse-RMSE weights (skip failed members)
-        inv = {k: (1.0 / v if v not in (0, float("inf")) else 0.0) for k, v in rmses.items()}
-        total = sum(inv.values()) or 1.0
-        self.weights = {k: v / total for k, v in inv.items()}
-        self._val_rmse = rmses
-        # refit members on full series
-        for m in self.members:
-            try:
-                m.fit(self._dates, self._values)
-            except Exception:
-                pass
+                # Optional model dependencies or a failed fit exclude this member.
+                continue
+        self.weights = self._weights(self._val_rmse)
         return self
 
     def predict(self, periods: int) -> ForecastResult:
+        if not self.weights or periods < 1:
+            raise ValueError("Fit the ensemble first and request a positive horizon")
         breakdown: Dict[str, ForecastResult] = {}
-        for m in self.members:
+        for model in self.members:
+            if self._val_rmse[model.name] is None:
+                continue
             try:
-                breakdown[m.name] = m.predict(periods)
+                result = model.predict(periods)
+                if len(result.points) == periods and all(
+                    math.isfinite(value) for p in result.points
+                    for value in (p.yhat, p.yhat_lower, p.yhat_upper)
+                ):
+                    breakdown[model.name] = result
             except Exception:
                 continue
-        points: List[ForecastPoint] = []
+        # Recompute for surviving models, even if a perfect member dropped out.
+        weights = self._weights(breakdown)
+        points = []
         for i in range(periods):
-            wy = wl = wu = wsum = 0.0
-            for name, res in breakdown.items():
-                if i < len(res.points):
-                    w = self.weights.get(name, 0.0)
-                    p = res.points[i]
-                    wy += w * p.yhat; wl += w * p.yhat_lower; wu += w * p.yhat_upper; wsum += w
-            if wsum == 0:
-                wsum = 1.0
-            points.append(ForecastPoint(f"t+{i+1}", wy / wsum, wl / wsum, wu / wsum))
+            values = [math.fsum(weights[name] * getattr(result.points[i], field)
+                                for name, result in breakdown.items())
+                      for field in ("yhat", "yhat_lower", "yhat_upper")]
+            points.append(ForecastPoint(f"t+{i+1}", *values))
         return ForecastResult(model=self.name, points=points,
-                              meta={"weights": self.weights, "val_rmse": getattr(self, "_val_rmse", {}),
+                              meta={"weights": weights, "val_rmse": self._val_rmse.copy(),
                                     "members": list(breakdown)})
