@@ -1,5 +1,7 @@
 'use client'
-import {useRef,useState,useEffect} from 'react'
+import Quality from './Quality'
+import {profile,withoutRepeats} from './profile'
+import {useRef,useState,useEffect,useMemo} from 'react'
 import {ArrowRight,ArrowUpRight,ArrowUp,Upload,ChevronRight,ChartNoAxesCombined,Database,Sun,Moon,ShieldCheck,Layers,Check,Download,ArrowLeft,Square,FileSpreadsheet,LayoutDashboard,Sparkles,Table2,Plus} from 'lucide-react'
 import {answer,parse,analyse,fmt,sample,type Sheet,type Data} from './data'
 
@@ -19,7 +21,10 @@ const tabs=['Overview','Ask Lumina','Data studio']
 const icons=[LayoutDashboard,Sparkles,Database]
 export default function App(){
  const [dark,theme]=useState(false), [page,go]=useState(-1)
- const [data,setData]=useState<Data>(sample),[sheet,stage]=useState<Sheet>(sample)
+ const [data,setData]=useState<Data>(sample),[source,stage]=useState<Sheet>(sample)
+ const [report,setReport]=useState(()=>profile(sample))
+ const [omit,toggle]=useState(false)
+ const sheet=useMemo(()=>omit?withoutRepeats(source,report.repeats):source,[source,report,omit])
  const [group,setGroup]=useState(0),[metric,setMetric]=useState(1)
  const [invalid,setInvalid]=useState(false)
  const [error,fail]=useState(''),[reading,read]=useState(false)
@@ -36,7 +41,9 @@ export default function App(){
  const share=items.every(i=>i.value>=0)&&data.total>0?(leader.value/data.total*100).toFixed(1)+'%':null
  function cancel(){job.current++;status('')}
  function change(next:Data){
-   cancel();fileJob.current++;read(false);setData(next);stage(next);setGroup(next.group);setMetric(next.metric)
+   cancel();fileJob.current++;read(false);setData(next)
+   if(next===sample){toggle(false);stage(sample);setReport(profile(sample))}
+   setGroup(next.group);setMetric(next.metric)
    setInvalid(false);fail('');select('');expand(false);log([]);ask('');go(0)
  }
  async function load(file:File){
@@ -46,7 +53,8 @@ export default function App(){
     if(!file.name.toLowerCase().endsWith('.csv')||file.size>2097152)throw Error('Use a .csv file up to 2 MiB.')
     const value=parse(await file.text(),file.name)
     if(id!==fileJob.current)return
-    setInvalid(false);stage(value);setGroup(0);setMetric(1)
+    const suggestion=profile(value)
+    setInvalid(false);toggle(false);stage(value);setReport(suggestion);setGroup(suggestion.group);setMetric(suggestion.suggested?suggestion.metric:-1)
    }catch(e){if(id===fileJob.current){setInvalid(true);fail((e as Error).message)}}
    finally{if(id===fileJob.current)read(false)}
  }
@@ -88,7 +96,7 @@ export default function App(){
  <div className="seal"><Sparkles/> Mumbai leads with ₹4,21,600</div></div></section>
  <section className="steps">{[['Bring your data','Preview rows and choose two columns.'],['Compare groups','Rank totals and inspect the underlying counts.'],['Take the results','Download the grouped totals as a CSV.']].map(([t,p],i)=><div key={t}><b>0{i+1}</b><div><h3>{t}</h3><p>{p}</p></div></div>)}</section>
  </main>:<main className="wrap work">
- <div className="between top"><div><button className="crumb" onClick={()=>go(-1)}><ArrowLeft/> Home</button><h2>{['Sales overview','Ask Lumina','Data studio'][page]}</h2></div>
+ <div className="between top"><div><button className="crumb" onClick={()=>go(-1)}><ArrowLeft/> Home</button><h2>{[data===sample?'Sales overview':'Data overview','Ask Lumina','Data studio'][page]}</h2></div>
  <button className="source" onClick={()=>go(2)}><FileSpreadsheet/><span>{data.name}</span><ChevronRight/></button></div>
  {page===0&&<>
  <section className="kpis">{[['Total '+title,money(data.total)],['Average per row',money(data.total/data.rows.length)],['Records',String(data.rows.length)]].map(([t,v],i)=><article className="box" key={t}><div className="between"><span>{t}</span>{i===0?<ChartNoAxesCombined/>:i===1?<Layers/>:<Table2/>}</div><strong>{v}</strong></article>)}</section>
@@ -119,10 +127,12 @@ export default function App(){
  <p>Files stay in memory until you reset or reload. Use plain numbers with up to two decimal places in one unit.</p>
  <button className="link" onClick={()=>change(sample)}>Clear data and restore sample</button></div>
  <div className="box"><h3>{sheet.name}</h3><p>{sheet.rows.length} {sheet.rows.length===1?'row':'rows'} · {sheet.fields.length} columns</p>
- <div className="mapping">{['Group by','Sum this column'].map((t,i)=><label key={t}>{t}<select value={i?metric:group} onChange={e=>{if(!invalid)fail('');(i?setMetric:setGroup)(Number(e.target.value))}}>{sheet.fields.map((f,j)=><option key={j} value={j}>{f}</option>)}</select></label>)}</div>
+ {source!==sample&&!invalid&&<Quality key={source.name} report={report} omit={omit} disabled={reading}
+   toggle={v=>{toggle(v);fail('')}}/>}
+ <div className="mapping">{['Group by','Sum this column'].map((t,i)=><label key={t}>{t}<select value={i?metric:group} onChange={e=>{if(!invalid)fail('');(i?setMetric:setGroup)(Number(e.target.value))}}>{i===1&&metric<0&&<option disabled value={-1}>Select a numeric column</option>}{sheet.fields.map((f,j)=><option key={j} value={j}>{f}</option>)}</select></label>)}</div>
  <div className="table"><table><thead><tr>{sheet.fields.map(f=><th key={f}>{f}</th>)}</tr></thead><tbody>{sheet.rows.slice(0,4).map((r,i)=><tr key={i}>{r.map((x,j)=><td key={j}>{x}</td>)}</tr>)}</tbody></table></div>
  {error&&<p role="alert">{error}</p>}
- <button className="solid" disabled={reading||invalid} onClick={()=>{try{const next=analyse(sheet,group,metric);change(sheet===sample&&group===0&&metric===1?sample:next)}catch(e){fail((e as Error).message)}}}><Check/> Analyse data</button>
+ <button className="solid" disabled={reading||invalid} onClick={()=>{try{if(metric<0)throw Error('Select a numeric column before analysis.');const next=analyse(sheet,group,metric);change(sheet===sample&&group===0&&metric===1?sample:next)}catch(e){fail((e as Error).message)}}}><Check/> Analyse data</button>
  <small>Applying a dataset clears previous questions.</small></div></section>}
  </main>}</div>
 }

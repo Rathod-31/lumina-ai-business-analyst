@@ -5,7 +5,7 @@ export type Item={label:string; value:number; n:number}
 export type Data=Sheet & {group:number;metric:number;items:Item[];total:number}
 export const fmt=(v:number)=> (v/100).toLocaleString('en-IN',{maximumFractionDigits:2})
 export function parse(text:string,name:string):Sheet{
-  const result=Papa.parse<string[]>(text,{delimiter:',',skipEmptyLines:'greedy'})
+  const result=Papa.parse<string[]>(text,{delimiter:',',skipEmptyLines:true})
   const [header,...rows]=result.data
   if(result.errors.length||text.includes('\uFFFD')||text.includes('\0')) throw Error('Use a valid UTF-8 CSV with balanced quotes.')
   const fields=header?.map(f=>f.trim())??[]
