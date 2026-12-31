@@ -6,6 +6,8 @@ import Quality from './Quality'
 import {profile,withoutRepeats} from './profile'
 import {useRef,useState,useEffect,useMemo} from 'react'
 import {ArrowRight,ArrowUpRight,ArrowUp,Upload,ChevronRight,ChartNoAxesCombined,Database,Sun,Moon,ShieldCheck,Layers,Check,Download,ArrowLeft,Square,FileSpreadsheet,LayoutDashboard,Sparkles,Table2,Plus} from 'lucide-react'
+import {Clarify} from './Clarify'
+import {plan,aggregate,options,examples,type Plan} from './analysis'
 import {reveal} from './reveal'
 import {route,analyse,fmt,sample,type Sheet,type Data} from './data'
 
@@ -20,7 +22,7 @@ function Art(){
   <circle cx="506" cy="112" r="19" fill="#ffaf64"/>
  </svg>
 }
-type Turn={q:string;reply:string;ok:boolean;method?:string;intent?:string}
+type Turn={q:string;reply:string;ok:boolean;method?:string;intent?:string;plan?:Plan}
 const tabs=['Overview','Ask Lumina','Data studio']
 const icons=[LayoutDashboard,Sparkles,Database]
 export default function App(){
@@ -41,6 +43,19 @@ export default function App(){
  useEffect(()=>{window.scrollTo(0,0)},[page])
  useEffect(()=>{if(panel.current)panel.current.scrollTop=panel.current.scrollHeight},[history,busy,page,pending])
  const names=data.fields, title=names[data.metric], dimension=names[data.group]
+ const available=useMemo(()=>options(data,profile(data)),[data])
+ const choices=useMemo(()=>examples(data,available),[data,available])
+ const previous=history[history.length-1]?.plan
+ const alternate=available.groups.find(i=>i!==data.group&&i!==data.metric)
+ const second=available.measures.find(i=>i!==data.metric&&i!==data.group)
+ const more=[title+' by '+dimension]
+ if(previous){
+   const other=available.groups.find(i=>i!==previous.group&&!previous.metrics.includes(i))
+   if(other!==undefined)more.push('And by '+names[other]+'?')
+   const next=available.measures.find(i=>i!==previous.group&&!previous.metrics.includes(i))
+   if(next!==undefined)more.push('What about '+names[next]+'?')
+ }else if(alternate!==undefined)more.push(title+' by '+names[alternate])
+ if(second!==undefined)more.push(title+' and '+names[second]+' by '+dimension)
  const money=(v:number)=>(data===sample?'₹':'')+fmt(v)
  const items=data.items,leader=items[0], max=Math.max(1,...items.map(i=>Math.abs(i.value)))
  const hits=items.filter(x=>x.label.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -74,9 +89,13 @@ export default function App(){
      let turn:Turn
      try{
        const match=suggested??(kind==='auto'&&q.trim().endsWith('?')?describe(data,money).questions.find(x=>x.q.toLowerCase()===q.trim().toLowerCase())?.reply:undefined)
-       const result=match?{reply:match,intent:'Summary',method:'Compare '+title+' totals by '+dimension+'.'}:route(data,q,kind)
+       const exact=kind==='auto'&&data.items.some(i=>i.label.toLowerCase()===q.trim().toLowerCase())
+       const ranking=q.trim().match(/^(?:show (?:me )?)?(top|bottom) (\d+)$/i)
+       const request=!match&&!exact&&kind!=='group'?
+         plan(data,available,ranking?q.trim()+' '+dimension+' by '+title:q,previous):undefined
+       const result=request?aggregate(data,available,request):match?{reply:match,intent:'Summary',method:'Compare '+title+' totals by '+dimension+'.'}:route(data,q,kind)
        turn={q,...result,ok:true}
-     }catch(e){turn={q,reply:(e as Error).message,ok:false}}
+     }catch(e){turn={q,reply:(e as Error).message,ok:false,plan:previous}}
      status(turn.intent??'Checking question…')
      reveal(turn.reply,!turn.ok||window.matchMedia('(prefers-reduced-motion: reduce)').matches,
        ()=>id===job.current,reply=>show({...turn,reply}),()=>{
@@ -133,11 +152,12 @@ export default function App(){
  {page===1&&<section className="box chat">
  <div className="between"><span className="sub"><Sparkles/>Local calculator</span><button className="link" onClick={()=>{cancel();log([]);ask('')}}>Clear chat</button></div>
  <div className="messages" ref={panel} aria-live="polite" aria-busy={!!busy}>
- {!pending&&!history.length&&<div className="empty"><Mark/><h2>What would you like to check?</h2><p>Ask about {title} by {dimension}. Try “Top 3”, “Sabse kam” or “Average for {leader.label}”. Calculated in this tab.</p></div>}
- {history.map((h,i)=><div key={i} className="turn"><div className="question">{h.q}</div><div className="reply"><Mark/><div>{h.reply}{h.ok&&<details><summary>Calculation details</summary><p>{data.name} · {h.intent} · {h.method} {excluded?excluded+' exact repeat rows excluded.':'All imported rows included.'}</p></details>}</div></div></div>)}
+ {!pending&&!history.length&&<div className="empty"><Mark/><h2>What would you like to check?</h2><p>Ask about {title} by {dimension}. Try “Top 3”, “Sabse kam” or “Average for {leader.label}”. Try “{more[1]??more[0]}”. {alternate!==undefined&&<>Then ask “And by {dimension}?”.</>} Calculated in this tab.</p></div>}
+ {history.map((h,i)=><div key={i} className="turn"><div className="question">{h.q}</div><div className="reply"><Mark/><div>{h.reply}{!h.ok&&i===history.length-1&&<Clarify key={h.q} question={h.q} choices={choices} disabled={!!busy} pick={c=>submit(c,'command')}/>}{h.ok&&<details><summary>Calculation details</summary><p>{data.name} · {h.intent} · {h.method} {excluded?excluded+' exact repeat rows excluded.':'All imported rows included.'}</p></details>}</div></div></div>)}
  {pending&&<div className="turn"><div className="question">{pending.q}</div>
  <div className="reply"><Mark/><div><small role="status">{busy}</small><div>{pending.reply}</div></div></div></div>}</div>
  <div className="suggest">{['Total','Average','Highest','Top 3',leader.label,...(items.length>1&&!items.slice(0,2).some(i=>/\s(?:vs\.?|versus|with|and|aur)\s/i.test(i.label))?['Compare '+leader.label+' vs '+items[1].label]:[])].map((v,i)=><button disabled={!!busy} key={i} onClick={()=>submit(v,i===4?"group":"command")}>{v}</button>)}</div>
+ <div className="suggest" aria-label="Column questions">{more.filter(c=>history[history.length-1]?.ok!==false||!choices.slice(0,3).includes(c)).map(c=><button key={c} disabled={!!busy} onClick={()=>submit(c,'command')}>{c}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();submit(query)}}><input maxLength={200} placeholder="Ask about totals, rankings or comparisons" aria-label="Ask a question" value={query} onChange={e=>ask(e.target.value)}/>{busy?<button key="stop" type="button" aria-label="Stop" onClick={cancel}><Square/></button>:<button key="send" aria-label="Send" disabled={!query.trim()}><ArrowUp/></button>}</form>
  </section>}
  {page===2&&<section className="studio">
