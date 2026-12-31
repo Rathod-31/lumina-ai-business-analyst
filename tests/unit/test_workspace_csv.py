@@ -5,7 +5,10 @@ import httpx
 
 from api.routes.workspace_csv import parse_sales, LIMIT
 from api.routes.private_workspace import WorkspaceConfig, build_workspace_router
-from test_private_workspace import A, B, DATA, BASE, URL, KEY, Fixture
+if __package__:
+    from .test_private_workspace import A, B, DATA, BASE, URL, KEY, Fixture
+else:  # unittest discovery from tests/unit in the staging build
+    from test_private_workspace import A, B, DATA, BASE, URL, KEY, Fixture
 
 
 class CSVTests(unittest.TestCase):
