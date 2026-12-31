@@ -154,3 +154,39 @@ form input{padding:8px}
 @media(max-width:365px){nav button svg,.small svg{display:none}.seal{bottom:0}.minichart{height:46px}}
 
 .visual{pointer-events:none}.column{max-height:100%}.hero>div{min-width:0}
+.quality{margin:18px 0 8px;border-top:1px solid var(--line);padding-top:18px;min-width:0}
+.quality .between{flex-wrap:wrap;gap:6px}
+.quality .between span,.qualityGrid span{font-size:12px;font-weight:600;color:var(--brand)}
+.qualityCounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}
+.qualityCounts div{padding:10px 8px;border-radius:12px;background:var(--wash);color:var(--muted);font-size:12px}
+.qualityCounts b{display:block;color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.quality p{font-size:13px;margin-top:7px}
+.quality label{display:flex;align-items:center;font-size:13px;margin:10px 0}
+.quality input{accent-color:var(--brand);flex:none}
+.quality summary{color:var(--ink);font-weight:600}
+.qualityGrid{max-height:244px;overflow:auto}
+.qualityGrid>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.qualityGrid p{grid-column:1/-1;margin:0}
+.qualityGrid strong,.quality details strong{color:var(--ink)}
+.mapping select,.privateImport select{width:100%;max-width:100%}
+.privateImport{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:16px;min-width:0}
+.privateImport .mapping{margin:4px 0}
+.privateImport .quality{margin:0}
+.context,.briefMetric{background:var(--wash);border-radius:15px;padding:16px;min-width:0}
+.context{margin-top:16px;font-size:13px}
+.context .between,.brief .between{flex-wrap:wrap;gap:6px}
+.context .between span{font-size:12px;color:var(--brand);font-weight:600}
+.context p,.brief p{margin-top:7px}
+.context strong{display:block;margin-top:12px}
+.context .link{margin-top:10px;text-align:left}
+.pickers{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pickers button{background:var(--paper);border:1px solid var(--line);font-size:13px;padding:9px 12px;border-radius:12px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.pickers button[aria-pressed=true],.pickers button:hover{background:var(--brand);color:white}
+.night .pickers button[aria-pressed=true],.night .pickers button:hover{color:var(--bg)}
+.brief{margin-bottom:20px}
+.briefHead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}
+.briefMetric{padding:10px 16px;color:var(--brand);font-size:13px}
+.briefMetric b{display:block;font-size:22px}
+.brief figure{margin:14px 0 0;max-width:700px;font-size:13px;color:var(--muted)}
+.brief figure svg{display:block;width:100%}
+@media(max-width:620px){.briefHead{grid-template-columns:minmax(0,1fr);gap:12px}.briefMetric{display:flex;align-items:center;justify-content:space-between}.pickers button{min-height:42px}}

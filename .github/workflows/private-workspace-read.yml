@@ -1,0 +1,43 @@
+name: Private workspace read contract
+on:
+  pull_request:
+    paths:
+      - 'api/routes/private_workspace.py'
+      - 'api/main.py'
+      - 'config/settings.py'
+      - 'docs/phase3/**'
+      - 'tests/unit/test_private_workspace.py'
+      - '.github/workflows/private-workspace-read.yml'
+  push:
+    branches: [saas/phase-3-workspace, main]
+    paths:
+      - 'api/routes/private_workspace.py'
+      - 'api/main.py'
+      - 'config/settings.py'
+      - 'docs/phase3/**'
+      - 'tests/unit/test_private_workspace.py'
+      - '.github/workflows/private-workspace-read.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify scoped RPCs in disposable PostgreSQL 16
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          docker run --detach --name workspace-read-test --network none -e POSTGRES_PASSWORD postgres:16
+          unset POSTGRES_PASSWORD
+          trap 'docker rm -f workspace-read-test' EXIT
+          for i in {1..60}; do
+            if docker exec workspace-read-test pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec workspace-read-test pg_isready -h 127.0.0.1 -U postgres
+          docker exec workspace-read-test createdb -U postgres lumina_workspace_read_test
+          cat docs/phase3/{test_fixture,read_schema,write_schema,write_checks,read_checks}.sql | docker exec -i workspace-read-test psql -X -v ON_ERROR_STOP=1 -U postgres -d lumina_workspace_read_test

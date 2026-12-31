@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     MYSQL_URL: str = Field(default="mysql+mysqlconnector://root:root@localhost:3306/business", repr=False)
     SQLITE_URL: str = Field(default="sqlite:///./sample_data/business.sqlite3", repr=False)
 
+    # ---- Private workspace read pilot (disabled unless explicitly enabled in staging) ----
+    WORKSPACE_READ_ENABLED: bool = False
+    SUPABASE_URL: str = Field(default="", repr=False)
+    SUPABASE_PUBLISHABLE_KEY: str = Field(default="", repr=False)
+
     # ---- Cache / broker ----
     REDIS_URL: str = Field(default="redis://localhost:6379/0", repr=False)
     CELERY_BROKER_URL: str = Field(default="redis://localhost:6379/1", repr=False)
@@ -136,6 +141,8 @@ class Settings(BaseSettings):
         if min(self.JWT_EXPIRE_MINUTES, self.API_RATE_LIMIT_PER_MIN, self.AUTH_RATE_LIMIT_PER_MIN,
                self.SQL_QUERY_TIMEOUT_SECONDS, self.SQL_MAX_ROWS) < 1:
             raise ValueError("Token lifetime, rate and SQL limits must be positive")
+        if self.WORKSPACE_READ_ENABLED and self.APP_ENV not in {"staging", "test"}:
+            raise ValueError("Private workspace reads are limited to staging and test")
         if self.JWT_ALGORITHM != "HS256":
             raise ValueError("Use HS256 for the configured symmetric JWT secret")
         if "*" in self.CORS_ORIGINS:

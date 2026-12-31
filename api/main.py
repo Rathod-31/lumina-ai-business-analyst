@@ -350,6 +350,11 @@ def create_app(orchestrator=None, health_checker=None, connector=None) -> FastAP
     app.include_router(reports_enhanced.router,          prefix="/api/reports/enhanced", dependencies=[Depends(administrator)])
     print(f"[routes] Registered reports_enhanced router — total app routes: {len(app.routes)}")
 
+    if settings.WORKSPACE_READ_ENABLED:
+        from api.routes.private_workspace import WorkspaceConfig, build_workspace_router
+        app.include_router(build_workspace_router(WorkspaceConfig(
+            settings.SUPABASE_URL, settings.SUPABASE_PUBLISHABLE_KEY)))
+
     # ── Build orchestrator ────────────────────────────────────────────────────
     if orchestrator is None:
         orchestrator, built_conn = _build_orchestrator()
