@@ -1,3 +1,4 @@
+import {checkPrivate} from './private-browser.mjs'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
@@ -5,6 +6,7 @@ import {mkdirSync} from 'node:fs'
 mkdirSync('shots',{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
 try {
+ await checkPrivate(browser)
 for (const width of [1360,390,320]){
  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'})
  page.setDefaultTimeout(6000)

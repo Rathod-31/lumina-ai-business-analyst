@@ -81,7 +81,8 @@ export default function App(){
  <h1>See what’s<br/>driving <em>sales.</em></h1>
  <p>Compare regions, spot your strongest markets and check the numbers behind each answer. Start with a CSV.</p>
  <div className="actions"><button className="solid" onClick={()=>go(2)}><Upload/> Import your CSV</button><button className="plain" onClick={start}>{data===sample?'Explore sample':'Back to workspace'} <ArrowRight/></button></div>
- <small><ShieldCheck/> Your file stays in this browser tab.</small></div>
+ <small><ShieldCheck/> Your file stays in this browser tab.</small>
+ {process.env.NEXT_PUBLIC_WORKSPACE_API&&<a href="/private" style={{display:'inline-block',marginTop:18,color:'var(--brand)'}}>Sign in to a private workspace</a>}</div>
  <div className="visual"><Art/><div className="float"><div className="between"><span className="sub"><ChartNoAxesCombined/> Sample sales</span><span className="badge">INR</span></div>
  <strong>₹{fmt(sample.total)}</strong><div className="minichart">{sample.items.map((i,j)=><div key={i.label}><div className={'column c'+j} style={{height:i.value/sample.items[0].value*100+'%'}}/><small>{i.label.slice(0,3)}</small></div>)}</div></div>
  <div className="seal"><Sparkles/> Mumbai leads with ₹4,21,600</div></div></section>
