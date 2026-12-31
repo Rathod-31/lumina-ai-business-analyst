@@ -50,8 +50,8 @@ export async function checkPrivate(browser){
    await page.getByText(/Check your email/).waitFor()
    for(const actor of [1,2]){
      await fill(actor===1?'a':'b');await click('Sign in')
-     await page.getByLabel('Workspace',{exact:true}).selectOption(id(actor))
-     await page.getByLabel('Dataset version').selectOption('0')
+     await page.getByRole('combobox',{name:'Workspace',exact:true}).selectOption(id(actor))
+     await page.getByRole('combobox',{name:'Dataset version',exact:true}).selectOption('0')
      await page.getByLabel(/Exact region/).fill('West')
      await click('Calculate total')
      await page.getByText(actor===1?'150.00':'900.00',{exact:true}).waitFor()
