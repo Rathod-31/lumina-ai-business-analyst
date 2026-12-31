@@ -1,4 +1,5 @@
 'use client'
+import ImportSales from './ImportSales'
 import {useEffect,useRef,useState} from 'react'
 import {configured,connect,SessionExpired,type Workspace,type Dataset} from './session'
 
@@ -59,6 +60,25 @@ export default function PrivatePage(){
     else if(data.truncated)notify('Showing the first 100 workspaces.')
   }
   const selected=selection===''?undefined:versions[Number(selection)]
+  const newest=selected&&versions.find(d=>d.dataset_id===selected.dataset_id)
+  function changeData(file?:File,previous?:Dataset){
+    if(!session||!ws||(!file&&!previous))return
+    const token=session.token
+    run(file?'Saving sales…':'Deleting versions…',async(api,signal)=>{
+      const receipt=file?await api.upload(token,ws,file,previous):undefined
+      if(!file&&previous)await api.remove(token,previous)
+      if(signal.aborted)return
+      choose('');setVersions([]);filter('')
+      const data=await api.datasets(token,ws)
+      if(signal.aborted)return
+      setVersions(data.items)
+      if(receipt){
+        const index=data.items.findIndex(d=>d.dataset_id===receipt.dataset_id&&d.revision===receipt.revision)
+        if(index<0)throw Error('Upload accepted. Refresh workspaces to check the saved version.')
+        choose(String(index));notify('Saved '+receipt.filename+' · v'+receipt.revision)
+      }else notify('Dataset and all versions deleted.')
+    })
+  }
   return <div className="app"><header><div className="wrap bar">
     <a href="/" className="brand">Lumina</a>
     {session&&<button className="plain" onClick={()=>{
@@ -126,6 +146,8 @@ export default function PrivatePage(){
         </>}
         {result&&selected&&<article aria-live="polite"><h3>{selected.filename} · v{result.revision}</h3>
           <strong>{result.total}</strong><p>{result.region??'All regions'} · {result.row_count} rows · source units</p></article>}
+        {ws&&stagingOnly&&<ImportSales key={ws+':'+selection+':'+versions.length}
+          busy={!!busy} latest={newest} save={changeData} remove={d=>changeData(undefined,d)}/>}
       </>}
       {(busy||message)&&<p role="status">{busy||message}</p>}
       {error&&<p role="alert">{error}</p>}

@@ -21,7 +21,7 @@ def workspace_app(config: WorkspaceConfig, root: Path):
     if not all((root / name).is_file() for name in ("index.html", "private.html")):
         raise RuntimeError("Missing static workspace export")
     app = FastAPI(openapi_url=None, redirect_slashes=False)
-    app.include_router(build_workspace_router(config))
+    app.include_router(build_workspace_router(config, writes=True))
 
     @app.middleware("http")
     async def security(request, call_next):

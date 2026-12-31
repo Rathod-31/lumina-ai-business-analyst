@@ -40,4 +40,4 @@ jobs:
           done
           docker exec workspace-read-test pg_isready -h 127.0.0.1 -U postgres
           docker exec workspace-read-test createdb -U postgres lumina_workspace_read_test
-          cat docs/phase3/{test_fixture,read_schema,read_checks}.sql | docker exec -i workspace-read-test psql -X -v ON_ERROR_STOP=1 -U postgres -d lumina_workspace_read_test
+          cat docs/phase3/{test_fixture,read_schema,write_schema,write_checks,read_checks}.sql | docker exec -i workspace-read-test psql -X -v ON_ERROR_STOP=1 -U postgres -d lumina_workspace_read_test

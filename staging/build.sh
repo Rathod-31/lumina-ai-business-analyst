@@ -13,6 +13,7 @@ if not re.fullmatch(r'https://[a-z0-9-]+\.onrender\.com',os.environ['RENDER_EXTE
 PY
 python -m unittest discover -s tests/unit -p 'test_private_workspace.py'
 python -m unittest discover -s tests/unit -p 'test_workspace_staging.py'
+python -m unittest discover -s tests/unit -p 'test_workspace_csv.py'
 python staging/test_bridge.py
 cd web
 npm ci --include=dev --no-audit --no-fund

@@ -136,7 +136,8 @@ class Gateway:
 
 
 def build_workspace_router(config: WorkspaceConfig,
-                           client_factory: Callable[[], httpx.Client] | None = None) -> APIRouter:
+                           client_factory: Callable[[], httpx.Client] | None = None,
+                           *, writes: bool = False) -> APIRouter:
     """Staging-only router. In production and default configuration it is not mounted."""
     router = APIRouter(prefix="/api/private/workspaces", tags=["private workspace"])
     factory = client_factory or config.client
@@ -187,4 +188,7 @@ def build_workspace_router(config: WorkspaceConfig,
         response.headers["Cache-Control"] = "no-store"
         return result
 
+    if writes:
+        from api.routes.workspace_csv import add_csv_routes
+        add_csv_routes(router, authenticated, DatasetRow)
     return router

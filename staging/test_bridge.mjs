@@ -12,7 +12,7 @@ globalThis.fetch=async(url,options)=>{
   }
   if(url===auth+'/auth/v1/logout?scope=local')return new Response(null,{status:204})
   assert(url.startsWith(origin+'/api/private/'))
-  assert(!options.body?.includes('password'))
+  if(typeof options.body==='string')assert(!options.body.includes('password'))
   const response=await nativeFetch('http://127.0.0.1:'+process.argv[2]+url.slice(origin.length),options)
   assert.equal(response.headers.get('cache-control'),'no-store')
   return response
@@ -36,6 +36,13 @@ assert.equal(a.version.dataset_id,b.version.dataset_id)
 for(const [owner,other] of [[a,b],[b,a]]){
   assert.deepEqual((await api.datasets(owner.token,other.ws)).items,[])
   await assert.rejects(api.total(owner.token,other.version,null),/unavailable/)
+  const file=new File(['region,amount\nWest,12.50\n'],'sales.csv')
+  const saved=await api.upload(owner.token,owner.ws,file,owner.version)
+  assert.equal(saved.revision,2)
+  await assert.rejects(api.upload(owner.token,owner.ws,file,owner.version),/Refresh/)
+  await assert.rejects(api.upload(other.token,owner.ws,file,saved),/Refresh/)
+  await assert.rejects(api.remove(other.token,saved),/Refresh/)
+  await api.remove(owner.token,saved)
   await api.logout(owner.token)
 }
 console.log('PASS two simulated identities, real HTTP client and FastAPI, both directions isolated')

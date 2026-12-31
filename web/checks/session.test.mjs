@@ -43,3 +43,40 @@ test('reject foreign dataset list',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({items:[d]}))
  await assert.rejects(()=>api.datasets('sample',id(2)),/scope/)
 })
+test('send raw CSV with version checks and explicit scoped deletion',async t=>{
+ const file=new File(['region,amount\nWest,1.20'],'sales.csv')
+ const mock=t.mock.method(globalThis,'fetch',async(url,opts)=>{
+   assert.equal(opts.headers.Authorization,'Bearer sample')
+   if(opts.method==='DELETE'){
+     assert.equal(opts.body,undefined)
+     assert(url.endsWith('/'+id(1)+'/datasets/'+id(5)+'/revisions/1'))
+     return Response.json(d)
+   }
+   assert(url.endsWith('/'+id(1)+'/csv'))
+   assert.equal(opts.body,file)
+   assert.equal(opts.headers['Content-Type'],'text/csv')
+   assert.equal(opts.headers['X-Filename'],'sales.csv')
+   if(opts.headers['X-Dataset']){
+     assert.equal(opts.headers['X-Dataset'],id(5))
+     assert.equal(opts.headers['X-Revision'],'1')
+     return Response.json({...d,revision:2})
+   }
+   return Response.json(d)
+ })
+ assert.equal((await api.upload('sample',id(1),file)).revision,1)
+ assert.equal((await api.upload('sample',id(1),file,d)).revision,2)
+ await api.remove('sample',d)
+ await assert.rejects(()=>api.upload('sample',id(2),file,d))
+ await assert.rejects(()=>api.upload('sample',id(1),new File(['x'],'../bad.csv')))
+ await assert.rejects(()=>api.upload('sample',id(1),new File(['x'.repeat(2097153)],'large.csv')))
+ assert.equal(mock.mock.callCount(),3)
+})
+test('stale or mismatched write receipts never report success',async t=>{
+ let response=Response.json({...d,workspace_id:id(2)})
+ t.mock.method(globalThis,'fetch',async()=>response.clone())
+ await assert.rejects(api.remove('sample',d),/verify/)
+ const file=new File(['x'],'sales.csv')
+ await assert.rejects(api.upload('sample',id(1),file),/verify/)
+ response=new Response(null,{status:409})
+ await assert.rejects(api.upload('sample',id(1),file,d),/Refresh/)
+})

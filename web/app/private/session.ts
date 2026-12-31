@@ -11,15 +11,20 @@ export function configured({auth,key,api}:Config) {
 }
 export function connect(config:Config,signal:AbortSignal) {
   if(!configured(config)) throw Error('Private access is unavailable.')
-  async function request(url:string,headers:Record<string,string>,body?:object) {
+  async function request(url:string,headers:Record<string,string>,body?:object,method=body?'POST':'GET') {
     const timed=AbortSignal.timeout(15000)
     let res:Response
     try {
-      res=await fetch(url,{headers:{...headers,...(body?{'Content-Type':'application/json'}:{})},
+      res=await fetch(url,{headers:{...headers,...(body&&!(body instanceof Blob)?{'Content-Type':'application/json'}:{})},
         signal:AbortSignal.any([signal,timed]),cache:'no-store',redirect:'error',credentials:'omit',
-        referrerPolicy:'no-referrer',method:body?'POST':'GET',body:body?JSON.stringify(body):undefined})
+        referrerPolicy:'no-referrer',method,body:body instanceof Blob?body:body?JSON.stringify(body):undefined})
     } catch {throw Error('Connection interrupted. Please retry.')}
     if(res.status===401||res.status===403)throw new SessionExpired('Access expired. Sign in again.')
+    if(url.startsWith(base+'/')){
+      if(res.status===409)throw Error('Refresh versions. Access, revision or the 20-version limit may have changed.')
+      if(res.status===413)throw Error('Use up to 2 MiB and 10,000 data rows.')
+      if(res.status===422)throw Error('Check the CSV header, region names and amounts with up to two decimals.')
+    }
     if(res.status===429)throw Error('Too many attempts. Please try again later.')
     if(res.status===404)throw Error('This version is unavailable. Refresh your workspaces.')
     if(!res.ok)throw Error('Request failed. Check your details and retry.')
@@ -60,6 +65,29 @@ export function connect(config:Config,signal:AbortSignal) {
           typeof d.filename!=='string')throw Error('Invalid dataset scope.')
       }
       return result
+    },
+    async upload(token:string,ws:string,file:File,previous?:Dataset):Promise<Dataset>{
+      if(!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,95}\.csv$/i.test(file.name))
+        throw Error('Use a simple .csv filename beginning with a letter or number.')
+      if(!file.size||file.size>2097152)throw Error('Choose a nonempty CSV up to 2 MiB.')
+      if(previous&&previous.workspace_id!==ws)throw Error('Workspace changed. Refresh versions.')
+      const headers:Record<string,string>={...bearer(token),'Content-Type':'text/csv','X-Filename':file.name}
+      if(previous){
+        headers['X-Dataset']=id(previous.dataset_id)
+        headers['X-Revision']=String(previous.revision)
+      }
+      const r=await request(base+'/'+id(ws)+'/csv',headers,file)
+      if(r?.workspace_id!==ws||r.revision!==(previous?.revision??0)+1||
+        r.filename!==(previous?.filename??file.name)||(previous&&r.dataset_id!==previous.dataset_id))
+        throw Error('Could not verify upload. Refresh before retrying.')
+      id(r.dataset_id)
+      return r
+    },
+    async remove(token:string,d:Dataset){
+      const r=await request(base+'/'+id(d.workspace_id)+'/datasets/'+id(d.dataset_id)+'/revisions/'+d.revision,
+        bearer(token),undefined,'DELETE')
+      if(r?.workspace_id!==d.workspace_id||r.dataset_id!==d.dataset_id||r.revision!==d.revision)
+        throw Error('Could not verify deletion. Refresh versions.')
     },
     async total(token:string,d:Dataset,region:string|null):Promise<Total>{
       const path=base+'/'+id(d.workspace_id)+'/datasets/'+id(d.dataset_id)+'/versions/'+d.revision+'/total'
