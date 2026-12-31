@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {configured,connect,SessionExpired,type Workspace,type Dataset} from './session'
 
+const stagingOnly=process.env.NEXT_PUBLIC_STAGING_ONLY==='true'
 const config={auth:process.env.NEXT_PUBLIC_SUPABASE_URL||'',
   key:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',
   api:process.env.NEXT_PUBLIC_WORKSPACE_API||''}
@@ -70,6 +71,7 @@ export default function PrivatePage(){
   </div></header>
   <main className="wrap work" style={{maxWidth:560}}>
     <section className="box" style={{display:'grid',gap:18}}>
+      {stagingOnly&&<small>Staging · Test accounts and sample data only</small>}
       <h2>{session?'Private sales':signup?'Create an account':'Sign in'}</h2>
       {!configured(config)?<p>Private access is disabled in this build. <a href="/">Use the local workspace</a></p>:
       !session?<>
@@ -93,8 +95,8 @@ export default function PrivatePage(){
           {signup&&<small>Use at least 12 characters.</small>}
           <button disabled={!!busy}>{signup?'Create account':'Sign in'}</button>
         </form>
-        <button className="link" disabled={!!busy} onClick={()=>{setSignup(!signup);notify('');fail('')}}>
-          {signup?'Back to sign in':'Create an account'}</button>
+        {!stagingOnly&&<button className="link" disabled={!!busy} onClick={()=>{setSignup(!signup);notify('');fail('')}}>
+          {signup?'Back to sign in':'Create an account'}</button>}
       </>:<>
         <button className="link" disabled={!!busy} onClick={()=>run('Refreshing…',(api,s)=>list(api,s,session.token))}>Refresh workspaces</button>
         <label>Workspace<select disabled={!!busy} value={ws} onChange={e=>{

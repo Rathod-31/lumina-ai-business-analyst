@@ -6,6 +6,7 @@ export async function checkPrivate(browser){
    stdin:{contents:"import {createRoot} from 'react-dom/client';import Page from './app/private/page';createRoot(document.querySelector('main')).render(<Page/>)",loader:'tsx',resolveDir:process.cwd()},
    jsx:'automatic',bundle:true,write:false,define:{
      'process.env.NODE_ENV':'"production"',
+     'process.env.NEXT_PUBLIC_STAGING_ONLY':'undefined',
      'process.env.NEXT_PUBLIC_SUPABASE_URL':'"https://fixture.supabase.co"',
      'process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'"sb_publishable_fixture_only_example"',
      'process.env.NEXT_PUBLIC_WORKSPACE_API':'"https://api.example.org"'
